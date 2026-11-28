@@ -120,7 +120,7 @@ export type EventSummary = {
   // Only on the full row (GET /events/:id) — lets the detail page mark which
   // individual rows are new before clearing the marker.
   responsesSeenAt?: string | null;
-  // Free host features (migration 0015). `myRole` is on both the list and
+  // Free host features (migration 0017). `myRole` is on both the list and
   // the full row: "cohost" hides owner-only actions (delete, paid features).
   myRole?: "owner" | "cohost";
   waitlisted?: number;
@@ -157,7 +157,7 @@ export type GuestRow = {
   dietaryNotes: string | null;
   message: string | null;
   source: "invited" | "public";
-  // Free host features (migration 0015).
+  // Free host features (migration 0017).
   answers?: Record<string, string> | null;
   approvalStatus?: "pending" | "approved" | "declined" | null;
   waitlistReason?: "capacity" | "approval" | null;
@@ -241,7 +241,7 @@ export type EventInput = {
   guestPhotosEnabled?: boolean;
   showGuestList?: boolean;
   photoAlbumUrl?: string | null;
-  // Free host features (migration 0015).
+  // Free host features (migration 0017).
   remindersEnabled?: boolean;
   reminderIncludeMaybe?: boolean;
   registryLinks?: { label: string; url: string }[] | null;

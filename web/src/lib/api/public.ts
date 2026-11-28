@@ -75,7 +75,7 @@ export type PublicEvent = {
     attendees: { name: string; plusOnes: number }[] | null;
   };
   calendar: { icsUrl: string; googleUrl: string; outlookUrl?: string };
-  /** Free host features (migration 0015); see PublicExtras. Optional so an older API still renders. */
+  /** Free host features (migration 0017); see PublicExtras. Optional so an older API still renders. */
   extras?: PublicExtras;
   // Present only when the page was opened through a host preview link, which
   // is the one way an unpublished invitation is ever served.

@@ -135,7 +135,7 @@ await app.register(announcementRoutes);
 await app.register(templateRoutes);
 await app.register(storageRoutes);
 await app.register(accountRoutes);
-// Free host features (migration 0015): waitlist approval, questions,
+// Free host features (migration 0017): waitlist approval, questions,
 // co-hosts, potluck, date poll, shared album. Owner or accepted co-host.
 await app.register(extrasRoutes);
 // Admin tools (lib/testMode): the admin area re-reads the real role from the

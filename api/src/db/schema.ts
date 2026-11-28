@@ -244,7 +244,7 @@ export const events = pgTable(
     giftSuggestedCents: jsonb("gift_suggested_cents"),
     giftMessage: text("gift_message"),
 
-    // --- Free host features (migration 0015) ---
+    // --- Free host features (migration 0017) ---
     // Day-before reminder email to guests who said yes (and, optionally,
     // maybe). Default on; jobs/reminders.ts, lib/features/reminders.ts.
     remindersEnabled: boolean("reminders_enabled").notNull().default(true),
@@ -332,7 +332,7 @@ export const guests = pgTable(
     lastViewedAt: timestamp("last_viewed_at", { withTimezone: true }),
     respondedAt: timestamp("responded_at", { withTimezone: true }),
 
-    // --- Free host features (migration 0015) ---
+    // --- Free host features (migration 0017) ---
     // Set from the send result of the day-before reminder: never twice.
     reminderSentAt: timestamp("reminder_sent_at", { withTimezone: true }),
     // Answers to the event's custom questions: { [questionId]: string }.
@@ -681,7 +681,7 @@ export const gifts = pgTable(
 export type Gift = typeof gifts.$inferSelect;
 
 // ---------------------------------------------------------------------------
-// Free host features (migration 0015). Everything below cascades with its
+// Free host features (migration 0017). Everything below cascades with its
 // event. Pure rules in lib/features/*.ts (tested); routes in routes/extras.ts
 // (host) and routes/publicExtras.ts (guest, slug + invite token only).
 // ---------------------------------------------------------------------------

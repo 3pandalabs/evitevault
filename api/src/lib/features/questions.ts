@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// Custom RSVP questions (migration 0015). The host defines up to 10; a guest
+// Custom RSVP questions (migration 0017). The host defines up to 10; a guest
 // answers with the RSVP; answers show in the guest list and the CSV export.
 // Tested in questions.test.ts.
 

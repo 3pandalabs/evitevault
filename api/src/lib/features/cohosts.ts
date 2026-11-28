@@ -1,4 +1,4 @@
-// Co-host permissions (migration 0015). Pure, tested in cohosts.test.ts; the
+// Co-host permissions (migration 0017). Pure, tested in cohosts.test.ts; the
 // DB lookup that produces the role is lib/eventAccess.ts.
 //
 // The owner can do everything. A co-host (an accepted invitation whose

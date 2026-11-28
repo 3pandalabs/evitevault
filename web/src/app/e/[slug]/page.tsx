@@ -82,7 +82,7 @@ export default async function InvitationPage({ params, searchParams }: PageProps
   const posts = event.guestbook.enabled ? await fetchGuestbook(slug) : [];
   const style = themeStyle(event.theme);
   const isPhotoLayout = event.theme.layout === "photo" && event.coverImageUrl;
-  // Free host features (migration 0015). Optional so an older API still renders.
+  // Free host features (migration 0017). Optional so an older API still renders.
   const extras = event.extras;
   const cohosts = extras?.cohostNames ?? [];
   const hostLine = event.hostName && cohosts.length ? `${event.hostName} & ${cohosts.join(" & ")}` : event.hostName;

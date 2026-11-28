@@ -173,7 +173,7 @@ async function deleteByPrefix(prefix: string): Promise<number> {
   return deleted;
 }
 
-// --- Shared photo album (migration 0015, lib/features/album.ts) ------------
+// --- Shared photo album (migration 0017, lib/features/album.ts) ------------
 //   events/<eventId>/album/<uuid>.<ext>   host- and guest-uploaded album photos
 
 export function albumImageKey(eventId: string, ext: string): string {

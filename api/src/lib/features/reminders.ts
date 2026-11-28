@@ -1,4 +1,4 @@
-// Day-before reminder (migration 0015, jobs/reminders.ts). Pure selection and
+// Day-before reminder (migration 0017, jobs/reminders.ts). Pure selection and
 // dedupe rules, tested in reminders.test.ts.
 //
 // Who gets one: guests with an email who said "going" (and "maybe" when the

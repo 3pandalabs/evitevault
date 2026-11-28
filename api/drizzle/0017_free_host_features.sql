@@ -1,7 +1,7 @@
 -- Free host features (2026-11-27): reminders, registry/playlist/chip-in links,
 -- waitlist + approval, custom RSVP questions, co-hosts, potluck, date poll,
 -- shared photo album. Every statement is idempotent (container start runs it).
--- Numbered 0015 on purpose: 0014 belongs to the cash-gifts branch (PR #88).
+-- Numbered 0017: 0014-0016 landed first (cash gifts PR #88, greeting cards PRs #91-#92).
 ALTER TABLE "events" ADD COLUMN IF NOT EXISTS "reminders_enabled" boolean DEFAULT true NOT NULL;--> statement-breakpoint
 ALTER TABLE "events" ADD COLUMN IF NOT EXISTS "reminder_include_maybe" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "events" ADD COLUMN IF NOT EXISTS "registry_links" jsonb;--> statement-breakpoint

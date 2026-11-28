@@ -51,7 +51,7 @@ const eventBody = z.object({
   showGuestList: z.boolean().default(false),
   // Google Photos shared album (or any album link) for after the event.
   photoAlbumUrl: httpUrl.nullish(),
-  // --- Free host features (migration 0015). No defaults here: the columns
+  // --- Free host features (migration 0017). No defaults here: the columns
   // carry them, and a PATCH must not reset what it does not mention.
   remindersEnabled: z.boolean().optional(),
   reminderIncludeMaybe: z.boolean().optional(),
@@ -137,7 +137,7 @@ export async function eventRoutes(app: FastifyInstance) {
           and(
             or(
               eq(events.hostId, req.userId!),
-              // Co-hosted (migration 0015): an accepted invitation for this account.
+              // Co-hosted (migration 0017): an accepted invitation for this account.
               exists(
                 db
                   .select({ one: sql`1` })
@@ -468,7 +468,7 @@ export async function eventRoutes(app: FastifyInstance) {
           "Invited at",
           "First viewed at",
           "Responded at",
-          // Custom questions (migration 0015), one column each, in order.
+          // Custom questions (migration 0017), one column each, in order.
           ...questions.map((q) => q.label),
         ],
         rows.map((g) => [

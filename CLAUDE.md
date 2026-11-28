@@ -412,7 +412,7 @@ states, webhook routing) are pure in `lib/gifts/policy.ts` (tested); routes in
 - `/metrics` counts: `giftsPaid`, `giftsDisputed`, `giftVolumeCents`,
   `giftPlatformFeeCents`, `giftHostsReady` (live only).
 
-## Free host features (2026-11-27, migration 0015, `api/src/lib/features`)
+## Free host features (2026-11-27, migration 0017, `api/src/lib/features`)
 
 All free, no new env vars. Pure rules in `lib/features/*.ts` (tested in
 `features.test.ts`, `zip.test.ts`; web `lib/guestImport.test.ts`); host routes
@@ -451,7 +451,7 @@ host features".
   Google Contacts export understood) into the existing `POST /events/:id/guests`.
 - Migration numbering: 0014 belongs to cash gifts (PR #88). Drizzle applies a
   migration only if its journal `when` is later than the last applied one, so
-  0014 must be deployed BEFORE 0015, or re-stamped after it.
+  0014-0016 are deployed before 0017.
 
 ## Not used here
 

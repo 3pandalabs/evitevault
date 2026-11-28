@@ -1,4 +1,4 @@
-// Waitlist + host approval (migration 0015). Pure: the RSVP route asks
+// Waitlist + host approval (migration 0017). Pure: the RSVP route asks
 // `decideRsvp` what a "going" becomes, and the host routes use
 // `approvalProblem` before approving or declining. Tested in rsvpRules.test.ts.
 //

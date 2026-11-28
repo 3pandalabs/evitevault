@@ -280,7 +280,7 @@ export async function guestRoutes(app: FastifyInstance) {
           email: body.email === undefined ? undefined : body.email?.toLowerCase() ?? null,
           respondedAt: statusChanged && body.rsvpStatus !== "pending" ? new Date() : undefined,
           // A host moving a waitlisted guest by hand settles their request
-          // (migration 0015): to "going" is an approval, anything else clears it.
+          // (migration 0017): to "going" is an approval, anything else clears it.
           ...(statusChanged && existing.rsvpStatus === "waitlisted" && body.rsvpStatus !== "waitlisted"
             ? { approvalStatus: body.rsvpStatus === "attending" ? "approved" : null, waitlistReason: null }
             : {}),

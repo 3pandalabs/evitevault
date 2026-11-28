@@ -1,4 +1,4 @@
-// Potluck / sign-up list (migration 0015). The host lists items with a
+// Potluck / sign-up list (migration 0017). The host lists items with a
 // quantity ("2 x salad"); a guest (by invite token) claims some of what is
 // left. Pure rules, tested in potluck.test.ts; the route re-checks them inside
 // a transaction with the item row locked, so two guests cannot both take the

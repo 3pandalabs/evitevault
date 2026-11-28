@@ -32,7 +32,7 @@ import {
   presignUploadSized,
 } from "../plugins/r2.js";
 
-// Guest-side routes for the free host features (migration 0015). Same rules as
+// Guest-side routes for the free host features (migration 0017). Same rules as
 // routes/publicEvents.ts, which this file extends rather than duplicates:
 //   1. Look events up by slug only, published only.
 //   2. Never emit another guest's email, phone or token. Names on public lists

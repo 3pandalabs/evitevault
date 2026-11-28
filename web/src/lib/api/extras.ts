@@ -4,7 +4,7 @@ import { API_URL, ApiError } from "./browser";
 import { getTokens, hostFetch, type GuestRow, type RsvpQuestion } from "./host";
 
 // Host calls for the free host features (API routes/extras.ts, migration
-// 0015). Kept out of host.ts so the cash-gifts work there never collides.
+// 0017). Kept out of host.ts so the cash-gifts work there never collides.
 
 export type MailOutcome = {
   emailed: number;

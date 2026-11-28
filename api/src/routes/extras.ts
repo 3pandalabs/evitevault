@@ -39,7 +39,7 @@ import {
   presignUploadSized,
 } from "../plugins/r2.js";
 
-// Host-side routes for the free host features (migration 0015). Every route is
+// Host-side routes for the free host features (migration 0017). Every route is
 // behind requireAuth and goes through loadManagedEvent: the owner or an
 // accepted co-host, with the action checked against lib/features/cohosts.ts.
 // Guest-side counterparts are in routes/publicExtras.ts. Listed in ROUTES.md

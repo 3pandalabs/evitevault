@@ -143,10 +143,10 @@ On the first paid delivery (the conditional `pending -> paid` UPDATE) the webhoo
 
 Any configured secret that verifies the signature is accepted; events not tagged rsvpvault are answered 200 and ignored.
 
-## Free host features (migration 0015; `routes/extras.ts` host, `routes/publicExtras.ts` guest)
+## Free host features (migration 0017; `routes/extras.ts` host, `routes/publicExtras.ts` guest)
 
 Host routes accept the event **owner or an accepted co-host** (`lib/eventAccess.ts` `loadManagedEvent`; permissions in
-`lib/features/cohosts.ts`). Since 0015 the Events, Guests, Guestbook moderation, Announcements and Storage routes above
+`lib/features/cohosts.ts`). Since 0017 the Events, Guests, Guestbook moderation, Announcements and Storage routes above
 do too, except `DELETE /events/:eventId` (owner only). Video invites and cash gifts stay owner only. Guest writes need
 the guest's own invite token. All guest email goes through `sendGuestMail` (test-mode guard, daily quota).
 

@@ -6,7 +6,7 @@ import { eventWantsReminders, reminderStatuses, reminderWindow, selectReminderRe
 import { mailerConfigured } from "../lib/mailer.js";
 import { sendGuestMail } from "../lib/testMode/index.js";
 
-// Day-before reminders (migration 0015). Same shape and the same three
+// Day-before reminders (migration 0017). Same shape and the same three
 // properties as jobs/pendingInvitations.ts:
 //
 // - It cannot double-send: it selects guests with reminder_sent_at null, and

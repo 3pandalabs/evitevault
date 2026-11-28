@@ -1,4 +1,4 @@
-// Shared photo album (migration 0015). Pure caps and access rules, tested in
+// Shared photo album (migration 0017). Pure caps and access rules, tested in
 // album.test.ts.
 //
 // - Free cap: ALBUM_MAX_PHOTOS per event, ALBUM_MAX_BYTES each, images only.

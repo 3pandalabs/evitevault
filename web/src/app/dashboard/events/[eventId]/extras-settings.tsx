@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { Panel } from "../../ui";
 
-// Settings for the free guest-page extras (migration 0015): reminders,
+// Settings for the free guest-page extras (migration 0017): reminders,
 // waitlist / approval, registry + playlist links, chip-in handles. Each block
 // saves itself with a PATCH, so one bad link never loses the rest.
 

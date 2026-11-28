@@ -82,7 +82,7 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 // Each stage is a tab; every tab's panels stay MOUNTED and are only hidden,
 // so a half-typed guest list or video form survives switching tabs and every
 // feature card keeps fetching/polling exactly as it did on the old long page.
-// "plan" (migration 0015): questions, potluck and the date poll.
+// "plan" (migration 0017): questions, potluck and the date poll.
 type Tab = "overview" | "design" | "guests" | "rsvps" | "plan" | "gifts" | "after" | "settings";
 const TABS: Tab[] = ["overview", "design", "guests", "rsvps", "plan", "gifts", "after", "settings"];
 
@@ -393,7 +393,7 @@ export default function EventDetailPage() {
   const whenLabel = `${formatEventDate(event.startsAt, event.timezone)} at ${formatEventTime(event.startsAt, event.timezone)} ${formatTimeZoneLabel(event.startsAt, event.timezone)}`;
   // Display hints only: the API decides VIDEO_INVITES / CASH_GIFTS
   // (/auth/me features), and each card also renders nothing on the API's 404.
-  // A co-host (migration 0015) manages the event but not its paid features
+  // A co-host (migration 0017) manages the event but not its paid features
   // or its deletion; the API enforces it, this just doesn't offer them.
   const isOwner = event.myRole !== "cohost";
   const giftsOn = me?.features?.cashGifts === true && isOwner;

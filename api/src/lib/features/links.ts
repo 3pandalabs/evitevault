@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 // Registry / wishlist links, the playlist link and "chip in" handles
-// (migration 0015). Tested in links.test.ts.
+// (migration 0017). Tested in links.test.ts.
 //
 // Chip in: the host's own Venmo / Cash App / PayPal.me. The guest page shows
 // deep links; RsvpVault never sees, holds or moves the money, and the page

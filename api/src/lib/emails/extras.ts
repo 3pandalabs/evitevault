@@ -5,7 +5,7 @@ import { googleCalendarUrl, outlookCalendarUrl } from "../ics.js";
 import { mapLinkFor } from "../features/reminders.js";
 import type { Mail } from "../mailer.js";
 
-// Emails for the free host features (migration 0015): the day-before
+// Emails for the free host features (migration 0017): the day-before
 // reminder, a waitlist approval, a date picked by poll, a co-host invitation.
 // Same plain transactional layout as the RSVP confirmation; one product line
 // in the footer, nothing more.

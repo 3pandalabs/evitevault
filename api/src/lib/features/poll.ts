@@ -1,4 +1,4 @@
-// Date poll (migration 0015). The host proposes up to MAX_OPTIONS date/times
+// Date poll (migration 0017). The host proposes up to MAX_OPTIONS date/times
 // before fixing one; guests vote yes / maybe / no with their invite token; the
 // host picks one, which sets the event date, closes the poll and sends ONE
 // email to guests we have already written to (or who voted). Tested in

@@ -4,7 +4,7 @@ import { db } from "../db/index.js";
 import { eventCohosts, events, type Event } from "../db/schema.js";
 import { canPerform, type EventAction, type EventRole } from "./features/cohosts.js";
 
-// The owner OR an accepted co-host (migration 0015). Same 404-not-403 rule as
+// The owner OR an accepted co-host (migration 0017). Same 404-not-403 rule as
 // loadOwnedEvent: an event you cannot manage is indistinguishable from one
 // that does not exist. Routes that must stay owner-only (delete, paid
 // features, co-host management) keep using loadOwnedEvent, or pass an action

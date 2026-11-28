@@ -231,7 +231,7 @@ async function toPublicEvent(row: EventWithTemplate, guest: Guest | null) {
       googleUrl: googleCalendarUrl(icsInput),
       outlookUrl: outlookCalendarUrl(icsInput),
     },
-    // Free host features (migration 0015): registry/playlist/chip-in links,
+    // Free host features (migration 0017): registry/playlist/chip-in links,
     // co-host names, custom questions, waitlist mode, potluck, date poll,
     // album. Shaped only by publicExtras() in routes/publicExtras.ts.
     extras: await publicExtras(event, guest),
@@ -448,7 +448,7 @@ export async function publicEventRoutes(app: FastifyInstance) {
       // browser showing an error at the moment they say yes. The dashboard
       // shows the overage.
       //
-      // Since migration 0015 a full event (with the waitlist on) or an event
+      // Since migration 0017 a full event (with the waitlist on) or an event
       // in approval mode stores the "going" as 'waitlisted' instead
       // (lib/features/rsvpRules.ts). A waitlisted guest is never counted.
       let headcount = 0;
