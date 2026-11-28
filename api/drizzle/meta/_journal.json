@@ -120,6 +120,13 @@
       "when": 1795902529424,
       "tag": "0016_greeting_photo",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1795903000000,
+      "tag": "0017_free_host_features",
+      "breakpoints": true
     }
   ]
 }
