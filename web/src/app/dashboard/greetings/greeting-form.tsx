@@ -3,7 +3,14 @@
 import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { listTemplates, type GreetingInput, type SentRecipient, type Template } from "@/lib/api/host";
+import {
+  listTemplates,
+  updateGreeting,
+  uploadGreetingPhoto,
+  type GreetingInput,
+  type SentRecipient,
+  type Template,
+} from "@/lib/api/host";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Textarea } from "@/components/ui/input";
@@ -84,6 +91,7 @@ export function GreetingForm({
   onSubmit,
   greetingId,
   initialRecipients,
+  initialPhotoUrl,
 }: {
   initial?: Partial<GreetingFormValues>;
   submitLabel: string;
@@ -94,6 +102,8 @@ export function GreetingForm({
   greetingId?: string;
   /** Addresses this greeting has already been emailed to (edit screen only). */
   initialRecipients?: SentRecipient[];
+  /** A read URL for the greeting's saved photo, so it reopens with it (edit). */
+  initialPhotoUrl?: string | null;
 }) {
   const [templates, setTemplates] = useState<Template[]>([]);
 
@@ -113,21 +123,26 @@ export function GreetingForm({
   });
   const fontsTouched = useRef(Boolean(initial?.headingFont || initial?.bodyFont));
 
-  // An uploaded cover photo, kept as an object URL and used only for the live
-  // card render + export (download/share/email/GIF). Not persisted — a saved
-  // greeting reopened later won't have it until we add R2 storage.
-  const [photoSrc, setPhotoSrc] = useState<string | null>(null);
+  // The card photo. On the edit screen it is uploaded to R2 the moment it is
+  // picked (so it persists and the greeting reopens with it); `photoSrc` holds
+  // either the saved read URL or a local object URL for instant preview. On the
+  // create screen there is no greeting id to scope the upload to yet, so it
+  // stays a local preview until the greeting is saved and reopened — the same
+  // "upload after it exists" rule as the event cover.
+  const [photoSrc, setPhotoSrc] = useState<string | null>(initialPhotoUrl ?? null);
   const [photoError, setPhotoError] = useState<string | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    // Free the object URL when it changes or on unmount.
+    // Free only blob: object URLs on change/unmount — an https read URL isn't
+    // one and must not be revoked.
     return () => {
-      if (photoSrc) URL.revokeObjectURL(photoSrc);
+      if (photoSrc?.startsWith("blob:")) URL.revokeObjectURL(photoSrc);
     };
   }, [photoSrc]);
 
-  function onPhotoPick(file: File | undefined) {
+  async function onPhotoPick(file: File | undefined) {
     if (!file) return;
     setPhotoError(null);
     if (!/^image\/(jpeg|png|webp|avif)$/.test(file.type)) {
@@ -138,10 +153,39 @@ export function GreetingForm({
       setPhotoError("That image is over 12MB — pick a smaller one.");
       return;
     }
+    // Show it from the local file at once; don't make the host wait on R2.
     setPhotoSrc((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
+      if (prev?.startsWith("blob:")) URL.revokeObjectURL(prev);
       return URL.createObjectURL(file);
     });
+
+    if (!greetingId) return; // create screen: preview only, saved on reopen
+    setPhotoBusy(true);
+    try {
+      await uploadGreetingPhoto(greetingId, file);
+    } catch {
+      setPhotoError("The photo couldn't be saved. Try again.");
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+
+  async function onPhotoRemove() {
+    setPhotoError(null);
+    setPhotoSrc((prev) => {
+      if (prev?.startsWith("blob:")) URL.revokeObjectURL(prev);
+      return null;
+    });
+    if (fileInputRef.current) fileInputRef.current.value = "";
+    if (!greetingId) return;
+    setPhotoBusy(true);
+    try {
+      await updateGreeting(greetingId, { photoKey: null });
+    } catch {
+      setPhotoError("The photo couldn't be removed. Try again.");
+    } finally {
+      setPhotoBusy(false);
+    }
   }
 
   const selectedTemplate = templates.find((t) => t.id === templateId) ?? null;
@@ -319,6 +363,7 @@ export function GreetingForm({
                     type="button"
                     variant="outline"
                     size="sm"
+                    disabled={photoBusy}
                     onClick={() => fileInputRef.current?.click()}
                   >
                     {photoSrc ? "Change photo" : "Upload photo"}
@@ -328,19 +373,21 @@ export function GreetingForm({
                       type="button"
                       variant="ghost"
                       size="sm"
-                      onClick={() => {
-                        setPhotoSrc((prev) => {
-                          if (prev) URL.revokeObjectURL(prev);
-                          return null;
-                        });
-                        if (fileInputRef.current) fileInputRef.current.value = "";
-                      }}
+                      disabled={photoBusy}
+                      onClick={onPhotoRemove}
                     >
                       Remove
                     </Button>
                   ) : null}
+                  {photoBusy ? <span className="text-xs text-slate-500">Saving…</span> : null}
                 </div>
                 {photoError ? <p className="text-xs text-red-600">{photoError}</p> : null}
+                {photoSrc && !greetingId ? (
+                  <p className="text-xs text-slate-500">
+                    Save the greeting to keep this photo — it&apos;s shown here now but stored once
+                    you save.
+                  </p>
+                ) : null}
               </div>
 
               <TemplatePicker

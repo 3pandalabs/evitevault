@@ -485,6 +485,12 @@ export const greetings = pgTable(
     templateId: uuid("template_id").references(() => eventTemplates.id, { onDelete: "set null" }),
     themeOverrides: jsonb("theme_overrides"),
 
+    // R2 object key for the host's uploaded photo (greetings/<id>/photo/...),
+    // never a URL — the API mints a short-lived read URL on GET. Null = the
+    // greeting shows its design's cover artwork instead. Persisting the photo
+    // is what lets a saved greeting reopen with it still in place.
+    photoKey: text("photo_key"),
+
     // Who this greeting has been emailed to, accumulated across every send.
     // Greetings have no guests table, so the record lives here as a plain list
     // — one entry per address, deduped by lowercased email, with the time of

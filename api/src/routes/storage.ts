@@ -1,11 +1,12 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../auth/plugin.js";
-import { loadOwnedEvent } from "../lib/ownership.js";
+import { loadOwnedEvent, loadOwnedGreeting } from "../lib/ownership.js";
 import {
   coverImageKey,
   eventIdForKey,
   extForType,
+  greetingIdForKey,
   isAllowedImageType,
   presignDownload,
   presignUpload,
@@ -66,18 +67,27 @@ export async function storageRoutes(app: FastifyInstance) {
     },
   );
 
-  // Reading is authorized by the key's event prefix, so a host can only mint a
-  // download URL for objects belonging to an event they own.
+  // Reading is authorized by the key's owning-resource prefix, so a host can
+  // only mint a download URL for objects under an event or greeting they own.
   app.post(
     "/storage/presign-download",
     { schema: { body: z.object({ key: z.string().min(1).max(300) }) } },
     async (req, reply) => {
       const { key } = req.body as { key: string };
-      const eventId = eventIdForKey(key);
-      if (!eventId) return reply.code(400).send({ error: "invalid_key" });
-      if (!(await loadOwnedEvent(eventId, req.userId!, reply))) return;
 
-      return { url: await presignDownload(key) };
+      const eventId = eventIdForKey(key);
+      if (eventId) {
+        if (!(await loadOwnedEvent(eventId, req.userId!, reply))) return;
+        return { url: await presignDownload(key) };
+      }
+
+      const greetingId = greetingIdForKey(key);
+      if (greetingId) {
+        if (!(await loadOwnedGreeting(greetingId, req.userId!, reply))) return;
+        return { url: await presignDownload(key) };
+      }
+
+      return reply.code(400).send({ error: "invalid_key" });
     },
   );
 }
