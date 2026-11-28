@@ -254,6 +254,10 @@ export type GreetingSummary = {
   themeOverrides?: ThemeOverrides | null;
   // Who the card has been emailed to so far (full row only).
   sentRecipients?: SentRecipient[];
+  // The uploaded photo's R2 key, and a short-lived read URL for it (full row
+  // only). Null when the greeting shows its design's artwork instead.
+  photoKey?: string | null;
+  photoUrl?: string | null;
 };
 
 export type GreetingInput = {
@@ -273,8 +277,30 @@ export const getGreeting = (id: string) => hostFetch<GreetingSummary>(`/greeting
 export const createGreeting = (input: GreetingInput) =>
   hostFetch<{ id: string }>("/greetings", { method: "POST", body: JSON.stringify(input) });
 
-export const updateGreeting = (id: string, patch: Partial<GreetingInput>) =>
-  hostFetch<GreetingSummary>(`/greetings/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
+export const updateGreeting = (
+  id: string,
+  patch: Partial<GreetingInput> & { photoKey?: string | null },
+) => hostFetch<GreetingSummary>(`/greetings/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
+
+// Uploads a greeting photo to R2 and points the greeting at it. Mirrors
+// uploadCoverImage for events: presign a PUT, send the bytes straight to the
+// bucket, then store the key. Only on a saved greeting — the key needs its id.
+export async function uploadGreetingPhoto(greetingId: string, file: File): Promise<string> {
+  const { key, uploadUrl } = await hostFetch<{ key: string; uploadUrl: string }>(
+    `/greetings/${greetingId}/photo/presign-upload`,
+    { method: "POST", body: JSON.stringify({ contentType: file.type }) },
+  );
+
+  const put = await fetch(uploadUrl, {
+    method: "PUT",
+    headers: { "content-type": file.type },
+    body: file,
+  });
+  if (!put.ok) throw new ApiError(put.status, "upload_failed");
+
+  await updateGreeting(greetingId, { photoKey: key });
+  return key;
+}
 
 export const deleteGreeting = (id: string) =>
   hostFetch<void>(`/greetings/${id}`, { method: "DELETE" });

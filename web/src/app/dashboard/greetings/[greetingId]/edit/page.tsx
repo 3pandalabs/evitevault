@@ -14,12 +14,14 @@ export default function EditGreetingPage() {
 
   const [initial, setInitial] = useState<GreetingFormValues | null>(null);
   const [recipients, setRecipients] = useState<SentRecipient[]>([]);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     getGreeting(greetingId)
       .then((g) => {
         setRecipients(g.sentRecipients ?? []);
+        setPhotoUrl(g.photoUrl ?? null);
         setInitial({
           title: g.title,
           message: g.message ?? "",
@@ -64,6 +66,7 @@ export default function EditGreetingPage() {
         initial={initial}
         greetingId={greetingId}
         initialRecipients={recipients}
+        initialPhotoUrl={photoUrl}
         submitLabel="Save changes"
         cancelHref="/dashboard/greetings"
         failureMessage="Couldn't save the greeting. Check the fields and try again."

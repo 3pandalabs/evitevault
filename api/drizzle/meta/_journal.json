@@ -113,6 +113,13 @@
       "when": 1795901614301,
       "tag": "0015_greeting_recipients",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1795902529424,
+      "tag": "0016_greeting_photo",
+      "breakpoints": true
     }
   ]
 }

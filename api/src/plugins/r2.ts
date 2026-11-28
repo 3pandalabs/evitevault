@@ -92,6 +92,20 @@ export function guestbookImageKey(eventId: string, ext: string): string {
   return `events/${eventId}/guestbook/${crypto.randomUUID()}.${ext}`;
 }
 
+// A greeting's host-uploaded photo. Its own prefix, outside events/, so the
+// same ownership-by-prefix check works via a greeting lookup rather than an
+// event one. A fresh uuid per upload so a replaced photo gets a new key (old
+// read URLs and any cached copy keep resolving to the old bytes).
+export function greetingPhotoKey(greetingId: string, ext: string): string {
+  return `greetings/${greetingId}/photo/${crypto.randomUUID()}.${ext}`;
+}
+
+// The greeting id a key belongs to, or null if the key isn't a greeting key.
+export function greetingIdForKey(key: string): string | null {
+  const m = /^greetings\/([0-9a-f-]{36})\//i.exec(key);
+  return m ? m[1] : null;
+}
+
 // Video invites: the host's photo for the pro tier, and the finished MP4. Both
 // under the event prefix, so presign-download's ownership check and account
 // deletion (deleteEventObjects) cover them with no extra code.
@@ -131,7 +145,17 @@ export function eventIdForKey(key: string): string | null {
 // would otherwise have to be reasoned about, and an event holds tens of
 // objects, not thousands. Returns how many were deleted.
 export async function deleteEventObjects(eventId: string): Promise<number> {
-  const prefix = `events/${eventId}/`;
+  return deleteByPrefix(`events/${eventId}/`);
+}
+
+// Everything under one greeting's prefix — its uploaded photo, plus any orphan
+// a replaced photo left behind. Used by greeting deletion and account deletion,
+// so a removed greeting doesn't leave the host's photo in the bucket.
+export async function deleteGreetingObjects(greetingId: string): Promise<number> {
+  return deleteByPrefix(`greetings/${greetingId}/`);
+}
+
+async function deleteByPrefix(prefix: string): Promise<number> {
   let deleted = 0;
   let token: string | undefined;
   do {

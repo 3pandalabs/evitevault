@@ -9,6 +9,16 @@ import { mailerConfigured } from "../lib/mailer.js";
 import { sendGuestMail } from "../lib/testMode/index.js";
 import { loadOwnedGreeting } from "../lib/ownership.js";
 import { themeOverridesSchema } from "../lib/theme.js";
+import {
+  deleteGreetingObjects,
+  deleteObject,
+  extForType,
+  greetingIdForKey,
+  greetingPhotoKey,
+  isAllowedImageType,
+  presignDownload,
+  presignUpload,
+} from "../plugins/r2.js";
 
 // A greeting is the event model with everything guest-facing removed: just a
 // title, a message, who it's from, and a chosen design. No timing, location,
@@ -22,7 +32,12 @@ const greetingBody = z.object({
   themeOverrides: themeOverridesSchema.nullish(),
 });
 
-const greetingPatch = greetingBody.partial();
+// Patch can also set the uploaded photo's R2 key (or clear it with null). It is
+// not on the create body: the key is scoped to the greeting's id, which doesn't
+// exist until after creation — the same "upload after it exists" rule as events.
+const greetingPatch = greetingBody.partial().extend({
+  photoKey: z.string().max(300).nullish(),
+});
 
 export async function greetingRoutes(app: FastifyInstance) {
   app.addHook("onRequest", requireAuth);
@@ -77,7 +92,10 @@ export async function greetingRoutes(app: FastifyInstance) {
       const { greetingId } = req.params as { greetingId: string };
       const greeting = await loadOwnedGreeting(greetingId, req.userId!, reply);
       if (!greeting) return;
-      return greeting;
+      // The bucket is private, so hand the browser a short-lived read URL for
+      // the photo rather than the key it can't fetch directly.
+      const photoUrl = greeting.photoKey ? await presignDownload(greeting.photoKey) : null;
+      return { ...greeting, photoUrl };
     },
   );
 
@@ -101,13 +119,27 @@ export async function greetingRoutes(app: FastifyInstance) {
         if (!tpl) return reply.code(400).send({ error: "unknown_template" });
       }
 
+      // A photo key must sit under this greeting's own prefix — the client
+      // can't point the greeting at another greeting's (or anyone's) object.
+      // null is allowed: it clears the photo.
+      if (body.photoKey && greetingIdForKey(body.photoKey) !== greetingId) {
+        return reply.code(400).send({ error: "invalid_photo_key" });
+      }
+
       const [updated] = await db
         .update(greetings)
         .set({ ...body, updatedAt: new Date() })
         .where(and(eq(greetings.id, greetingId), eq(greetings.hostId, req.userId!)))
         .returning();
 
-      return updated;
+      // When the photo was replaced or cleared, drop the object it pointed at so
+      // a swapped-out photo doesn't linger in the bucket. Best-effort.
+      if (body.photoKey !== undefined && greeting.photoKey && greeting.photoKey !== body.photoKey) {
+        await deleteObject(greeting.photoKey).catch(() => {});
+      }
+
+      const photoUrl = updated.photoKey ? await presignDownload(updated.photoKey) : null;
+      return { ...updated, photoUrl };
     },
   );
 
@@ -199,6 +231,32 @@ export async function greetingRoutes(app: FastifyInstance) {
     },
   );
 
+  // --- photo upload ---------------------------------------------------------
+  // Mint a presigned PUT so the browser uploads the photo straight to R2,
+  // bytes never crossing the API. The key is generated server-side from the
+  // greeting id — never accepted from the client — then stored via PATCH.
+  app.post(
+    "/greetings/:greetingId/photo/presign-upload",
+    {
+      schema: {
+        params: z.object({ greetingId: z.string().uuid() }),
+        body: z.object({ contentType: z.string().max(100) }),
+      },
+    },
+    async (req, reply) => {
+      const { greetingId } = req.params as { greetingId: string };
+      const { contentType } = req.body as { contentType: string };
+      if (!(await loadOwnedGreeting(greetingId, req.userId!, reply))) return;
+
+      if (!isAllowedImageType(contentType)) {
+        return reply.code(400).send({ error: "unsupported_content_type" });
+      }
+
+      const key = greetingPhotoKey(greetingId, extForType(contentType));
+      return { key, uploadUrl: await presignUpload(key, contentType) };
+    },
+  );
+
   // --- delete ---------------------------------------------------------------
   app.delete(
     "/greetings/:greetingId",
@@ -209,6 +267,8 @@ export async function greetingRoutes(app: FastifyInstance) {
       if (!greeting) return;
 
       await db.delete(greetings).where(eq(greetings.id, greetingId));
+      // Take the uploaded photo with it — best-effort, the row is already gone.
+      await deleteGreetingObjects(greetingId).catch(() => {});
       return reply.code(204).send();
     },
   );

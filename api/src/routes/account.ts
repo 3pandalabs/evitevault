@@ -4,9 +4,9 @@ import { z } from "zod";
 import { requireAuth } from "../auth/plugin.js";
 import { verifySecret } from "../auth/password.js";
 import { db } from "../db/index.js";
-import { eventTemplates, events, gifts, passwordResetTokens, sessions, users } from "../db/schema.js";
+import { eventTemplates, events, gifts, greetings, passwordResetTokens, sessions, users } from "../db/schema.js";
 import { rateLimiter } from "../lib/rateLimit.js";
-import { deleteEventObjects } from "../plugins/r2.js";
+import { deleteEventObjects, deleteGreetingObjects } from "../plugins/r2.js";
 
 // Self-serve account deletion (the web's /delete-account page).
 //
@@ -76,19 +76,28 @@ export async function accountRoutes(app: FastifyInstance) {
         .limit(1);
       if (recent) return reply.code(409).send({ error: "recent_gifts" });
 
-      const eventIds = await db.transaction(async (tx) => {
+      const { eventIds, greetingIds } = await db.transaction(async (tx) => {
         const owned = await tx
           .delete(events)
           .where(eq(events.hostId, me))
           .returning({ id: events.id });
+        // Explicit (greetings would cascade on the users delete anyway) so we
+        // capture the ids and can sweep their photos from the bucket after.
+        const ownedGreetings = await tx
+          .delete(greetings)
+          .where(eq(greetings.hostId, me))
+          .returning({ id: greetings.id });
         await tx.delete(eventTemplates).where(eq(eventTemplates.createdBy, me));
         await tx.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, me));
         await tx.delete(sessions).where(eq(sessions.userId, me));
         await tx.delete(users).where(eq(users.id, me));
-        return owned.map((e) => e.id);
+        return { eventIds: owned.map((e) => e.id), greetingIds: ownedGreetings.map((g) => g.id) };
       });
 
-      req.log.info({ userId: me, events: eventIds.length }, "account deleted");
+      req.log.info(
+        { userId: me, events: eventIds.length, greetings: greetingIds.length },
+        "account deleted",
+      );
 
       // After the commit, and not awaited by the response: a host with many
       // events should not sit watching a spinner while the bucket is swept.
@@ -99,6 +108,13 @@ export async function accountRoutes(app: FastifyInstance) {
             objects += await deleteEventObjects(id);
           } catch (err) {
             req.log.warn({ eventId: id, err: String(err) }, "R2 cleanup failed after account deletion");
+          }
+        }
+        for (const id of greetingIds) {
+          try {
+            objects += await deleteGreetingObjects(id);
+          } catch (err) {
+            req.log.warn({ greetingId: id, err: String(err) }, "R2 cleanup failed after account deletion");
           }
         }
         req.log.info({ userId: me, objects }, "R2 cleanup after account deletion finished");
