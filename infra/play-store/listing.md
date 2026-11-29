@@ -55,10 +55,20 @@ SHARE IT YOUR WAY
 • Printable QR code
 • Optional email invitations sent for you
 
+PLAN IT TOGETHER
+• Add co-hosts who can manage the guest list with you
+• Ask your own RSVP questions, like song requests or arrival time
+• Potluck and sign-up list: guests claim what they'll bring
+• Can't pick a date? Let guests vote in a date poll
+• Waitlist and host approval when space is limited
+• Import your guest list from a spreadsheet (CSV)
+• Add links to your gift registry, playlist or a group gift
+• Optional day-before reminder to guests who are coming
+
 AFTER THE INVITATION
 • Guestbook where guests leave wishes and messages, with moderation for you
 • Send updates to all guests, or only to those who are coming
-• After the event, share a photo album link with everyone who came
+• Shared photo album where guests add their own photos from the event
 
 PRIVATE BY DESIGN
 Every invitation has an unguessable link, and guests' emails and phone numbers are never shown on the invitation page. No ads and no tracking cookies. You can delete any guest, any event, or your whole account at any time from inside the app.
