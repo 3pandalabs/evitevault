@@ -209,6 +209,25 @@ export function GreetingForm({
     if (t) setFonts({ heading: t.theme.fonts.heading, body: t.theme.fonts.body });
   }, [templates, templateId]);
 
+  // Unsaved-changes tracking. A snapshot of the saveable fields; it starts as
+  // the loaded values and is refreshed after every successful save, so the
+  // banner shows only once the host has changed something since. The photo is
+  // excluded — it saves to R2 the moment it's picked, so it is never "unsaved".
+  const currentSnapshot = JSON.stringify({
+    title: title.trim(),
+    message: message.trim(),
+    hostDisplayName: hostDisplayName.trim(),
+    occasion: occasion.trim(),
+    templateId,
+    art,
+    accent,
+    frame,
+    fonts,
+  });
+  const [savedSnapshot, setSavedSnapshot] = useState(currentSnapshot);
+  const [justSaved, setJustSaved] = useState(false);
+  const dirty = currentSnapshot !== savedSnapshot;
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setSubmitting(true);
@@ -231,6 +250,10 @@ export function GreetingForm({
           fonts: { heading: fonts.heading, body: fonts.body },
         },
       });
+      // Saved — this is now the clean baseline. The edit screen stays put, so
+      // the banner clears in place rather than the page navigating away.
+      setSavedSnapshot(currentSnapshot);
+      setJustSaved(true);
     } catch {
       setError(failureMessage);
     } finally {
@@ -274,6 +297,22 @@ export function GreetingForm({
 
   return (
     <form onSubmit={handleSubmit} className="mt-6">
+      {greetingId && dirty ? (
+        <div className="sticky top-2 z-20 mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 shadow-sm">
+          <p className="text-sm font-medium text-amber-900">
+            You have unsaved changes.
+          </p>
+          <Button type="submit" size="sm" disabled={submitting || !title.trim()}>
+            {submitting ? <Loader2 className="size-4 animate-spin" /> : null}
+            {submitLabel}
+          </Button>
+        </div>
+      ) : greetingId && justSaved ? (
+        <div className="sticky top-2 z-20 mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 shadow-sm">
+          <p className="text-sm font-medium text-emerald-800">All changes saved.</p>
+        </div>
+      ) : null}
+
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-6">
           <Card>
@@ -558,14 +597,14 @@ export function GreetingForm({
             </p>
           ) : null}
 
-          <div className="flex gap-3">
-            <Button type="submit" size="lg" disabled={submitting || !title.trim()}>
+          <div className="flex items-center gap-3">
+            <Button type="submit" size="lg" disabled={submitting || !title.trim() || !dirty}>
               {submitting ? <Loader2 className="size-4 animate-spin" /> : null}
-              {submitLabel}
+              {!dirty && justSaved ? "Saved" : submitLabel}
             </Button>
             <Link href={cancelHref}>
               <Button type="button" variant="ghost" size="lg">
-                Cancel
+                {dirty ? "Cancel" : "Back"}
               </Button>
             </Link>
           </div>
