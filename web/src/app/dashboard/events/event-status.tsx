@@ -39,12 +39,13 @@ export function RsvpBar({
         <span className="bg-emerald-500" style={{ width: pct(ev.attending) }} />
         <span className="bg-amber-400" style={{ width: pct(ev.maybe) }} />
         <span className="bg-rose-400" style={{ width: pct(ev.declined) }} />
+        <span className="bg-sky-400" style={{ width: pct(ev.pending) }} />
       </div>
       <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-zinc-500">
         <Legend color="bg-emerald-500" label={`${ev.attending} yes`} />
         <Legend color="bg-amber-400" label={`${ev.maybe} maybe`} />
         <Legend color="bg-rose-400" label={`${ev.declined} no`} />
-        <Legend color="bg-zinc-300" label={`${ev.pending} awaiting`} />
+        <Legend color="bg-sky-400" label={`${ev.pending} awaiting`} />
       </p>
     </div>
   );

@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { utcToZonedWallTime, zonedWallTimeToUtc } from "@/lib/datetime";
 import { formatEventDate, formatEventTime } from "@/lib/utils";
 import { ExtraPanel } from "../../extra-panel";
+import { EXTRA_HUE } from "../../palette";
 
 const ERRORS: Record<string, string> = {
   too_few_options: "Add at least two options.",
@@ -72,7 +73,7 @@ export function DatePollEditor({ eventId, timezone, onPicked }: { eventId: strin
   return (
     <ExtraPanel
       title="Date poll"
-      icon={CalendarClock}
+      icon={CalendarClock} hue={EXTRA_HUE.poll}
       description="Not sure of the date? Let guests vote on a few options."
       status={open ? "Open" : poll.status === "closed" ? "Date picked" : "Off"}
       on={open}

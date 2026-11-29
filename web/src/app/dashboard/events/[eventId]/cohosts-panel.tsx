@@ -7,6 +7,7 @@ import { inviteCohost, listCohosts, mailNote, removeCohost, type Cohost } from "
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ExtraPanel } from "../../extra-panel";
+import { EXTRA_HUE } from "../../palette";
 
 const ERRORS: Record<string, string> = {
   already_invited: "That address is already a co-host.",
@@ -59,7 +60,7 @@ export function CohostsPanel({ eventId, isOwner }: { eventId: string; isOwner: b
   return (
     <ExtraPanel
       title="Co-hosts"
-      icon={Users}
+      icon={Users} hue={EXTRA_HUE.cohosts}
       description="People who help you run this event."
       status={rows && rows.length ? `${rows.length}` : "None"}
       on={Boolean(rows && rows.length)}

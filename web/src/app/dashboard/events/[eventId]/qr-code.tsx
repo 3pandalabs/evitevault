@@ -5,6 +5,7 @@ import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ExtraPanel } from "../../extra-panel";
+import { EXTRA_HUE } from "../../palette";
 
 // Generated in the browser rather than by the API. A QR code is a pure function
 // of the URL — round-tripping to the server to draw one would add a request, a
@@ -55,7 +56,7 @@ export function EventQrCode({ url, slug }: { url: string; slug: string }) {
   }
 
   return (
-    <ExtraPanel title="QR code" icon={QrCode} description="For a printed card or poster. Scanning opens the invitation.">
+    <ExtraPanel title="QR code" icon={QrCode} hue={EXTRA_HUE.qr} description="For a printed card or poster. Scanning opens the invitation.">
         {error ? (
           <p className="text-sm text-red-600">Couldn&apos;t generate a QR code.</p>
         ) : (

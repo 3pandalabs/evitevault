@@ -5,21 +5,24 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { HUES, KIND_HUE, type Hue } from "./palette";
 
 // The two things a host can make. Shared by the header's "Create" menu and the
 // home page's side-by-side choice, so the wording is the same everywhere.
-export const CREATE_OPTIONS: { href: string; title: string; body: string; icon: LucideIcon }[] = [
+export const CREATE_OPTIONS: { href: string; title: string; body: string; icon: LucideIcon; hue: Hue }[] = [
   {
     href: "/dashboard/events/new",
     title: "Invitation",
     body: "An event with a date, place and RSVPs.",
     icon: CalendarDays,
+    hue: KIND_HUE.invitation,
   },
   {
     href: "/dashboard/greetings/new",
     title: "Greeting card",
     body: "A designed message. No date, no RSVP.",
     icon: Mail,
+    hue: KIND_HUE.greeting,
   },
 ];
 
@@ -51,7 +54,7 @@ export function CreateMenu() {
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-zinc-900 px-4 text-sm font-medium text-white transition-colors hover:bg-zinc-800"
+        className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-gradient-to-r from-violet-600 to-rose-600 px-4 text-sm font-medium text-white shadow-sm transition-opacity hover:opacity-90"
       >
         <Plus className="size-4" />
         Create
@@ -60,7 +63,7 @@ export function CreateMenu() {
       {open ? (
         <div
           role="menu"
-          className="absolute right-0 z-40 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-zinc-200 bg-white p-1.5 shadow-lg"
+          className="z-40 rounded-xl border border-zinc-200 bg-white p-1.5 shadow-lg max-sm:fixed max-sm:inset-x-4 max-sm:top-[60px] sm:absolute sm:right-0 sm:mt-2 sm:w-72"
         >
           {CREATE_OPTIONS.map((o) => (
             <Link
@@ -68,9 +71,14 @@ export function CreateMenu() {
               href={o.href}
               role="menuitem"
               onClick={() => setOpen(false)}
-              className="flex min-h-11 items-start gap-3 rounded-lg px-3 py-2.5 hover:bg-zinc-50"
+              className={cn(
+                "flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5",
+                o.hue === "violet" ? "hover:bg-violet-50" : "hover:bg-rose-50",
+              )}
             >
-              <o.icon className="mt-0.5 size-4 shrink-0 text-zinc-500" />
+              <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", HUES[o.hue].tile)}>
+                <o.icon className="size-4" aria-hidden />
+              </span>
               <span className="min-w-0">
                 <span className="block text-sm font-medium text-zinc-900">{o.title}</span>
                 <span className="block text-xs text-zinc-500">{o.body}</span>
@@ -91,16 +99,16 @@ export function CreateChoice({ className }: { className?: string }) {
         <Link
           key={o.href}
           href={o.href}
-          className="flex min-h-11 items-center gap-3 rounded-xl border border-zinc-200 bg-white px-4 py-3 transition-colors hover:border-zinc-300 hover:bg-zinc-50"
+          className={cn("flex min-h-11 items-center gap-3 rounded-2xl border px-4 py-3.5 transition-colors", HUES[o.hue].card)}
         >
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-zinc-600">
-            <o.icon className="size-4" />
+          <span className={cn("flex size-11 shrink-0 items-center justify-center rounded-xl shadow-sm", HUES[o.hue].tile)}>
+            <o.icon className="size-5" aria-hidden />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-medium text-zinc-900">New {o.title.toLowerCase()}</span>
-            <span className="block text-xs text-zinc-500">{o.body}</span>
+            <span className="block text-sm font-semibold text-zinc-900">New {o.title.toLowerCase()}</span>
+            <span className="block text-xs text-zinc-600">{o.body}</span>
           </span>
-          <Plus className="size-4 shrink-0 text-zinc-400" />
+          <Plus className={cn("size-5 shrink-0", HUES[o.hue].icon)} aria-hidden />
         </Link>
       ))}
     </div>

@@ -63,17 +63,26 @@ Never commit directly to `main`. Branch → PR → merge, committing as
 `3pandalabs-admin` (the conditional gitconfig under `~/Documents` handles the
 identity automatically).
 
-## Signed-in pages are calm (2026-11-28)
+## Signed-in pages: colourful but tidy (2026-11-28)
 
-`/dashboard/*` is a plain tool: zinc-50 page, white cards with a thin border,
-no gradient blobs or colour washes, no decorative colour (emerald only means
-on / live / going, amber only means "needs you"). The festive look belongs to
-the public invitation (`/e/[slug]`), the greeting card designs and the
-marketing home page. Optional features go in a collapsed `ExtraPanel`
-(`dashboard/extra-panel.tsx`), never a new always-open panel. The event page
-has five tabs (Overview, Invitation, Guests, Extras, Settings); old `?tab=`
-values map in `web/src/lib/eventTabs.ts` (tested). Header "Create" offers both
-an invitation and a greeting card (`dashboard/create-menu.tsx`).
+`/dashboard/*` (and `/login`, `/cohost`, password reset) is cheerful but
+simple. All colour comes from ONE palette, `web/src/app/dashboard/palette.ts`:
+six hues (violet, rose, amber, emerald, sky, teal), each with fixed class
+strings (`solid`, `tile`, `card`, `pill`, `icon`, `dot`, `border`) chosen for
+WCAG AA, plus the maps that say what is which colour: `KIND_HUE` (invitations
+violet, greetings rose), `TAB_HUE` (event tabs), `EXTRA_HUE` (each collapsed
+extras row's icon tile), `RSVP_HUE` (going emerald, maybe amber, can't come
+rose, awaiting sky, waitlist violet). Change a colour in that file, never with
+an ad-hoc class at the call site. Page = faint violet-to-rose wash (`PAGE_BG`),
+header = soft warm-to-cool band (`HEADER_BG`), cards stay white with dark zinc
+text. NO blurred blobs (that was the "too festive" look before 2026-11-28).
+
+Keep the structure simple: optional features go in a collapsed `ExtraPanel`
+(`dashboard/extra-panel.tsx`, give it a `hue`), never a new always-open panel.
+The event page has five tabs (Overview, Invitation, Guests, Extras, Settings);
+old `?tab=` values map in `web/src/lib/eventTabs.ts` (tested). Header "Create"
+offers both an invitation and a greeting card (`dashboard/create-menu.tsx`).
+44px tap targets; no horizontal scroll at 360px (Android TWA).
 
 ## Public slugs are the whole security boundary for guests
 

@@ -13,6 +13,7 @@ import {
 } from "@/lib/api/host";
 import { Button } from "@/components/ui/button";
 import { ExtraPanel } from "../../extra-panel";
+import { EXTRA_HUE } from "../../palette";
 import { Input, Label, Textarea } from "@/components/ui/input";
 
 const ERRORS: Record<string, string> = {
@@ -245,7 +246,7 @@ export function VideoInviteCard({
     // host back, or a video is being made or is ready.
     <ExtraPanel
       title="Video invite"
-      icon={Clapperboard}
+      icon={Clapperboard} hue={EXTRA_HUE.video}
       description="A short panda video with your words, to share anywhere."
       status={state === "ready" ? "Ready" : state === "making" ? "Making" : "Off"}
       on={state === "ready" || state === "making"}

@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { AdminBar } from "./admin-bar";
 import { CreateMenu } from "./create-menu";
 import { MeProvider } from "./me-context";
+import { HEADER_BG, HUES, KIND_HUE, PAGE_BG, type Hue } from "./palette";
 
 // localStorage is an external store, so it is read with useSyncExternalStore
 // rather than copied into state inside an effect. Two things fall out of that
@@ -47,11 +48,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <MeProvider>
-      {/* Calm on purpose: a plain neutral page, white header and cards. The
-          festive look belongs to the invitations and greeting cards themselves
-          (and the marketing site), not to the tool a host manages them with. */}
-      <div className={`flex min-h-screen flex-col bg-zinc-50 text-zinc-900 ${geistSans.className}`}>
-        <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white">
+      {/* Colourful but tidy: a faint violet-to-rose page, a soft warm-to-cool
+          header band, white cards. All colour comes from ./palette.ts; no
+          blurred blobs (that was the "too festive" look). */}
+      <div className={cn("flex min-h-screen flex-col text-zinc-900", PAGE_BG, geistSans.className)}>
+        <header className={cn("sticky top-0 z-30 border-b border-violet-200/70", HEADER_BG)}>
           <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2">
             <span className="inline-flex shrink-0 items-center">
               <Link href="/dashboard" className="inline-flex min-h-11 items-center text-lg font-semibold">
@@ -70,14 +71,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   clearTokens();
                   router.replace("/login");
                 }}
-                className="min-h-11 rounded-full px-3 text-sm font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900"
+                className="min-h-11 rounded-full px-3 text-sm font-medium text-zinc-700 transition-colors hover:bg-white/70 hover:text-zinc-900"
               >
                 Sign out
               </button>
             </div>
           </div>
           {/* Phones: the section nav gets its own row. */}
-          <div className="border-t border-zinc-100 md:hidden">
+          <div className="border-t border-white/70 md:hidden">
             <DashboardNav className="mx-auto flex max-w-6xl px-2" />
           </div>
         </header>
@@ -89,10 +90,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   );
 }
 
-const NAV = [
-  { href: "/dashboard", label: "Home", icon: House, match: ["/dashboard", "/dashboard/events"] },
-  { href: "/dashboard/greetings", label: "Greetings", icon: Mail, match: ["/dashboard/greetings"] },
-  { href: "/dashboard/account", label: "Account", icon: CircleUserRound, match: ["/dashboard/account"] },
+const NAV: { href: string; label: string; icon: typeof House; hue: Hue; match: string[] }[] = [
+  { href: "/dashboard", label: "Home", icon: House, hue: KIND_HUE.invitation, match: ["/dashboard", "/dashboard/events"] },
+  { href: "/dashboard/greetings", label: "Greetings", icon: Mail, hue: KIND_HUE.greeting, match: ["/dashboard/greetings"] },
+  { href: "/dashboard/account", label: "Account", icon: CircleUserRound, hue: KIND_HUE.account, match: ["/dashboard/account"] },
 ];
 
 function DashboardNav({ className }: { className?: string }) {
@@ -105,6 +106,7 @@ function DashboardNav({ className }: { className?: string }) {
     <nav aria-label="Sections" className={cn("items-center gap-1", className)}>
       {NAV.map((n) => {
         const on = active(n.match);
+        const h = HUES[n.hue];
         return (
           <Link
             key={n.href}
@@ -112,10 +114,10 @@ function DashboardNav({ className }: { className?: string }) {
             aria-current={on ? "page" : undefined}
             className={cn(
               "inline-flex min-h-11 shrink-0 items-center gap-1.5 border-b-2 px-3 text-sm font-medium transition-colors",
-              on ? "border-zinc-900 text-zinc-900" : "border-transparent text-zinc-500 hover:text-zinc-900",
+              on ? cn(h.border, "text-zinc-900") : "border-transparent text-zinc-700 hover:text-zinc-900",
             )}
           >
-            <n.icon className="size-4" />
+            <n.icon className={cn("size-4", h.icon)} aria-hidden />
             {n.label}
           </Link>
         );

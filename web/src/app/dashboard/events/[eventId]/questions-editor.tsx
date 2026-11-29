@@ -7,6 +7,7 @@ import type { RsvpQuestion } from "@/lib/api/host";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ExtraPanel } from "../../extra-panel";
+import { EXTRA_HUE } from "../../palette";
 
 const newId = () => Math.random().toString(36).slice(2, 10).padEnd(6, "x");
 
@@ -54,7 +55,7 @@ export function QuestionsEditor({ eventId, initial, onSaved }: { eventId: string
   return (
     <ExtraPanel
       title="Questions for guests"
-      icon={ListChecks}
+      icon={ListChecks} hue={EXTRA_HUE.questions}
       description="Ask something on the RSVP form."
       status={initial.length ? `${initial.length} ${initial.length === 1 ? "question" : "questions"}` : "Off"}
       on={initial.length > 0}
