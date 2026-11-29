@@ -11,7 +11,8 @@ import { cn } from "@/lib/utils";
 import { AdminBar } from "./admin-bar";
 import { CreateMenu } from "./create-menu";
 import { MeProvider } from "./me-context";
-import { HEADER_BG, HUES, KIND_HUE, PAGE_BG, type Hue } from "./palette";
+import { HEADER_BG, HUES, INK, KIND_HUE, type Hue } from "./palette";
+import { StudioBackdrop } from "./studio";
 
 // localStorage is an external store, so it is read with useSyncExternalStore
 // rather than copied into state inside an effect. Two things fall out of that
@@ -48,11 +49,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <MeProvider>
-      {/* Colourful but tidy: a bold drifting colour mesh (.rv-mesh), a frosted
-          glass header, solid white cards. All colour comes from ./palette.ts; no
-          blurred blobs (that was the "too festive" look). */}
-      <div className={cn("flex min-h-screen flex-col text-zinc-900", PAGE_BG, geistSans.className)}>
-        <header className={cn("sticky top-0 z-30 border-b border-white/60", HEADER_BG)}>
+      {/* Party studio: a pastel sunset with drifting confetti behind
+          everything (StudioBackdrop), a white poster-top header with an ink
+          rule, and content as ink-outlined sticker cards straight on the
+          colour. All colour comes from ./palette.ts. */}
+      <div className={cn("relative isolate flex min-h-screen flex-col text-zinc-900", geistSans.className)}>
+        <StudioBackdrop />
+        <header className={cn("sticky top-0 z-30", HEADER_BG)}>
           <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2">
             <span className="inline-flex shrink-0 items-center">
               <Link href="/dashboard" className="inline-flex min-h-11 items-center text-lg font-semibold">
@@ -71,23 +74,21 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   clearTokens();
                   router.replace("/login");
                 }}
-                className="min-h-11 rounded-full px-3 text-sm font-medium text-zinc-700 transition-colors hover:bg-white/70 hover:text-zinc-900"
+                className="min-h-11 rounded-full px-3 text-sm font-semibold text-zinc-700 transition-colors hover:bg-zinc-100 hover:text-zinc-900"
               >
                 Sign out
               </button>
             </div>
           </div>
           {/* Phones: the section nav gets its own row. */}
-          <div className="border-t border-white/70 md:hidden">
+          <div className="border-t border-zinc-200 md:hidden">
             <DashboardNav className="mx-auto flex max-w-6xl px-2" />
           </div>
         </header>
         {/* Admin tools: test-mode / test-host banners and the Admin link. */}
         <AdminBar />
-        <main className="mx-auto w-full max-w-6xl flex-1 px-3 py-6 sm:px-4 sm:py-10">
-          {/* Frosted sheet over the colour mesh: the colour shows round and
-              through it, headings and summary text stay readable. */}
-          <div className="rounded-3xl bg-white/50 p-4 shadow-xl shadow-violet-500/10 ring-1 ring-white/70 backdrop-blur-md sm:p-8">{children}</div>
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:py-10">
+          {children}
         </main>
       </div>
     </MeProvider>
@@ -117,11 +118,11 @@ function DashboardNav({ className }: { className?: string }) {
             href={n.href}
             aria-current={on ? "page" : undefined}
             className={cn(
-              "inline-flex min-h-11 shrink-0 items-center gap-1.5 border-b-2 px-3 text-sm font-medium transition-colors",
-              on ? cn(h.border, "text-zinc-900") : "border-transparent text-zinc-700 hover:text-zinc-900",
+              "my-1 inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border-2 md:my-0 px-3.5 text-sm font-semibold transition-colors",
+              on ? cn(INK.border, h.sticker, INK.shadowSm) : "border-transparent text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900",
             )}
           >
-            <n.icon className={cn("size-4", h.icon)} aria-hidden />
+            <n.icon className={cn("size-4", on ? "text-zinc-900" : h.icon)} aria-hidden />
             {n.label}
           </Link>
         );

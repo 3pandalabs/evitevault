@@ -89,49 +89,54 @@ body {
   color: var(--ev-muted);
 }
 
-/* Signed-in backdrop (dashboard, login, co-host): a bold drifting colour mesh.
-   Cards stay solid white on top, so text contrast never depends on it. */
-.rv-mesh {
-  position: relative;
-  isolation: isolate;
-  background-color: #e9d5ff;
-}
-.rv-mesh::before,
-.rv-mesh::after {
-  content: "";
-  position: fixed;
-  z-index: -1;
-  pointer-events: none;
-}
-.rv-mesh::before {
-  inset: -15vmax;
-  background:
-    radial-gradient(30vmax 30vmax at 22% 22%, rgb(139 92 246 / 0.9), transparent 70%),
-    radial-gradient(28vmax 28vmax at 80% 18%, rgb(244 63 94 / 0.8), transparent 70%),
-    radial-gradient(32vmax 32vmax at 75% 78%, rgb(251 191 36 / 0.85), transparent 70%),
-    radial-gradient(28vmax 28vmax at 22% 80%, rgb(14 165 233 / 0.75), transparent 70%),
-    radial-gradient(22vmax 22vmax at 50% 50%, rgb(20 184 166 / 0.55), transparent 70%),
-    linear-gradient(135deg, #c4b5fd 0%, #f9a8d4 35%, #fdba74 65%, #7dd3fc 100%);
-  filter: saturate(1.2) blur(10px);
-  animation: rv-drift 24s ease-in-out infinite alternate;
-}
-/* Confetti: white sparkles plus a few coloured flecks over the colour. */
-.rv-mesh::after {
-  inset: 0;
-  opacity: 0.8;
-  background-image:
-    radial-gradient(circle at 20% 30%, rgb(255 255 255 / 0.95) 0 2px, transparent 3px),
-    radial-gradient(circle at 70% 60%, rgb(255 255 255 / 0.85) 0 1.5px, transparent 2.5px),
-    radial-gradient(circle at 40% 80%, rgb(109 40 217 / 0.45) 0 2px, transparent 3px),
-    radial-gradient(circle at 85% 20%, rgb(225 29 72 / 0.45) 0 2px, transparent 3px),
-    radial-gradient(circle at 55% 15%, rgb(217 119 6 / 0.45) 0 1.5px, transparent 2.5px);
-  background-size: 120px 120px, 170px 170px, 210px 210px, 150px 150px, 190px 190px;
+/* Signed-in "party studio" motion (dashboard/studio.tsx, palette.ts). Colours
+   live in palette.ts; this file only has the keyframes Tailwind can't express.
+   Everything is off for reduced motion. */
+.rv-drift {
+  animation: rv-drift 60s linear infinite alternate;
+  will-change: transform;
 }
 @keyframes rv-drift {
-  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
-  50% { transform: translate3d(-4vmax, 3vmax, 0) rotate(8deg) scale(1.08); }
-  100% { transform: translate3d(3vmax, -3vmax, 0) rotate(-6deg) scale(1.04); }
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(120px, 90px, 0); }
+}
+.rv-bob {
+  animation: rv-bob 4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes rv-bob {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-6px) rotate(3deg); }
+}
+.rv-twinkle {
+  animation: rv-twinkle 2.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes rv-twinkle {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(0.6); opacity: 0.5; }
+}
+.rv-confetti-piece {
+  animation-name: rv-confetti-fall;
+  animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1);
+  animation-fill-mode: forwards;
+}
+@keyframes rv-confetti-fall {
+  from { transform: translate3d(0, -20px, 0) rotate(0deg); opacity: 1; }
+  to { transform: translate3d(var(--rv-x), 100vh, 0) rotate(var(--rv-r)); opacity: 0.2; }
+}
+.rv-pop {
+  animation: rv-pop 380ms cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+@keyframes rv-pop {
+  from { transform: scale(0.85); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .rv-mesh::before { animation: none; }
+  .rv-drift,
+  .rv-bob,
+  .rv-twinkle,
+  .rv-pop { animation: none; }
 }

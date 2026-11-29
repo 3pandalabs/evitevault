@@ -25,14 +25,17 @@ import {
 } from "@/lib/api/host";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { formatEventDate, formatRelative } from "@/lib/utils";
+import { formatEventDate } from "@/lib/utils";
 import { DeleteEventButton } from "./events/delete-event-button";
 import { useMe } from "./me-context";
 import { CreateChoice } from "./create-menu";
 import { GreetingListCard } from "./greetings/greeting-list-card";
-import { PageHeader, PageSpinner, Panel, Segmented, StatusPill } from "./ui";
-import { eventPhase, RsvpBar } from "./events/event-status";
-import { HUES, KIND_HUE, type Hue } from "./palette";
+import { PageSpinner, Panel, Segmented, StatusPill } from "./ui";
+import { eventPhase } from "./events/event-status";
+import { HERO_BG, HUES, INK, KIND_HUE, PRESS, STICKER, STICKER_CHIP, type Hue } from "./palette";
+import { AvatarStack, CountdownChip, HeroDecor, RsvpDonut, useEventCardData } from "./studio";
+import { MiniCover } from "./mini-cover";
+import { heroLine } from "@/lib/studio";
 import { cn } from "@/lib/utils";
 import type { LucideIcon } from "lucide-react";
 
@@ -83,26 +86,25 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-8">
-      <PageHeader
-        title={firstName ? `Hi, ${firstName}` : "Home"}
-        description={
-          nothingYet ? undefined : <Summary upcoming={upcoming} drafts={drafts} events={events} greetings={greetings} />
-        }
+      <Hero
+        firstName={firstName}
+        upcoming={upcoming}
+        drafts={drafts}
+        past={past}
+        events={events}
+        greetings={greetings}
+        now={now}
+        nothingYet={nothingYet}
       />
 
       {/* Both things a host can make, side by side, always at the top. With
           nothing made yet this IS the page. */}
-      {nothingYet ? (
-        <section className="rounded-2xl border border-zinc-200 bg-white px-5 py-8 shadow-sm shadow-zinc-900/[0.03] sm:px-8">
-          <h2 className="text-center font-medium text-zinc-900">What would you like to make?</h2>
-          <p className="mx-auto mt-1 max-w-md text-center text-sm text-zinc-500">
-            Pick a design, add your words, then send it.
-          </p>
-          <CreateChoice className="mx-auto mt-5 max-w-2xl" />
-        </section>
-      ) : (
-        <CreateChoice />
-      )}
+      <section aria-label="Make something">
+        {nothingYet ? (
+          <p className="mb-3 text-center text-base font-bold text-zinc-900">What would you like to make?</p>
+        ) : null}
+        <CreateChoice className={nothingYet ? "mx-auto max-w-3xl" : undefined} />
+      </section>
 
       {nothingYet ? null : (
         <>
@@ -123,33 +125,73 @@ export default function DashboardPage() {
   );
 }
 
-// --- summary ----------------------------------------------------------------
+// --- hero -------------------------------------------------------------------
 
-/** The whole at-a-glance in one quiet line (it used to be four stat tiles). */
-function Summary({
+/** The host's party board header: a greeting, a line that changes with what's going on, and the numbers. */
+function Hero({
+  firstName,
   upcoming,
   drafts,
+  past,
   events,
   greetings,
+  now,
+  nothingYet,
 }: {
+  firstName?: string;
   upcoming: EventSummary[];
   drafts: EventSummary[];
+  past: EventSummary[];
   events: EventSummary[];
   greetings: GreetingSummary[];
+  now: number;
+  nothingYet: boolean;
 }) {
+  const h = heroLine({ upcoming, drafts, pastCount: past.length, greetingsCount: greetings.length }, now);
   const going = upcoming.reduce((n, e) => n + e.headcount, 0);
   const awaiting = upcoming.reduce((n, e) => n + e.pending, 0);
   const fresh = events.reduce((n, e) => n + e.newResponses, 0);
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-  const parts = [
-    plural(upcoming.length, "upcoming invitation", "upcoming invitations"),
-    drafts.length ? plural(drafts.length, "draft", "drafts") : null,
-    upcoming.length ? `${going} going` : null,
-    awaiting ? `${awaiting} awaiting reply` : null,
-    fresh ? plural(fresh, "new reply", "new replies") : null,
-    greetings.length ? plural(greetings.length, "greeting card", "greeting cards") : null,
-  ].filter(Boolean);
-  return <>{parts.join(" · ")}</>;
+  const chips = nothingYet
+    ? []
+    : [
+        plural(upcoming.length, "upcoming", "upcoming"),
+        drafts.length ? plural(drafts.length, "draft", "drafts") : null,
+        upcoming.length ? `${going} going` : null,
+        awaiting ? `${awaiting} awaiting` : null,
+        fresh ? plural(fresh, "new reply", "new replies") : null,
+        greetings.length ? plural(greetings.length, "card", "cards") : null,
+      ].filter((c): c is string => Boolean(c));
+  return (
+    <section className={cn("relative overflow-hidden rounded-[2rem] px-5 py-7 sm:px-10 sm:py-10", HERO_BG, INK.border, INK.shadowLg)}>
+      <HeroDecor className="pointer-events-none absolute -right-12 -bottom-4 h-28 w-auto opacity-90 sm:right-0 sm:bottom-0 sm:h-56 md:h-64" />
+      <div className="relative max-w-xl">
+        <p className={cn(STICKER_CHIP, "-rotate-2 bg-amber-300 text-zinc-900")}>Your party studio</p>
+        <h1 className="mt-3 text-4xl font-black tracking-tight sm:text-5xl">
+          {firstName ? `Hi, ${firstName}!` : "Hello!"}
+        </h1>
+        <p className="mt-2 text-base font-medium text-white sm:text-lg">{h.line}</p>
+        {chips.length ? (
+          <ul className="mt-4 flex flex-wrap gap-2 pr-16 sm:pr-0">
+            {chips.map((c) => (
+              <li key={c} className="rounded-full bg-white/20 px-3 py-1 text-xs font-bold text-white ring-1 ring-white/40">
+                {c}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {h.eventId ? (
+          <Link
+            href={`/dashboard/events/${h.eventId}`}
+            className={cn("mt-5 inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-5 text-sm font-bold text-violet-800", INK.border, INK.shadowSm, PRESS)}
+          >
+            Open it
+            <ArrowRight className="size-4" />
+          </Link>
+        ) : null}
+      </div>
+    </section>
+  );
 }
 
 // --- needs attention ---------------------------------------------------------
@@ -172,7 +214,7 @@ function NeedsAttention({ events, now }: { events: EventSummary[]; now: number }
     <Panel title="Needs your attention" icon={BellDot} hue="amber">
       <ul className="divide-y divide-zinc-100">
         {items.slice(0, 5).map(({ ev, icon: Icon, text, tone }) => (
-          <li key={ev.id}>
+          <li key={ev.id} className="min-w-0">
             <Link
               href={`/dashboard/events/${ev.id}`}
               className="-mx-2 flex min-h-11 items-center gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-zinc-50"
@@ -238,7 +280,7 @@ function EventsSection({
           Your invitations
         </SectionTitle>
         <div className="relative w-full sm:w-64">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-400" />
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-700" />
           <Input
             type="search"
             value={query}
@@ -248,7 +290,7 @@ function EventsSection({
             }}
             placeholder="Search invitations"
             aria-label="Search invitations"
-            className="rounded-full border-zinc-200 bg-white pl-9"
+            className="rounded-full border-2 border-zinc-900 bg-white pl-9"
           />
         </div>
       </div>
@@ -271,19 +313,19 @@ function EventsSection({
       </div>
 
       {filtered.length === 0 ? (
-        <p className="mt-6 rounded-2xl border border-dashed border-zinc-300 bg-white px-4 py-8 text-center text-sm text-zinc-500">
+        <p className={cn(STICKER, "mt-6 border-dashed px-4 py-8 text-center text-sm font-medium text-zinc-700")}>
           {query ? (
             <>No invitations match &ldquo;{query}&rdquo;.</>
           ) : events.length === 0 ? (
-            <>No invitations yet. Use &ldquo;New invitation&rdquo; above.</>
+            <>No parties yet. Tap &ldquo;New invitation&rdquo; above to throw your first one.</>
           ) : (
             "Nothing here yet."
           )}
         </p>
       ) : (
-        <ul className="mt-4 grid gap-4 md:grid-cols-2">
+        <ul className="mt-5 grid gap-5 md:grid-cols-2">
           {slice.map((ev) => (
-            <li key={ev.id}>
+            <li key={ev.id} className="min-w-0">
               <EventCard ev={ev} now={now} onDeleted={() => onDeleted(ev.id)} />
             </li>
           ))}
@@ -296,7 +338,7 @@ function EventsSection({
             <ChevronLeft className="size-4" />
             Previous
           </Button>
-          <span className="text-zinc-500">
+          <span className="font-semibold text-zinc-800">
             Page {current + 1} of {pageCount}
           </span>
           <Button variant="outline" size="sm" className="min-h-11" disabled={current >= pageCount - 1} onClick={() => setPage(current + 1)} aria-label="Next page">
@@ -311,62 +353,70 @@ function EventsSection({
 
 function EventCard({ ev, now, onDeleted }: { ev: EventSummary; now: number; onDeleted: () => void }) {
   const phase = eventPhase(ev, now);
+  const { look, coverUrl, names } = useEventCardData(ev);
   return (
-    // Deliberately NOT one big <Link>: edit and delete are buttons, and a
-    // button inside an anchor is invalid markup that swallows clicks.
-    <article className="flex h-full flex-col rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm shadow-zinc-900/[0.03] transition-colors hover:border-violet-300">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusPill status={phase === "past" ? "past" : ev.status} />
-            {ev.newResponses > 0 ? (
-              <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", HUES.rose.pill)}>
-                {ev.newResponses} new
-              </span>
-            ) : null}
-            {ev.myRole === "cohost" ? (
-              <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", HUES.teal.pill)}>Co-host</span>
-            ) : null}
+    // A mini version of the invitation itself: its own colours and cover art
+    // up top, the RSVP donut and who's coming below. Deliberately NOT one big
+    // <Link>: edit and delete are buttons, and a button inside an anchor is
+    // invalid markup that swallows clicks.
+    <article className={cn(STICKER, "flex h-full flex-col overflow-hidden transition-transform duration-200 hover:-translate-y-1 motion-reduce:transition-none motion-reduce:hover:translate-y-0")}>
+      <Link href={`/dashboard/events/${ev.id}`} aria-label={`Open ${ev.title}`} className="block border-b-2 border-zinc-900">
+        <MiniCover look={look} coverUrl={coverUrl} title={ev.title} className="h-40">
+          <div className="absolute top-3 right-3 left-3 flex flex-wrap items-start justify-between gap-2">
+            {phase === "past" ? <StatusPill status="past" /> : <CountdownChip ev={ev} now={now} />}
+            <span className="flex flex-wrap justify-end gap-1.5">
+              {ev.status !== "published" || phase === "past" ? null : <StatusPill status="published" />}
+              {ev.status === "draft" ? <StatusPill status="draft" /> : null}
+              {ev.newResponses > 0 ? (
+                <span className={cn(STICKER_CHIP, HUES.rose.solid, "rotate-3")}>{ev.newResponses} new!</span>
+              ) : null}
+              {ev.myRole === "cohost" ? <span className={cn(STICKER_CHIP, HUES.teal.sticker)}>Co-host</span> : null}
+            </span>
           </div>
-          <Link
-            href={`/dashboard/events/${ev.id}`}
-            className="mt-2 block truncate text-base font-semibold text-zinc-900 hover:underline"
-          >
-            {ev.title}
-          </Link>
+        </MiniCover>
+      </Link>
+
+      <div className="flex flex-1 items-center gap-4 p-4">
+        {ev.status === "draft" ? (
+          <span className={cn("flex size-[76px] shrink-0 -rotate-6 items-center justify-center rounded-2xl border-2 border-dashed border-zinc-900 text-center text-xs font-bold", HUES.amber.sticker)}>
+            Not sent yet
+          </span>
+        ) : (
+          <RsvpDonut ev={ev} />
+        )}
+        <div className="min-w-0 flex-1 space-y-1.5 text-sm text-zinc-700">
+          <p className="flex items-center gap-1.5">
+            <CalendarDays className={cn("size-4 shrink-0", HUES.violet.icon)} />
+            <span className="truncate">{formatEventDate(ev.startsAt, ev.timezone)}</span>
+          </p>
+          {ev.locationName ? (
+            <p className="flex min-w-0 items-center gap-1.5">
+              <MapPin className={cn("size-4 shrink-0", HUES.rose.icon)} />
+              <span className="truncate">{ev.locationName}</span>
+            </p>
+          ) : null}
+          {ev.status === "draft" ? (
+            <p className="text-xs font-medium text-zinc-600">Publish to start inviting guests.</p>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              <AvatarStack names={names} />
+              <span className="text-xs font-medium text-zinc-600">
+                {ev.maybe} maybe · {ev.declined} no · {ev.pending} awaiting
+              </span>
+            </div>
+          )}
         </div>
       </div>
 
-      <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-zinc-500">
-        <span className="flex items-center gap-1.5">
-          <CalendarDays className={cn("size-3.5", HUES.violet.icon)} />
-          {formatEventDate(ev.startsAt, ev.timezone)} · {formatRelative(ev.startsAt)}
-        </span>
-        {ev.locationName ? (
-          <span className="flex min-w-0 items-center gap-1.5">
-            <MapPin className={cn("size-3.5 shrink-0", HUES.rose.icon)} />
-            <span className="truncate">{ev.locationName}</span>
-          </span>
-        ) : null}
-      </p>
-
-      <div className="mt-4 flex-1">
-        {ev.status === "draft" ? (
-          <p className="text-sm text-zinc-500">Draft. Publish to start inviting guests.</p>
-        ) : (
-          <RsvpBar ev={ev} />
-        )}
-      </div>
-
-      <div className="mt-4 flex items-center gap-2 border-t border-zinc-100 pt-4">
+      <div className="flex items-center gap-2 border-t-2 border-dashed border-zinc-300 px-4 py-3">
         <Link href={`/dashboard/events/${ev.id}`} className="flex-1">
-          <Button size="sm" className={cn("min-h-11 w-full rounded-full sm:w-auto", HUES[KIND_HUE.invitation].solid)}>
+          <Button size="sm" className={cn("min-h-11 w-full rounded-full font-bold sm:w-auto", INK.border, HUES[KIND_HUE.invitation].solid)}>
             Open
             <ArrowRight className="size-4" />
           </Button>
         </Link>
         <Link href={`/dashboard/events/${ev.id}/edit`}>
-          <Button variant="outline" size="sm" className="min-h-11 rounded-full" aria-label={`Edit ${ev.title}`}>
+          <Button variant="outline" size="sm" className="min-h-11 rounded-full border-2 border-zinc-900 font-semibold" aria-label={`Edit ${ev.title}`}>
             <Pencil className="size-4" />
             <span className="hidden sm:inline">Edit</span>
           </Button>
@@ -380,11 +430,11 @@ function EventCard({ ev, now, onDeleted }: { ev: EventSummary; now: number; onDe
 
 // --- section title ------------------------------------------------------------
 
-/** A list heading with its kind's colour tile (violet invitations, rose greetings). */
+/** A list heading as a white sticker label with its kind's colour (violet invitations, rose greetings). */
 function SectionTitle({ icon: Icon, hue, children }: { icon: LucideIcon; hue: Hue; children: React.ReactNode }) {
   return (
-    <h2 className="flex items-center gap-2.5 text-lg font-semibold text-zinc-900">
-      <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg", HUES[hue].tile)}>
+    <h2 className={cn("inline-flex min-h-11 -rotate-1 items-center gap-2.5 rounded-full bg-white py-1 pr-4 pl-1.5 text-lg font-black text-zinc-900", INK.border, INK.shadowSm)}>
+      <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full border-2 border-zinc-900", HUES[hue].tile)}>
         <Icon className="size-4" aria-hidden />
       </span>
       {children}
@@ -410,7 +460,7 @@ function GreetingsSection({ greetings, onDeleted }: { greetings: GreetingSummary
         {greetings.length > GREETINGS_ON_HOME ? (
           <Link
             href="/dashboard/greetings"
-            className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-rose-700 hover:text-rose-800"
+            className={cn("inline-flex min-h-11 items-center gap-1 rounded-full bg-white px-4 text-sm font-bold text-rose-700", INK.border, INK.shadowSm, PRESS)}
           >
             See all {greetings.length}
             <ArrowRight className="size-4" />
@@ -418,13 +468,13 @@ function GreetingsSection({ greetings, onDeleted }: { greetings: GreetingSummary
         ) : null}
       </div>
       {greetings.length === 0 ? (
-        <p className="mt-4 rounded-2xl border border-dashed border-zinc-300 bg-white px-4 py-8 text-center text-sm text-zinc-500">
-          No greeting cards yet. Use &ldquo;New greeting card&rdquo; above.
+        <p className={cn(STICKER, "mt-4 border-dashed px-4 py-8 text-center text-sm font-medium text-zinc-700")}>
+          No cards yet. A thank-you or a season&apos;s greeting is one tap away.
         </p>
       ) : (
         <ul className="mt-4 grid gap-4 md:grid-cols-2">
           {recent.map((g) => (
-            <li key={g.id}>
+            <li key={g.id} className="min-w-0">
               <GreetingListCard g={g} onDeleted={() => onDeleted(g.id)} />
             </li>
           ))}

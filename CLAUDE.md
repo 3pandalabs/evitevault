@@ -63,30 +63,54 @@ Never commit directly to `main`. Branch → PR → merge, committing as
 `3pandalabs-admin` (the conditional gitconfig under `~/Documents` handles the
 identity automatically).
 
-## Signed-in pages: colourful but tidy (2026-11-28)
+## Signed-in pages: the party studio (2026-11-28)
 
-`/dashboard/*` (and `/login`, `/cohost`, password reset) is cheerful but
-simple. All colour comes from ONE palette, `web/src/app/dashboard/palette.ts`:
-six hues (violet, rose, amber, emerald, sky, teal), each with fixed class
-strings (`solid`, `tile`, `card`, `pill`, `icon`, `dot`, `border`) chosen for
-WCAG AA, plus the maps that say what is which colour: `KIND_HUE` (invitations
-violet, greetings rose), `TAB_HUE` (event tabs), `EXTRA_HUE` (each collapsed
-extras row's icon tile), `RSVP_HUE` (going emerald, maybe amber, can't come
-rose, awaiting sky, waitlist violet). Change a colour in that file, never with
-an ad-hoc class at the call site. Page = BOLD drifting colour mesh (`PAGE_BG` =
-`.rv-mesh` in globals.css: vivid radial colours + confetti flecks, slow drift,
-off for reduced motion); Anil found the faint wash "dull" and asked to "go mad".
-Header = frosted glass (`HEADER_BG`); page content sits on one frosted white
-sheet (dashboard layout `<main>`), cards stay solid white with dark zinc text,
-so readability never depends on the background. Auth pages put the wordmark in
-a white pill. Structure stays simple (that, not colour, was the old problem).
+`/dashboard/*` (and `/login`, `/cohost`, password reset) is the host's own
+**party studio**, not an admin panel. History: "complicated and very festive"
+→ plain grey ("even worse") → white sheet on a mesh ("dull", "go mad") → this.
+
+- **One design module.** All colours and tokens live in
+  `web/src/app/dashboard/palette.ts`: six hues (violet, rose, amber, emerald,
+  sky, teal) with fixed class strings (`solid`, `tile`, `card`, `pill`,
+  `sticker`, `icon`, `dot`, `border`, `stroke`, `fill`), the "what is which
+  colour" maps (`KIND_HUE`, `TAB_HUE`, `EXTRA_HUE`, `RSVP_HUE`,
+  `COUNTDOWN_HUE`, `AVATAR_HUES`) and the studio tokens: `INK` (2px zinc-900
+  outline + hard offset shadows), `STICKER` (white ink-outlined card),
+  `STICKER_CHIP`, `PRESS` / `PRESS_TILT` (lift on hover, squash on press),
+  `PAGE_BG`, `HERO_BG`, `HEADER_BG`, `CREATE_BUTTON`, `TITLE_SWASH`,
+  `CONFETTI*`, `FALLBACK_LOOKS`. Change a colour there, never with an ad-hoc
+  class at a call site. The pictures (hero balloons, create-tile art) and the
+  small widgets are in `dashboard/studio.tsx`; keyframes in `globals.css`
+  (`rv-drift`, `rv-bob`, `rv-twinkle`, `rv-pop`, confetti fall), all off for
+  `prefers-reduced-motion`.
+- **Look:** a pastel sunset backdrop with drifting confetti
+  (`<StudioBackdrop/>`, absolute inside a `relative isolate` wrapper); content
+  sits straight on it as white ink-outlined sticker cards (no frosted sheet).
+  Text never sits on the backdrop below zinc-800, or it goes on a white/pastel
+  sticker; pastel `sticker` fills carry zinc-900 text (AA).
+- **Every event card is a mini invitation** (`dashboard/mini-cover.tsx`): its
+  template's palette + cover art (or the cover photo), title on the design's
+  own surface in its heading font, a countdown sticker (`lib/studio.ts`
+  `countdown`, event time zone, tested), an RSVP donut and a guest avatar
+  stack. The list API has no template, so `useEventCardData` reads each
+  visible card's event (+ guests) once per page load (cached, at most a page
+  of 6). Greeting cards do the same from `templateId`.
+- **Home** = a hero whose personality line follows what's happening
+  (`heroLine`, tested: new replies → next party → draft → nudge), then two big
+  illustrated create tiles, needs-attention, invitations, greetings.
+- **Event page** header strip IS the invitation's look; tabs are pills on a
+  sticky white rail (`top-[115px] md:top-[62px]` = the header heights; change
+  them together); numbers are `StatBubbles`; extras rows are sticker cards;
+  publishing fires `burstConfetti()`.
 
 Keep the structure simple: optional features go in a collapsed `ExtraPanel`
 (`dashboard/extra-panel.tsx`, give it a `hue`), never a new always-open panel.
 The event page has five tabs (Overview, Invitation, Guests, Extras, Settings);
 old `?tab=` values map in `web/src/lib/eventTabs.ts` (tested). Header "Create"
 offers both an invitation and a greeting card (`dashboard/create-menu.tsx`).
-44px tap targets; no horizontal scroll at 360px (Android TWA).
+44px tap targets; no horizontal scroll at 360px (Android TWA; grid items need
+`min-w-0`). The guest page `/e/[slug]`, recipient greeting cards and the
+marketing home are NOT part of this look.
 
 ## Public slugs are the whole security boundary for guests
 
