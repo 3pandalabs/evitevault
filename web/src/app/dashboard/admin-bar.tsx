@@ -85,7 +85,7 @@ export function AdminBar() {
   }
 
   return (
-    <div className="border-b border-zinc-200 bg-white/60 backdrop-blur">
+    <div className="border-b border-zinc-200 bg-white">
       <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-1.5 text-xs text-zinc-600">
         <ShieldCheck className="size-3.5" />
         <Link href="/dashboard/admin" className="font-medium text-zinc-900 hover:underline">

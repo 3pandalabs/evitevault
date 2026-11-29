@@ -6,7 +6,7 @@ import { addPotluckItem, deletePotluckItem, getPotluck, type HostPotluckItem } f
 import { updateEvent } from "@/lib/api/host";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Panel } from "../../ui";
+import { ExtraPanel } from "../../extra-panel";
 
 // "What to bring": the host's list, with who has signed up for what. Guests
 // sign up from their personal invitation link.
@@ -51,10 +51,12 @@ export function PotluckEditor({ eventId, enabled, onToggled }: { eventId: string
   }
 
   return (
-    <Panel
+    <ExtraPanel
       title="What to bring"
       icon={Utensils}
-      description="A potluck or sign-up list on the invitation. Guests claim items with their personal link; everyone sees what's covered."
+      description="A potluck or sign-up list guests claim items from."
+      status={enabled ? "On" : "Off"}
+      on={enabled}
       actions={
         <label className="flex items-center gap-2 text-sm text-zinc-700">
           <input type="checkbox" className="size-4 accent-zinc-900" checked={enabled} disabled={busy} onChange={(e) => toggle(e.target.checked)} />
@@ -62,6 +64,7 @@ export function PotluckEditor({ eventId, enabled, onToggled }: { eventId: string
         </label>
       }
     >
+      <p className="mb-4 text-sm text-zinc-500">Guests claim items with their personal link; everyone sees what&apos;s covered.</p>
       {items === null ? (
         <Loader2 className="size-4 animate-spin text-zinc-400" />
       ) : items.length === 0 ? (
@@ -100,6 +103,6 @@ export function PotluckEditor({ eventId, enabled, onToggled }: { eventId: string
         </Button>
       </form>
       {error ? <p className="mt-2 text-sm text-red-600">{error}</p> : null}
-    </Panel>
+    </ExtraPanel>
   );
 }

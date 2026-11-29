@@ -6,7 +6,7 @@ import { ApiError } from "@/lib/api/browser";
 import { updateEvent, type EventSummary } from "@/lib/api/host";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
-import { Panel } from "../../ui";
+import { ExtraPanel } from "../../extra-panel";
 
 // Settings for the free guest-page extras (migration 0017): reminders,
 // waitlist / approval, registry + playlist links, chip-in handles. Each block
@@ -47,7 +47,23 @@ function Note({ m, block }: { m: { block: string; text: string; error?: boolean 
   return <p className={m.error ? "text-sm text-red-600" : "text-sm text-emerald-700"}>{m.text}</p>;
 }
 
-export function ExtrasSettings({ event, onSaved }: { event: EventSummary; onSaved: (e: EventSummary) => void }) {
+export type ExtrasBlock = "reminders" | "waitlist" | "links" | "chipIn";
+
+/**
+ * `only` picks which blocks to render, so the event page can put reminders and
+ * waitlist under Settings and the guest-page links under Extras. Each block
+ * saves itself, so two instances never fight over the same fields.
+ */
+export function ExtrasSettings({
+  event,
+  onSaved,
+  only,
+}: {
+  event: EventSummary;
+  onSaved: (e: EventSummary) => void;
+  only?: ExtrasBlock[];
+}) {
+  const shows = (b: ExtrasBlock) => !only || only.includes(b);
   const { saving, message, save } = useSaver(event.id, onSaved);
 
   const [reminders, setReminders] = useState(event.remindersEnabled ?? true);
@@ -61,8 +77,16 @@ export function ExtrasSettings({ event, onSaved }: { event: EventSummary; onSave
   const [paypal, setPaypal] = useState(event.chipIn?.paypal ?? "");
 
   return (
-    <div className="space-y-6">
-      <Panel title="Reminders" icon={BellRing} description="One email the day before, with the time, address, map and calendar links. Never sent to people who haven't replied.">
+    <div className="space-y-3">
+      {shows("reminders") ? (
+      <ExtraPanel
+        title="Day-before reminder"
+        icon={BellRing}
+        description="One email the day before to guests who are going."
+        status={(event.remindersEnabled ?? true) ? "On" : "Off"}
+        on={event.remindersEnabled ?? true}
+      >
+        <p className="mb-3 text-sm text-zinc-500">With the time, address, map and calendar links. Never sent to people who haven&apos;t replied.</p>
         <div className="space-y-1">
           <Toggle checked={reminders} onChange={setReminders} label="Send a day-before reminder" hint="To guests who said they're going." />
           <Toggle checked={remindMaybe} onChange={setRemindMaybe} disabled={!reminders} label="Also remind the maybes" />
@@ -75,9 +99,17 @@ export function ExtrasSettings({ event, onSaved }: { event: EventSummary; onSave
           <Note m={message} block="rem" />
         </div>
         <p className="mt-2 text-xs text-zinc-500">Shares the daily email allowance with invitations; if it runs out, the reminder is skipped for those guests.</p>
-      </Panel>
+      </ExtraPanel>
+      ) : null}
 
-      <Panel title="Waitlist & approval" icon={ShieldCheck} description="What happens when someone says they're going.">
+      {shows("waitlist") ? (
+      <ExtraPanel
+        title="Waitlist & approval"
+        icon={ShieldCheck}
+        description="What happens when someone says they're going."
+        status={event.approvalRequired ? "Approval on" : (event.waitlistEnabled ?? true) ? "Waitlist on" : "Off"}
+        on={Boolean(event.approvalRequired) || (event.waitlistEnabled ?? true)}
+      >
         <div className="space-y-1">
           <Toggle checked={approval} onChange={setApproval} label="I approve every “going”" hint="Guests wait on a list until you confirm them; they get one email when you do." />
           <Toggle
@@ -94,9 +126,21 @@ export function ExtrasSettings({ event, onSaved }: { event: EventSummary; onSave
           </Button>
           <Note m={message} block="wait" />
         </div>
-      </Panel>
+      </ExtraPanel>
+      ) : null}
 
-      <Panel title="Registry & playlist" icon={Gift} description="Links shown on the invitation. Any http(s) link works.">
+      {shows("links") ? (
+      <ExtraPanel
+        title="Registry & playlist"
+        icon={Gift}
+        description="Wishlist and music links shown on the invitation."
+        status={
+          (event.registryLinks?.length ?? 0) + (event.playlistUrl ? 1 : 0) > 0
+            ? `${(event.registryLinks?.length ?? 0) + (event.playlistUrl ? 1 : 0)} linked`
+            : "Off"
+        }
+        on={(event.registryLinks?.length ?? 0) + (event.playlistUrl ? 1 : 0) > 0}
+      >
         <div className="space-y-3">
           {registry.map((r, i) => (
             <div key={i} className="grid gap-2 sm:grid-cols-[10rem_1fr_auto]">
@@ -136,13 +180,18 @@ export function ExtrasSettings({ event, onSaved }: { event: EventSummary; onSave
           </Button>
           <Note m={message} block="links" />
         </div>
-      </Panel>
+      </ExtraPanel>
+      ) : null}
 
-      <Panel
+      {shows("chipIn") ? (
+      <ExtraPanel
         title="Chip in"
         icon={HandCoins}
-        description="Your own Venmo, Cash App or PayPal.me. Guests pay you directly in their app — RsvpVault never sees or holds the money, and the invitation says so."
+        description="Your Venmo, Cash App or PayPal.me on the invitation."
+        status={event.chipIn?.venmo || event.chipIn?.cashapp || event.chipIn?.paypal ? "On" : "Off"}
+        on={Boolean(event.chipIn?.venmo || event.chipIn?.cashapp || event.chipIn?.paypal)}
       >
+        <p className="mb-3 text-sm text-zinc-500">Guests pay you directly in their app. RsvpVault never sees or holds the money, and the invitation says so.</p>
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="space-y-1.5">
             <Label htmlFor="venmo">Venmo</Label>
@@ -164,7 +213,8 @@ export function ExtrasSettings({ event, onSaved }: { event: EventSummary; onSave
           </Button>
           <Note m={message} block="chip" />
         </div>
-      </Panel>
+      </ExtraPanel>
+      ) : null}
     </div>
   );
 }

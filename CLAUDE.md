@@ -63,6 +63,18 @@ Never commit directly to `main`. Branch → PR → merge, committing as
 `3pandalabs-admin` (the conditional gitconfig under `~/Documents` handles the
 identity automatically).
 
+## Signed-in pages are calm (2026-11-28)
+
+`/dashboard/*` is a plain tool: zinc-50 page, white cards with a thin border,
+no gradient blobs or colour washes, no decorative colour (emerald only means
+on / live / going, amber only means "needs you"). The festive look belongs to
+the public invitation (`/e/[slug]`), the greeting card designs and the
+marketing home page. Optional features go in a collapsed `ExtraPanel`
+(`dashboard/extra-panel.tsx`), never a new always-open panel. The event page
+has five tabs (Overview, Invitation, Guests, Extras, Settings); old `?tab=`
+values map in `web/src/lib/eventTabs.ts` (tested). Header "Create" offers both
+an invitation and a greeting card (`dashboard/create-menu.tsx`).
+
 ## Public slugs are the whole security boundary for guests
 
 Guests are not authenticated. Two unguessable values gate everything they can

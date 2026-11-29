@@ -1,26 +1,19 @@
 "use client";
 
 import {
-  BellDot,
   CalendarDays,
-  Check,
-  Clapperboard,
+  ChevronRight,
   Copy,
   Download,
   Eye,
-  Gift,
   ImagePlus,
-  LayoutDashboard,
-  ListChecks,
   Loader2,
   Mail,
   MapPin,
   Palette,
-  PartyPopper,
   Pencil,
   Plus,
   Send,
-  Settings,
   TriangleAlert,
   UserPlus,
   Users,
@@ -60,7 +53,8 @@ import {
 import { DeleteEventButton } from "../delete-event-button";
 import { effectiveEnd, eventPhase } from "../event-status";
 import { useMe } from "../../me-context";
-import { BackLink, EmptyState, PageSpinner, Panel, Segmented, StatTile, StatusPill } from "../../ui";
+import { BackLink, EmptyState, PageSpinner, Panel, Segmented, StatusPill } from "../../ui";
+import { ExtraPanel } from "../../extra-panel";
 import { PhotoAlbumCard } from "./photo-album";
 import { EventQrCode } from "./qr-code";
 import { ShareButtons, GuestShareButtons, buildInviteMessage } from "./share";
@@ -74,37 +68,25 @@ import { GuestImport } from "./guest-import";
 import { PotluckEditor } from "./potluck-editor";
 import { answersSummary, QuestionsEditor } from "./questions-editor";
 import { WaitlistPanel } from "./waitlist-panel";
+import { resolveEventTab, type EventTab } from "@/lib/eventTabs";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
-// The event hub follows the host's journey: design the invitation, publish,
-// invite guests, watch the replies (and gifts), then the after-party album.
-// Each stage is a tab; every tab's panels stay MOUNTED and are only hidden,
-// so a half-typed guest list or video form survives switching tabs and every
-// feature card keeps fetching/polling exactly as it did on the old long page.
-// "plan" (migration 0017): questions, potluck and the date poll.
-type Tab = "overview" | "design" | "guests" | "rsvps" | "plan" | "gifts" | "after" | "settings";
-const TABS: Tab[] = ["overview", "design", "guests", "rsvps", "plan", "gifts", "after", "settings"];
-
-/**
- * Which tab to open. Stripe sends the host back with ?gifts=… (Connect
- * onboarding) or ?video=… (video checkout), so those land on the tab that
- * holds the card that reads them.
- */
-function initialTab(params: URLSearchParams | null): Tab {
-  const t = params?.get("tab");
-  if (t && (TABS as string[]).includes(t)) return t as Tab;
-  if (params?.get("gifts")) return "gifts";
-  if (params?.get("video")) return "design";
-  return "overview";
-}
+// The event hub, kept to five tabs (2026-11-28): Overview, Invitation (card,
+// cover, video), Guests (invite, list, replies, waitlist), Extras (everything
+// optional on the guest page and after the day) and Settings. Every tab's
+// panels stay MOUNTED and are only hidden, so a half-typed guest list or video
+// form survives switching tabs and every feature card keeps fetching/polling.
+// Optional features sit in collapsed rows (ExtraPanel). Old ?tab= values
+// (design, rsvps, plan, after, gifts) map in lib/eventTabs.ts.
+type Tab = EventTab;
 
 export default function EventDetailPage() {
   const { eventId } = useParams<{ eventId: string }>();
   const router = useRouter();
   const searchParams = useSearchParams();
   const me = useMe();
-  const [tab, setTabState] = useState<Tab>(() => initialTab(searchParams));
+  const [tab, setTabState] = useState<Tab>(() => resolveEventTab(searchParams));
   const [loadError, setLoadError] = useState<string | null>(null);
   const [rsvpFilter, setRsvpFilter] = useState<"all" | GuestRow["rsvpStatus"]>("all");
   // Read once per visit: "has the day ended" is a label, not a live clock.
@@ -397,7 +379,6 @@ export default function EventDetailPage() {
   // or its deletion; the API enforces it, this just doesn't offer them.
   const isOwner = event.myRole !== "cohost";
   const giftsOn = me?.features?.cashGifts === true && isOwner;
-  const videoOn = me?.features?.videoInvites === true && isOwner;
   const questions = event.rsvpQuestions ?? [];
   const hasCard = Boolean((event as EventSummary & { cardImageKey?: string | null }).cardImageKey);
 
@@ -416,50 +397,6 @@ export default function EventDetailPage() {
     setTimeout(() => setCopied(null), 2000);
   }
 
-  // --- journey ---------------------------------------------------------------
-  type StepState = "done" | "todo" | "warn" | "optional";
-  const steps: { key: string; label: string; detail: string; state: StepState; tab: Tab }[] = [
-    {
-      key: "design",
-      label: "Design",
-      detail: event.cardStale ? "Card out of date" : hasCard ? "Card saved" : "Card optional",
-      state: event.cardStale ? "warn" : hasCard ? "done" : "optional",
-      tab: "design",
-    },
-    {
-      key: "publish",
-      label: "Publish",
-      detail: published ? "Link is live" : "Still a draft",
-      state: published ? "done" : "todo",
-      tab: "overview",
-    },
-    {
-      key: "guests",
-      label: "Guests",
-      detail:
-        uninvited.length > 0
-          ? `${uninvited.length} not sent`
-          : guests.length > 0
-            ? `${guests.length} on the list`
-            : "None yet",
-      state: uninvited.length > 0 ? "warn" : guests.length > 0 ? "done" : "todo",
-      tab: "guests",
-    },
-    {
-      key: "rsvps",
-      label: "Replies",
-      detail: `${responded.length} of ${guests.length} replied`,
-      state: guests.length > 0 && analytics.rsvp.pending === 0 ? "done" : responded.length > 0 ? "optional" : "todo",
-      tab: "rsvps",
-    },
-    {
-      key: "after",
-      label: "After",
-      detail: event.photoAlbumUrl ? "Album shared" : ended ? "Share photos" : "After the day",
-      state: event.photoAlbumUrl ? "done" : "optional",
-      tab: "after",
-    },
-  ];
 
   const publishButtons = (
     <div className="flex flex-wrap gap-2">
@@ -508,66 +445,90 @@ export default function EventDetailPage() {
         : ended && !event.photoAlbumUrl
           ? {
               title: "Share the photos",
-              body: "The day is over. Point guests at your shared album and thank them in one go.",
+              body: "The day is over. Point guests at a shared album and thank them in one go.",
               action: (
-                <Button className="rounded-full" onClick={() => setTab("after")}>
-                  <PartyPopper className="size-4" />
-                  After the event
+                <Button className="rounded-full" onClick={() => setTab("extras")}>
+                  <ImagePlus className="size-4" />
+                  Photo album
                 </Button>
               ),
             }
           : null;
 
-  const tabs: { value: Tab; label: string; icon: typeof Users; badge?: number }[] = [
-    { value: "overview", label: "Overview", icon: LayoutDashboard },
-    { value: "design", label: "Design", icon: Palette },
-    { value: "guests", label: "Guests", icon: Users, badge: guests.length || undefined },
-    { value: "rsvps", label: "RSVPs", icon: Check, badge: (newResponses || 0) + guests.filter((g) => g.rsvpStatus === "waitlisted").length || undefined },
-    { value: "plan", label: "Plan", icon: ListChecks },
-    ...(giftsOn ? [{ value: "gifts" as Tab, label: "Gifts", icon: Gift }] : []),
-    { value: "after", label: "After", icon: PartyPopper },
-    { value: "settings", label: "Settings", icon: Settings },
+  const waitlisted = guests.filter((g) => g.rsvpStatus === "waitlisted").length;
+  const tabs: { value: Tab; label: string; count?: number; dot?: boolean }[] = [
+    { value: "overview", label: "Overview" },
+    { value: "invitation", label: "Invitation", dot: Boolean(event.cardStale) },
+    { value: "guests", label: "Guests", count: guests.length || undefined, dot: newResponses + waitlisted > 0 },
+    { value: "extras", label: "Extras" },
+    { value: "settings", label: "Settings" },
   ];
-  // A ?tab=gifts link for an account without gifts falls back to Overview
-  // (once /auth/me has answered).
-  const activeTab: Tab = tab === "gifts" && !giftsOn && me !== undefined ? "overview" : tab;
-  const show = (t: Tab) => activeTab === t;
+  const show = (t: Tab) => tab === t;
 
-  const filteredResponses = guests.filter((g) => rsvpFilter === "all" || g.rsvpStatus === rsvpFilter);
+  const countOf = (s: GuestRow["rsvpStatus"]) => guests.filter((g) => g.rsvpStatus === s).length;
+  const filteredGuests = guests.filter((g) => rsvpFilter === "all" || g.rsvpStatus === rsvpFilter);
   const statusPill = <StatusPill status={phase === "past" ? "past" : event.status} />;
+  const guestLink = (g: GuestRow) => `${invitationUrl}?t=${g.inviteToken}`;
+  const notesOf = (g: GuestRow) =>
+    [answersSummary(questions, g.answers), g.dietaryNotes, g.message].filter(Boolean).join(" · ");
+  const invitationState = (g: GuestRow) =>
+    g.source === "public"
+      ? { text: "Replied via the link", cls: "text-zinc-500" }
+      : g.invitedAt
+        ? { text: `Emailed ${formatRelative(g.invitedAt)}`, cls: "text-zinc-600" }
+        : g.email
+          ? { text: "Not sent yet", cls: "font-medium text-amber-700" }
+          : { text: "No email — share their link", cls: "text-zinc-500" };
+  // Each guest's own link, so their reply arrives already attributed to them
+  // rather than as a stranger filling in the open form.
+  const shareFor = (g: GuestRow) => (
+    <GuestShareButtons
+      url={guestLink(g)}
+      subject={event.title}
+      email={g.email}
+      phone={g.phone}
+      message={buildInviteMessage({
+        title: event.title,
+        whenLabel,
+        url: guestLink(g),
+        guestName: g.name.split(" ")[0],
+      })}
+    />
+  );
+  const newDot = (
+    <span
+      className="size-1.5 shrink-0 rounded-full bg-emerald-500"
+      aria-label="New since you last looked"
+      title="New since you last looked"
+    />
+  );
 
   return (
     <div className="space-y-6">
-      <BackLink href="/dashboard">All events</BackLink>
+      <BackLink href="/dashboard">Home</BackLink>
 
-      {/* The header doubles as the at-a-glance summary: what it is, when and
-          where, the link guests use, and where the event is in the journey. */}
-      <header className="rounded-2xl border border-zinc-200 bg-white/90 p-5 shadow-sm shadow-zinc-900/5 backdrop-blur-sm sm:p-6">
+      {/* What it is, when and where, and the link guests use. */}
+      <header className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             {statusPill}
-            <h1 className="mt-2 text-2xl font-semibold tracking-tight text-zinc-900 sm:text-3xl">{event.title}</h1>
+            <h1 className="mt-2 text-2xl font-semibold tracking-tight break-words text-zinc-900 sm:text-3xl">
+              {event.title}
+            </h1>
             <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm text-zinc-600">
-              <span className="flex items-center gap-1.5">
-                <CalendarDays className="size-4 text-zinc-400" />
+              <span className="flex flex-wrap items-center gap-1.5">
+                <CalendarDays className="size-4 shrink-0 text-zinc-400" />
                 {formatEventDate(event.startsAt, event.timezone)}
                 {" · "}
                 {formatEventTime(event.startsAt, event.timezone)}
                 <span className="text-zinc-400">{formatTimeZoneLabel(event.startsAt, event.timezone)}</span>
               </span>
               {event.locationName ? (
-                <span className="flex items-center gap-1.5">
-                  <MapPin className="size-4 text-zinc-400" />
-                  {event.locationName}
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <MapPin className="size-4 shrink-0 text-zinc-400" />
+                  <span className="min-w-0 break-words">{event.locationName}</span>
                 </span>
               ) : null}
-              <span className="flex items-center gap-1.5">
-                <Users className="size-4 text-zinc-400" />
-                {/* From analytics: the single-event row doesn't carry the
-                    list projection's headcount. */}
-                {analytics.rsvp.headcount} attending
-                {event.capacity ? ` of ${event.capacity}` : ""}
-              </span>
             </div>
           </div>
 
@@ -593,11 +554,11 @@ export default function EventDetailPage() {
 
         <div className="mt-5 border-t border-zinc-100 pt-4">
           {published ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <code className="min-w-0 truncate rounded-lg bg-zinc-100 px-2.5 py-1.5 text-xs text-zinc-700">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <code className="max-w-full min-w-0 truncate rounded-lg bg-zinc-100 px-2.5 py-1.5 text-xs text-zinc-700">
                 {invitationUrl}
               </code>
-              <Button variant="ghost" size="sm" onClick={() => copy(invitationUrl, "link")}>
+              <Button variant="ghost" size="sm" className="min-h-11" onClick={() => copy(invitationUrl, "link")}>
                 <Copy className="size-3.5" />
                 {copied === "link" ? "Copied" : "Copy link"}
               </Button>
@@ -606,47 +567,19 @@ export default function EventDetailPage() {
             /* Loud on purpose. A host who thinks their invitation is out, when
                it is actually a draft whose link 404s, finds out from a guest —
                usually too late. */
-            <p className="flex items-center gap-2 text-sm font-bold text-red-600">
+            <p className="flex items-center gap-2 text-sm font-semibold text-red-600">
               <TriangleAlert className="size-4 shrink-0" />
               This is a draft — the link doesn&apos;t work for guests until you publish it.
             </p>
           )}
         </div>
-
-        {/* Journey: one step per stage; each opens its tab. */}
-        <ol className="-mx-1 mt-5 flex gap-2 overflow-x-auto px-1 pb-1">
-          {steps.map((s, i) => (
-            <li key={s.key} className="min-w-[8.5rem] flex-1">
-              <button
-                type="button"
-                onClick={() => setTab(s.tab)}
-                className="flex w-full items-center gap-2.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-left transition hover:border-zinc-300"
-              >
-                <span
-                  className={cn(
-                    "flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
-                    s.state === "done" && "bg-emerald-500 text-white",
-                    s.state === "warn" && "bg-amber-400 text-amber-950",
-                    s.state === "todo" && "bg-zinc-900 text-white",
-                    s.state === "optional" && "bg-zinc-100 text-zinc-500",
-                  )}
-                >
-                  {s.state === "done" ? <Check className="size-3.5" /> : s.state === "warn" ? "!" : i + 1}
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-sm font-medium text-zinc-900">{s.label}</span>
-                  <span className="block truncate text-xs text-zinc-500">{s.detail}</span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ol>
       </header>
 
-      {/* Tabs: sticky under the site header so they stay reachable on a long guest list. */}
+      {/* Tabs: sticky under the site header so they stay reachable on a long
+          guest list. 106px / 61px = the header's height on phones / desktop. */}
       <nav
         aria-label="Event sections"
-        className="sticky top-[110px] z-20 rounded-full border border-zinc-200 bg-white/90 p-1 shadow-sm shadow-zinc-900/5 backdrop-blur md:top-[72px]"
+        className="sticky top-[106px] z-20 -mx-4 border-b border-zinc-200 bg-zinc-50 px-4 md:top-[61px]"
       >
         <div role="tablist" className="flex gap-1 overflow-x-auto">
           {tabs.map((t) => (
@@ -654,25 +587,18 @@ export default function EventDetailPage() {
               key={t.value}
               type="button"
               role="tab"
-              aria-selected={activeTab === t.value}
+              aria-selected={tab === t.value}
               onClick={() => setTab(t.value)}
               className={cn(
-                "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
-                activeTab === t.value ? "bg-zinc-900 text-white" : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900",
+                "inline-flex min-h-11 shrink-0 items-center gap-1.5 border-b-2 px-3 text-sm font-medium transition-colors",
+                tab === t.value
+                  ? "border-zinc-900 text-zinc-900"
+                  : "border-transparent text-zinc-500 hover:text-zinc-900",
               )}
             >
-              <t.icon className="size-4" />
               {t.label}
-              {t.badge ? (
-                <span
-                  className={cn(
-                    "rounded-full px-1.5 text-xs tabular-nums",
-                    activeTab === t.value ? "bg-white/20" : "bg-zinc-100 text-zinc-500",
-                  )}
-                >
-                  {t.badge}
-                </span>
-              ) : null}
+              {t.count ? <span className="text-xs text-zinc-400 tabular-nums">{t.count}</span> : null}
+              {t.dot ? <span className="size-1.5 rounded-full bg-emerald-500" aria-label="Needs a look" /> : null}
             </button>
           ))}
         </div>
@@ -685,133 +611,97 @@ export default function EventDetailPage() {
         </p>
       ) : null}
       {addResult ? (
-        <p className="rounded-xl border border-zinc-200 bg-white/90 px-4 py-3 text-sm text-zinc-700">{addResult}</p>
+        <p className="rounded-xl border border-zinc-200 bg-white px-4 py-3 text-sm text-zinc-700">{addResult}</p>
       ) : null}
 
       {/* ---------------- Overview ---------------- */}
       <div hidden={!show("overview")} className="space-y-6">
         {next ? (
-          <section className="rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-5 sm:p-6">
-            <p className="text-xs font-semibold tracking-[.2em] text-amber-800 uppercase">Next step</p>
+          <section className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6">
+            <p className="text-xs font-medium text-zinc-500">Next step</p>
             <h2 className="mt-1 text-lg font-semibold text-zinc-900">{next.title}</h2>
             <p className="mt-1 max-w-2xl text-sm text-zinc-600">{next.body}</p>
             <div className="mt-4">{next.action}</div>
           </section>
         ) : null}
 
-        {newResponses > 0 ? (
-          <button
-            type="button"
-            onClick={() => setTab("rsvps")}
-            className="flex w-full items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-left text-sm text-emerald-900"
-          >
-            <BellDot className="size-4 shrink-0" />
-            <span>
-              <strong>
-                {newResponses} new {newResponses === 1 ? "response" : "responses"}
-              </strong>{" "}
-              since you last looked — see RSVPs.
-            </span>
-          </button>
-        ) : null}
+        {/* One summary line instead of a row of tiles. */}
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-zinc-600">
+          <Users className="size-4 shrink-0 text-zinc-400" />
+          <span>
+            <strong className="font-semibold text-zinc-900">{analytics.rsvp.headcount}</strong> going
+            {event.capacity ? ` of ${event.capacity}` : ""}
+          </span>
+          <span aria-hidden className="text-zinc-300">
+            ·
+          </span>
+          <span>{analytics.rsvp.pending} awaiting reply</span>
+          <span aria-hidden className="text-zinc-300">
+            ·
+          </span>
+          <span>{Math.round(analytics.responseRate * 100)}% replied</span>
+          <span aria-hidden className="text-zinc-300">
+            ·
+          </span>
+          <span>
+            {analytics.views.total} views ({analytics.views.uniqueVisitors} unique)
+          </span>
+        </p>
 
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatTile label="Going" value={analytics.rsvp.headcount} hint={`${analytics.rsvp.attending} replied yes`} tone="good" />
-          <StatTile label="Awaiting reply" value={analytics.rsvp.pending} />
-          <StatTile
-            label="Response rate"
-            value={`${Math.round(analytics.responseRate * 100)}%`}
-            hint={`${analytics.rsvp.invited} invited`}
-          />
-          <StatTile label="Views" value={analytics.views.total} hint={`${analytics.views.uniqueVisitors} unique`} />
-        </div>
-
-        <div className="grid gap-6 lg:grid-cols-2">
-          <Panel
-            title="Latest replies"
-            icon={Check}
-            actions={
-              <Button variant="ghost" size="sm" onClick={() => setTab("rsvps")}>
-                All RSVPs
-              </Button>
-            }
-          >
-            {responded.length === 0 ? (
-              <p className="text-sm text-zinc-500">No replies yet.</p>
-            ) : (
-              <ul className="divide-y divide-zinc-100">
-                {[...responded]
-                  .sort((a, b) => new Date(b.respondedAt!).getTime() - new Date(a.respondedAt!).getTime())
-                  .slice(0, 5)
-                  .map((g) => (
-                    <li key={g.id} className="flex items-center gap-3 py-2 text-sm">
-                      {isNewResponse(g) ? <span className="size-1.5 shrink-0 rounded-full bg-emerald-500" /> : null}
-                      <span className="min-w-0 flex-1 truncate font-medium text-zinc-900">{g.name}</span>
-                      <Badge variant={rsvpVariant[g.rsvpStatus]}>{g.rsvpStatus}</Badge>
-                      <span className="w-20 text-right text-xs text-zinc-500">{formatRelative(g.respondedAt!)}</span>
-                    </li>
-                  ))}
-              </ul>
-            )}
-          </Panel>
-
-          <Panel title="Make it special" icon={PartyPopper} description="Optional extras for this invitation.">
-            <ul className="space-y-1 text-sm">
-              <ExtraRow
-                icon={Palette}
-                title="Invitation card"
-                body={
-                  event.cardStale
-                    ? "Out of date — the event changed since it was made."
-                    : hasCard
-                      ? "Saved. Used on WhatsApp and in link previews."
-                      : "Design the picture you send on WhatsApp."
-                }
-                warn={event.cardStale}
-                onClick={() => setTab("design")}
-              />
-              {videoOn ? (
-                <ExtraRow
-                  icon={Clapperboard}
-                  title="Video invite"
-                  body="A short panda video with your words."
-                  onClick={() => setTab("design")}
-                />
-              ) : null}
-              {giftsOn ? (
-                <ExtraRow
-                  icon={Gift}
-                  title="Cash gifts"
-                  body="Let guests send a gift with their RSVP."
-                  onClick={() => setTab("gifts")}
-                />
-              ) : null}
-              <ExtraRow
-                icon={ImagePlus}
-                title="Photo album"
-                body="Share the photos with everyone after the day."
-                onClick={() => setTab("after")}
-              />
+        <Panel
+          title={newResponses > 0 ? `Latest replies · ${newResponses} new` : "Latest replies"}
+          actions={
+            <Button variant="ghost" size="sm" className="min-h-11" onClick={() => setTab("guests")}>
+              All guests
+            </Button>
+          }
+        >
+          {responded.length === 0 ? (
+            <p className="text-sm text-zinc-500">No replies yet.</p>
+          ) : (
+            <ul className="divide-y divide-zinc-100">
+              {[...responded]
+                .sort((a, b) => new Date(b.respondedAt!).getTime() - new Date(a.respondedAt!).getTime())
+                .slice(0, 5)
+                .map((g) => (
+                  <li key={g.id} className="flex items-center gap-3 py-2 text-sm">
+                    {isNewResponse(g) ? newDot : null}
+                    <span className="min-w-0 flex-1 truncate font-medium text-zinc-900">{g.name}</span>
+                    <Badge variant={rsvpVariant[g.rsvpStatus]}>{g.rsvpStatus}</Badge>
+                    <span className="w-20 text-right text-xs text-zinc-500">{formatRelative(g.respondedAt!)}</span>
+                  </li>
+                ))}
             </ul>
-          </Panel>
-        </div>
+          )}
+        </Panel>
+
+        <button
+          type="button"
+          onClick={() => setTab("extras")}
+          className="flex min-h-11 w-full items-center gap-2 rounded-xl px-1 text-left text-sm text-zinc-600 hover:text-zinc-900"
+        >
+          <span className="flex-1">
+            Optional extras: questions, what to bring, date poll, album, registry{giftsOn ? ", cash gifts" : ""}.
+          </span>
+          <ChevronRight className="size-4 shrink-0" />
+        </button>
       </div>
 
-      {/* ---------------- Design ---------------- */}
-      <div hidden={!show("design")} className="space-y-6">
+      {/* ---------------- Invitation (card, cover, video) ---------------- */}
+      <div hidden={!show("invitation")} className="space-y-4">
         {/* The card image is flattened once and never re-rendered, so an edit to
             the title, date or place leaves it showing the old ones — in every
             chat it was forwarded to, and in the link preview, silently. Amber
             rather than red: nothing is broken, but it is wrong. */}
         {event.cardStale && (
-          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
             <TriangleAlert className="size-4 shrink-0 text-amber-700" />
-            <p className="flex-1 text-sm text-amber-900">
+            <p className="min-w-0 flex-1 text-sm text-amber-900">
               Your saved invitation card is out of date — this event has changed since it was made.
               Link previews and anything already shared still show the old details.
             </p>
             <Link href={`/dashboard/events/${eventId}/design`}>
-              <Button size="sm" variant="outline">
+              <Button size="sm" variant="outline" className="min-h-11">
                 <Palette className="size-4" />
                 Update the card
               </Button>
@@ -825,7 +715,7 @@ export default function EventDetailPage() {
           description="The picture you send on WhatsApp, and the preview people see when the link is shared. The invitation page itself keeps its own layout."
           actions={
             <Link href={`/dashboard/events/${eventId}/design`}>
-              <Button size="sm" className="rounded-full">
+              <Button size="sm" className="min-h-11 rounded-full">
                 <Palette className="size-4" />
                 {hasCard ? "Edit the card" : "Design the card"}
               </Button>
@@ -870,7 +760,7 @@ export default function EventDetailPage() {
               <Button
                 variant="outline"
                 size="sm"
-                className="rounded-full"
+                className="min-h-11 rounded-full"
                 disabled={uploading}
                 onClick={() => coverRef.current?.click()}
               >
@@ -904,7 +794,8 @@ export default function EventDetailPage() {
           </div>
         </Panel>
 
-        {/* Renders nothing while the API has video invites off for this account. */}
+        {/* Renders nothing while the API has video invites off for this account
+            (and for a co-host: the API 404s). */}
         <VideoInviteCard
           eventId={eventId}
           title={event.title}
@@ -916,8 +807,8 @@ export default function EventDetailPage() {
         />
       </div>
 
-      {/* ---------------- Guests ---------------- */}
-      <div hidden={!show("guests")} className="space-y-6">
+      {/* ---------------- Guests (invite, list + replies, waitlist) ---------------- */}
+      <div hidden={!show("guests")} className="space-y-4">
         <Panel title="Invite guests" icon={UserPlus}>
           {/* Guests cannot be added to a draft. Adding guests only ever mailed
               them if the event was already published, so the natural order —
@@ -947,12 +838,7 @@ export default function EventDetailPage() {
                 Guests with an email address are sent their invitation as soon as you add them.
               </p>
               <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  className="rounded-full"
-                  disabled={addingGuests || !bulkGuests.trim()}
-                  onClick={onAddGuests}
-                >
+                <Button className="rounded-full" disabled={addingGuests || !bulkGuests.trim()} onClick={onAddGuests}>
                   {addingGuests ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
                   Add guests
                 </Button>
@@ -973,7 +859,7 @@ export default function EventDetailPage() {
                     Their invitation didn&apos;t go out. There&apos;s a daily limit on how much mail
                     can be sent — if you&apos;ve just added a lot of guests, try again tomorrow.
                   </p>
-                  <Button size="sm" className="mt-3" disabled={inviting} onClick={onSendInvitations}>
+                  <Button className="mt-3" disabled={inviting} onClick={onSendInvitations}>
                     {inviting ? <Loader2 className="size-4 animate-spin" /> : <Mail className="size-4" />}
                     Send {uninvited.length === 1 ? "the invitation" : `${uninvited.length} invitations`}
                   </Button>
@@ -990,7 +876,7 @@ export default function EventDetailPage() {
                   </p>
                   <ul className="mt-2 max-h-40 space-y-0.5 overflow-y-auto text-sm text-amber-900/80">
                     {failedGuests.map((g) => (
-                      <li key={g.id}>
+                      <li key={g.id} className="break-words">
                         {g.name} <span className="text-amber-900/60">· {g.email}</span>
                       </li>
                     ))}
@@ -999,7 +885,7 @@ export default function EventDetailPage() {
                     There&apos;s a daily limit on how much mail can go out. If you&apos;ve just sent a
                     lot, try these again tomorrow.
                   </p>
-                  <Button size="sm" variant="outline" className="mt-3" disabled={retrying} onClick={onRetryFailed}>
+                  <Button variant="outline" className="mt-3" disabled={retrying} onClick={onRetryFailed}>
                     {retrying ? <Loader2 className="size-4 animate-spin" /> : <Mail className="size-4" />}
                     Try these again
                   </Button>
@@ -1010,158 +896,42 @@ export default function EventDetailPage() {
         </Panel>
 
         {published ? (
-          <GuestImport
-            eventId={eventId}
-            existing={guests}
-            onImported={(msg) => {
-              setAddResult(msg);
-              void load();
-            }}
-          />
-        ) : null}
-
-        {published ? (
-          <div className="grid gap-6 lg:grid-cols-2">
-            <Panel
+          <>
+            <GuestImport
+              eventId={eventId}
+              existing={guests}
+              onImported={(msg) => {
+                setAddResult(msg);
+                void load();
+              }}
+            />
+            <ExtraPanel
               title="Share it yourself"
               icon={Send}
-              description="These open your own WhatsApp, mail app or messages — the invitation comes from you, not from us. Nothing is sent automatically, and there's no sending limit."
+              description="Send the link from your own WhatsApp, mail or messages."
             >
+              <p className="mb-4 text-sm text-zinc-500">
+                The invitation comes from you, not from us. Nothing is sent automatically, and there&apos;s no
+                sending limit.
+              </p>
               <ShareButtons
                 url={invitationUrl}
                 subject={event.title}
                 message={buildInviteMessage({ title: event.title, whenLabel, url: invitationUrl })}
               />
-            </Panel>
+            </ExtraPanel>
             {/* Only for a published event — a QR pointing at a draft would scan to a 404. */}
-            <div className="space-y-2">
-              <EventQrCode url={invitationUrl} slug={event.slug} />
-              {event.allowPublicRsvp === false ? (
-                <p className="px-1 text-sm text-amber-700">
-                  This event is invitation-only, so scanning the code shows the invitation but
-                  can&apos;t be used to reply. Turn on &ldquo;anyone with the link can RSVP&rdquo;, or share
-                  each guest&apos;s personal link instead.
-                </p>
-              ) : null}
-            </div>
-          </div>
+            <EventQrCode url={invitationUrl} slug={event.slug} />
+            {event.allowPublicRsvp === false ? (
+              <p className="px-1 text-sm text-amber-700">
+                This event is invitation-only, so scanning the QR code shows the invitation but
+                can&apos;t be used to reply. Turn on &ldquo;anyone with the link can RSVP&rdquo;, or share
+                each guest&apos;s personal link instead.
+              </p>
+            ) : null}
+          </>
         ) : null}
 
-        <Panel
-          title="Guest list"
-          icon={Users}
-          description="Each guest has a personal link, so their reply arrives already attributed to them."
-          actions={<span className="text-sm text-zinc-500">{guests.length} guests</span>}
-        >
-          {guests.length === 0 ? (
-            <p className="py-6 text-center text-sm text-zinc-500">
-              No guests yet. Share the invitation link, or add guests to send personal invites.
-            </p>
-          ) : (
-            <>
-            {/* Phones: one card per guest instead of a sideways-scrolling table. */}
-            <ul className="divide-y divide-zinc-100 sm:hidden">
-              {guests.map((g) => (
-                <li key={g.id} className="py-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="truncate font-medium text-zinc-900">{g.name}</div>
-                      {g.email ? <div className="truncate text-xs text-zinc-500">{g.email}</div> : null}
-                    </div>
-                    <Badge variant={rsvpVariant[g.rsvpStatus]}>{g.rsvpStatus}</Badge>
-                  </div>
-                  <div className="mt-2 flex items-center justify-between gap-2 text-xs">
-                    <span className={g.invitedAt ? "text-emerald-700" : g.email && g.source !== "public" ? "font-medium text-amber-700" : "text-zinc-500"}>
-                      {g.source === "public"
-                        ? "Replied via the link"
-                        : g.invitedAt
-                          ? `Emailed ${formatRelative(g.invitedAt)}`
-                          : g.email
-                            ? "Not sent yet"
-                            : "No email — share their link"}
-                      {g.firstViewedAt ? " · opened" : ""}
-                    </span>
-                    <GuestShareButtons
-                      url={`${invitationUrl}?t=${g.inviteToken}`}
-                      subject={event.title}
-                      email={g.email}
-                      phone={g.phone}
-                      message={buildInviteMessage({
-                        title: event.title,
-                        whenLabel,
-                        url: `${invitationUrl}?t=${g.inviteToken}`,
-                        guestName: g.name.split(" ")[0],
-                      })}
-                    />
-                  </div>
-                </li>
-              ))}
-            </ul>
-            <div className="-mx-5 hidden overflow-x-auto px-5 sm:-mx-6 sm:block sm:px-6">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-zinc-200 text-left text-xs tracking-wide text-zinc-500 uppercase">
-                    <th className="pr-4 pb-2 font-medium">Guest</th>
-                    <th className="pr-4 pb-2 font-medium">Invitation</th>
-                    <th className="pr-4 pb-2 font-medium">Reply</th>
-                    <th className="pb-2 font-medium">Personal link</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {guests.map((g) => (
-                    <tr key={g.id} className="border-b border-zinc-100 last:border-0">
-                      <td className="py-3 pr-4">
-                        <div className="font-medium text-zinc-900">{g.name}</div>
-                        {g.email ? <div className="text-xs text-zinc-500">{g.email}</div> : null}
-                      </td>
-                      <td className="py-3 pr-4 text-xs whitespace-nowrap">
-                        {g.source === "public" ? (
-                          <span className="text-zinc-500">Replied via the link</span>
-                        ) : g.invitedAt ? (
-                          <span className="text-emerald-700">Emailed {formatRelative(g.invitedAt)}</span>
-                        ) : g.email ? (
-                          <span className="font-medium text-amber-700">Not sent yet</span>
-                        ) : (
-                          <span className="text-zinc-500">No email — share their link</span>
-                        )}
-                        {g.firstViewedAt ? (
-                          <span className="mt-0.5 flex items-center gap-1 text-zinc-500">
-                            <Eye className="size-3" aria-hidden /> Opened
-                          </span>
-                        ) : null}
-                      </td>
-                      <td className="py-3 pr-4">
-                        <Badge variant={rsvpVariant[g.rsvpStatus]}>{g.rsvpStatus}</Badge>
-                      </td>
-                      <td className="py-3">
-                        {/* Each guest's own link, so their reply arrives already
-                            attributed to them rather than as a stranger filling
-                            in the open form. */}
-                        <GuestShareButtons
-                          url={`${invitationUrl}?t=${g.inviteToken}`}
-                          subject={event.title}
-                          email={g.email}
-                          phone={g.phone}
-                          message={buildInviteMessage({
-                            title: event.title,
-                            whenLabel,
-                            url: `${invitationUrl}?t=${g.inviteToken}`,
-                            guestName: g.name.split(" ")[0],
-                          })}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            </>
-          )}
-        </Panel>
-      </div>
-
-      {/* ---------------- RSVPs ---------------- */}
-      <div hidden={!show("rsvps")} className="space-y-6">
         <WaitlistPanel
           eventId={eventId}
           guests={guests}
@@ -1169,37 +939,20 @@ export default function EventDetailPage() {
           headcount={analytics.rsvp.headcount}
           onChanged={() => void load()}
         />
-        {newResponses > 0 ? (
-          <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-            <BellDot className="size-4 shrink-0" />
-            <span>
-              <strong>
-                {newResponses} new {newResponses === 1 ? "response" : "responses"}
-              </strong>{" "}
-              since you last looked — marked below.
-            </span>
-          </div>
-        ) : null}
-
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatTile label="Going" value={analytics.rsvp.headcount} hint={`${analytics.rsvp.attending} replied yes`} tone="good" />
-          <StatTile label="Maybe" value={analytics.rsvp.maybe} />
-          <StatTile label="Can't come" value={analytics.rsvp.declined} />
-          <StatTile
-            label="Awaiting reply"
-            value={analytics.rsvp.pending}
-            hint={`${Math.round(analytics.responseRate * 100)}% replied`}
-          />
-        </div>
 
         <Panel
-          title="Replies"
-          icon={Check}
+          title="Guest list"
+          icon={Users}
+          description={
+            newResponses > 0
+              ? `${newResponses} new ${newResponses === 1 ? "reply" : "replies"} since you last looked, marked with a dot.`
+              : "Each guest has a personal link, so their reply arrives already attributed to them."
+          }
           actions={
             <Button
               variant="outline"
               size="sm"
-              className="rounded-full"
+              className="min-h-11 rounded-full"
               onClick={() => downloadGuestCsv(eventId, event.slug)}
             >
               <Download className="size-4" />
@@ -1207,203 +960,203 @@ export default function EventDetailPage() {
             </Button>
           }
         >
+          <p className="mb-3 text-sm text-zinc-600">
+            <strong className="font-semibold text-zinc-900">{analytics.rsvp.headcount}</strong> going
+            {analytics.rsvp.attending !== analytics.rsvp.headcount ? ` (${analytics.rsvp.attending} replied yes)` : ""}
+            {" · "}
+            {analytics.rsvp.maybe} maybe · {analytics.rsvp.declined} can&apos;t come · {analytics.rsvp.pending} awaiting
+          </p>
           <div className="mb-4">
             <Segmented
-              label="Filter replies"
+              label="Filter guests"
               value={rsvpFilter}
               onChange={setRsvpFilter}
               options={[
                 { value: "all", label: "All", count: guests.length },
-                { value: "attending", label: "Going", count: guests.filter((g) => g.rsvpStatus === "attending").length },
-                { value: "maybe", label: "Maybe", count: guests.filter((g) => g.rsvpStatus === "maybe").length },
-                { value: "declined", label: "Can't come", count: guests.filter((g) => g.rsvpStatus === "declined").length },
-                { value: "pending", label: "Awaiting", count: guests.filter((g) => g.rsvpStatus === "pending").length },
-                ...(guests.some((g) => g.rsvpStatus === "waitlisted")
-                  ? [{ value: "waitlisted" as const, label: "Waitlist", count: guests.filter((g) => g.rsvpStatus === "waitlisted").length }]
-                  : []),
+                { value: "attending", label: "Going", count: countOf("attending") },
+                { value: "maybe", label: "Maybe", count: countOf("maybe") },
+                { value: "declined", label: "Can't come", count: countOf("declined") },
+                { value: "pending", label: "Awaiting", count: countOf("pending") },
+                ...(waitlisted > 0 ? [{ value: "waitlisted" as const, label: "Waitlist", count: waitlisted }] : []),
               ]}
             />
           </div>
-          {filteredResponses.length === 0 ? (
+          {guests.length === 0 ? (
+            <p className="py-6 text-center text-sm text-zinc-500">
+              No guests yet. Share the invitation link, or add guests to send personal invites.
+            </p>
+          ) : filteredGuests.length === 0 ? (
             <p className="py-6 text-center text-sm text-zinc-500">Nobody here yet.</p>
           ) : (
             <>
-            <ul className="divide-y divide-zinc-100 sm:hidden">
-              {filteredResponses.map((g) => (
-                <li key={g.id} className="py-3 text-sm">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      {isNewResponse(g) ? (
-                        <span className="size-1.5 shrink-0 rounded-full bg-emerald-500" aria-label="New since you last looked" />
-                      ) : null}
-                      <span className="truncate font-medium text-zinc-900">{g.name}</span>
-                    </div>
-                    <Badge variant={rsvpVariant[g.rsvpStatus]}>{g.rsvpStatus}</Badge>
-                  </div>
-                  <p className="mt-1 text-xs text-zinc-500">
-                    {g.respondedAt ? `Replied ${formatRelative(g.respondedAt)}` : "No reply yet"}
-                    {g.rsvpStatus === "attending" ? ` · party of ${1 + g.plusOnes}` : ""}
-                    {g.plusOneNames?.length ? ` (+ ${g.plusOneNames.join(", ")})` : ""}
-                  </p>
-                  {g.dietaryNotes || g.message || answersSummary(questions, g.answers) ? (
-                    <p className="mt-1 text-xs text-zinc-600">
-                      {[answersSummary(questions, g.answers), g.dietaryNotes, g.message].filter(Boolean).join(" · ")}
-                    </p>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-            <div className="-mx-5 hidden overflow-x-auto px-5 sm:-mx-6 sm:block sm:px-6">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-zinc-200 text-left text-xs tracking-wide text-zinc-500 uppercase">
-                    <th className="pr-4 pb-2 font-medium">Name</th>
-                    <th className="pr-4 pb-2 font-medium">RSVP</th>
-                    <th className="pr-4 pb-2 font-medium">Replied</th>
-                    <th className="pr-4 pb-2 font-medium">Party</th>
-                    <th className="pb-2 font-medium">Notes</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredResponses.map((g) => (
-                    <tr key={g.id} className="border-b border-zinc-100 last:border-0">
-                      <td className="py-3 pr-4">
-                        <div className="flex items-center gap-1.5">
-                          {isNewResponse(g) ? (
-                            <span
-                              className="size-1.5 shrink-0 rounded-full bg-emerald-500"
-                              aria-label="New since you last looked"
-                              title="New since you last looked"
-                            />
-                          ) : null}
-                          <span className="font-medium text-zinc-900">{g.name}</span>
+              {/* Phones and tablets: one card per guest instead of a sideways-scrolling table. */}
+              <ul className="divide-y divide-zinc-100 lg:hidden">
+                {filteredGuests.map((g) => {
+                  const inv = invitationState(g);
+                  const notes = notesOf(g);
+                  return (
+                    <li key={g.id} className="py-3 text-sm">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            {isNewResponse(g) ? newDot : null}
+                            <span className="truncate font-medium text-zinc-900">{g.name}</span>
+                          </div>
+                          {g.email ? <div className="truncate text-xs text-zinc-500">{g.email}</div> : null}
                         </div>
-                        {g.email ? <div className="text-xs text-zinc-500">{g.email}</div> : null}
-                      </td>
-                      <td className="py-3 pr-4">
                         <Badge variant={rsvpVariant[g.rsvpStatus]}>{g.rsvpStatus}</Badge>
-                      </td>
-                      {/* When they answered, not merely that they did. It moves
-                          when a guest changes their answer, so it always reads
-                          as the current reply's time. */}
-                      <td className="py-3 pr-4 whitespace-nowrap">
-                        {g.respondedAt ? (
-                          <>
-                            <div title={new Date(g.respondedAt).toLocaleString()}>
-                              {formatTimestamp(g.respondedAt, event.timezone)}
-                            </div>
-                            <div className="text-xs text-zinc-500">{formatRelative(g.respondedAt)}</div>
-                          </>
-                        ) : (
-                          <span className="text-zinc-400">—</span>
-                        )}
-                      </td>
-                      <td className="py-3 pr-4">
-                        {g.rsvpStatus === "attending" ? (
-                          <>
-                            <div>{1 + g.plusOnes}</div>
-                            {/* Names for the people they're bringing — what a
-                                host needs for place cards and a door list. */}
-                            {g.plusOneNames?.length ? (
-                              <div className="text-xs text-zinc-500">+ {g.plusOneNames.join(", ")}</div>
-                            ) : null}
-                          </>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                      <td className="max-w-[16rem] py-3 text-zinc-600">
-                        {[answersSummary(questions, g.answers), g.dietaryNotes, g.message].filter(Boolean).join(" · ") || "—"}
-                      </td>
+                      </div>
+                      <p className="mt-1 text-xs text-zinc-500">
+                        <span className={inv.cls}>{inv.text}</span>
+                        {g.firstViewedAt ? " · opened" : ""}
+                        {g.respondedAt ? ` · replied ${formatRelative(g.respondedAt)}` : ""}
+                        {g.rsvpStatus === "attending" ? ` · party of ${1 + g.plusOnes}` : ""}
+                        {g.plusOneNames?.length ? ` (+ ${g.plusOneNames.join(", ")})` : ""}
+                      </p>
+                      {notes ? <p className="mt-1 text-xs break-words text-zinc-600">{notes}</p> : null}
+                      <div className="mt-2">{shareFor(g)}</div>
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="-mx-5 hidden overflow-x-auto px-5 sm:-mx-6 sm:px-6 lg:block">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-zinc-200 text-left text-xs text-zinc-500">
+                      <th className="pr-4 pb-2 font-medium">Guest</th>
+                      <th className="pr-4 pb-2 font-medium">Invitation</th>
+                      <th className="pr-4 pb-2 font-medium">Reply</th>
+                      <th className="pr-4 pb-2 font-medium">Party</th>
+                      <th className="pr-4 pb-2 font-medium">Notes</th>
+                      <th className="pb-2 font-medium">Personal link</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {filteredGuests.map((g) => {
+                      const inv = invitationState(g);
+                      return (
+                        <tr key={g.id} className="border-b border-zinc-100 align-top last:border-0">
+                          <td className="py-3 pr-4">
+                            <div className="flex items-center gap-1.5">
+                              {isNewResponse(g) ? newDot : null}
+                              <span className="font-medium text-zinc-900">{g.name}</span>
+                            </div>
+                            {g.email ? <div className="text-xs text-zinc-500">{g.email}</div> : null}
+                          </td>
+                          <td className="py-3 pr-4 text-xs whitespace-nowrap">
+                            <span className={inv.cls}>{inv.text}</span>
+                            {g.firstViewedAt ? (
+                              <span className="mt-0.5 flex items-center gap-1 text-zinc-500">
+                                <Eye className="size-3" aria-hidden /> Opened
+                              </span>
+                            ) : null}
+                          </td>
+                          {/* When they answered, not merely that they did. It moves
+                              when a guest changes their answer, so it always reads
+                              as the current reply's time. */}
+                          <td className="py-3 pr-4 whitespace-nowrap">
+                            <Badge variant={rsvpVariant[g.rsvpStatus]}>{g.rsvpStatus}</Badge>
+                            {g.respondedAt ? (
+                              <div className="mt-1 text-xs text-zinc-500" title={formatTimestamp(g.respondedAt, event.timezone)}>
+                                {formatRelative(g.respondedAt)}
+                              </div>
+                            ) : null}
+                          </td>
+                          <td className="py-3 pr-4">
+                            {g.rsvpStatus === "attending" ? (
+                              <>
+                                <div>{1 + g.plusOnes}</div>
+                                {/* Names for the people they're bringing — what a
+                                    host needs for place cards and a door list. */}
+                                {g.plusOneNames?.length ? (
+                                  <div className="text-xs text-zinc-500">+ {g.plusOneNames.join(", ")}</div>
+                                ) : null}
+                              </>
+                            ) : (
+                              <span className="text-zinc-400">—</span>
+                            )}
+                          </td>
+                          <td className="max-w-[16rem] py-3 pr-4 text-zinc-600">{notesOf(g) || "—"}</td>
+                          <td className="py-3">{shareFor(g)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </>
           )}
         </Panel>
       </div>
 
-      {/* ---------------- Plan (questions, potluck, date poll) ---------------- */}
-      <div hidden={!show("plan")} className="space-y-6">
-        <QuestionsEditor
-          key={`q-${questions.length}`}
-          eventId={eventId}
-          initial={questions}
-          onSaved={(q) => setEvent((e) => (e ? { ...e, rsvpQuestions: q } : e))}
-        />
-        <PotluckEditor
-          eventId={eventId}
-          enabled={event.potluckEnabled ?? false}
-          onToggled={(on) => setEvent((e) => (e ? { ...e, potluckEnabled: on } : e))}
-        />
-        <DatePollEditor eventId={eventId} timezone={event.timezone} onPicked={() => void load()} />
-      </div>
+      {/* ---------------- Extras (optional, all collapsed) ---------------- */}
+      <div hidden={!show("extras")} className="space-y-6">
+        <p className="text-sm text-zinc-600">Optional. Each one is off until you turn it on; tap a row to set it up.</p>
 
-      {/* ---------------- Gifts ---------------- */}
-      {/* Mounted only when the API says cash gifts are on for this account; the
-          card itself also renders nothing on the API's 404. */}
-      {giftsOn ? (
-        <div hidden={!show("gifts")} className="space-y-3">
-          <CashGiftsCard eventId={eventId} />
-          <p className="px-1 text-xs text-zinc-500">
-            Payout status and Stripe tax forms are also under{" "}
-            <Link href="/dashboard/account" className="underline">
-              Account
-            </Link>
-            .
-          </p>
-        </div>
-      ) : null}
+        <ExtrasGroup title="On the RSVP form">
+          <QuestionsEditor
+            key={`q-${questions.length}`}
+            eventId={eventId}
+            initial={questions}
+            onSaved={(q) => setEvent((e) => (e ? { ...e, rsvpQuestions: q } : e))}
+          />
+          <PotluckEditor
+            eventId={eventId}
+            enabled={event.potluckEnabled ?? false}
+            onToggled={(on) => setEvent((e) => (e ? { ...e, potluckEnabled: on } : e))}
+          />
+          <DatePollEditor eventId={eventId} timezone={event.timezone} onPicked={() => void load()} />
+        </ExtrasGroup>
 
-      {/* ---------------- After the event ---------------- */}
-      <div hidden={!show("after")} className="space-y-6">
-        {!ended ? (
-          <p className="rounded-xl border border-zinc-200 bg-white/90 px-4 py-3 text-sm text-zinc-600">
-            This is for after the day: share one album link with everyone, and keep a copy of the guest list.
-          </p>
-        ) : null}
-        <AlbumManager
-          eventId={eventId}
-          slug={event.slug}
-          onChanged={(patch) => setEvent((e) => (e ? { ...e, ...patch } : e))}
-        />
-        <PhotoAlbumCard
-          eventId={eventId}
-          albumUrl={event.photoAlbumUrl ?? null}
-          recipientCounts={{
-            all: guests.filter((g) => g.email).length,
-            attending: guests.filter((g) => g.email && g.rsvpStatus === "attending").length,
-          }}
-        />
-        <Panel
-          title="Keep the guest list"
-          icon={Download}
-          description="Everyone, their reply, party size and notes, as a spreadsheet."
-          actions={
-            <Button
-              variant="outline"
-              size="sm"
-              className="rounded-full"
-              onClick={() => downloadGuestCsv(eventId, event.slug)}
-            >
-              <Download className="size-4" />
-              Download CSV
-            </Button>
-          }
-        />
+        <ExtrasGroup title="Gifts and links">
+          <ExtrasSettings
+            key={`links-${event.id}`}
+            only={["links", "chipIn"]}
+            event={event}
+            onSaved={(e) => setEvent((prev) => (prev ? { ...prev, ...e } : e))}
+          />
+          {/* Mounted only when the API says cash gifts are on for this account
+              (owner only); the card itself also renders nothing on the API's 404. */}
+          {giftsOn ? (
+            <>
+              <CashGiftsCard eventId={eventId} />
+              <p className="px-1 text-xs text-zinc-500">
+                Payout status and Stripe tax forms are also under{" "}
+                <Link href="/dashboard/account" className="underline">
+                  Account
+                </Link>
+                .
+              </p>
+            </>
+          ) : null}
+        </ExtrasGroup>
+
+        <ExtrasGroup title={ended ? "After the day" : "Photos (for after the day)"}>
+          <AlbumManager
+            eventId={eventId}
+            slug={event.slug}
+            onChanged={(patch) => setEvent((e) => (e ? { ...e, ...patch } : e))}
+          />
+          <PhotoAlbumCard
+            eventId={eventId}
+            albumUrl={event.photoAlbumUrl ?? null}
+            recipientCounts={{
+              all: guests.filter((g) => g.email).length,
+              attending: guests.filter((g) => g.email && g.rsvpStatus === "attending").length,
+            }}
+          />
+        </ExtrasGroup>
       </div>
 
       {/* ---------------- Settings ---------------- */}
-      <div hidden={!show("settings")} className="space-y-6">
+      <div hidden={!show("settings")} className="space-y-4">
         <Panel
           title="Event details"
           icon={Pencil}
           description="Title, date and time, place, design, RSVP options (plus-ones, capacity, deadline, dietary notes) and the guestbook."
           actions={
             <Link href={`/dashboard/events/${eventId}/edit`}>
-              <Button size="sm" className="rounded-full">
+              <Button size="sm" className="min-h-11 rounded-full">
                 <Pencil className="size-4" />
                 Edit details
               </Button>
@@ -1428,64 +1181,41 @@ export default function EventDetailPage() {
           </dl>
         </Panel>
 
-        <ExtrasSettings key={event.id} event={event} onSaved={(e) => setEvent((prev) => (prev ? { ...prev, ...e } : e))} />
+        <ExtrasSettings
+          key={`settings-${event.id}`}
+          only={["reminders", "waitlist"]}
+          event={event}
+          onSaved={(e) => setEvent((prev) => (prev ? { ...prev, ...e } : e))}
+        />
 
         <CohostsPanel eventId={eventId} isOwner={isOwner} />
 
         {/* Last and visually set apart, so it is never the thing a host
             reaches for by accident. Owner only: a co-host can't delete. */}
         {isOwner ? (
-        <Panel title="Delete this event" tone="danger">
-          <p className="mb-4 max-w-prose text-sm text-zinc-600">
-            Removes the invitation, its guest list and every RSVP. Anyone holding the link — or a
-            printed QR code — will find nothing there.
-          </p>
-          <DeleteEventButton
-            eventId={eventId}
-            title={event.title}
-            size="default"
-            onDeleted={() => router.replace("/dashboard")}
-          />
-        </Panel>
+          <Panel title="Delete this event" tone="danger">
+            <p className="mb-4 max-w-prose text-sm text-zinc-600">
+              Removes the invitation, its guest list and every RSVP. Anyone holding the link — or a
+              printed QR code — will find nothing there.
+            </p>
+            <DeleteEventButton
+              eventId={eventId}
+              title={event.title}
+              size="default"
+              onDeleted={() => router.replace("/dashboard")}
+            />
+          </Panel>
         ) : null}
       </div>
     </div>
   );
 }
 
-function ExtraRow({
-  icon: Icon,
-  title,
-  body,
-  warn,
-  onClick,
-}: {
-  icon: typeof Users;
-  title: string;
-  body: string;
-  warn?: boolean;
-  onClick: () => void;
-}) {
+function ExtrasGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <li>
-      <button
-        type="button"
-        onClick={onClick}
-        className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-zinc-50"
-      >
-        <span
-          className={cn(
-            "flex size-8 shrink-0 items-center justify-center rounded-full",
-            warn ? "bg-amber-100 text-amber-700" : "bg-amber-50 text-[#b98d4f]",
-          )}
-        >
-          <Icon className="size-4" />
-        </span>
-        <span className="min-w-0">
-          <span className="block font-medium text-zinc-900">{title}</span>
-          <span className="block text-zinc-500">{body}</span>
-        </span>
-      </button>
-    </li>
+    <section className="space-y-2">
+      <h2 className="px-1 text-xs font-medium text-zinc-500">{title}</h2>
+      {children}
+    </section>
   );
 }

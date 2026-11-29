@@ -14,7 +14,7 @@ import {
 } from "@/lib/api/host";
 import { dollars } from "@/lib/gifts";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ExtraPanel } from "../../extra-panel";
 import { Input, Label, Textarea } from "@/components/ui/input";
 
 const ERRORS: Record<string, string> = {
@@ -36,6 +36,13 @@ const STATUS: Record<GiftAccount["status"], string> = {
  * send gifts from the invitation; the host sees who sent what here. Renders
  * nothing while the API has the feature off for this account.
  */
+/** ?gifts=… (back from Stripe onboarding) or an old ?tab=gifts link: open the card. */
+function backFromStripeOrLink() {
+  if (typeof window === "undefined") return false;
+  const q = new URLSearchParams(window.location.search);
+  return q.has("gifts") || q.get("tab") === "gifts";
+}
+
 export function CashGiftsCard({ eventId }: { eventId: string }) {
   const [account, setAccount] = useState<GiftAccount | null>(null);
   const [data, setData] = useState<EventGifts | null>(null);
@@ -127,14 +134,16 @@ export function CashGiftsCard({ eventId }: { eventId: string }) {
   const paid = data.gifts.filter((g) => g.status === "paid");
 
   return (
-    <Card className="rounded-2xl border-zinc-200 bg-white/90 shadow-zinc-900/5">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Gift className="size-4 text-slate-400" />
-          Cash gifts
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4 text-sm">
+    // Opens by itself when Stripe onboarding sends the host back (?gifts=…).
+    <ExtraPanel
+      title="Cash gifts"
+      icon={Gift}
+      description="Guests can send a gift with their RSVP."
+      status={data.enabled ? "On" : ready ? "Off" : "Not set up"}
+      on={data.enabled}
+      defaultOpen={backFromStripeOrLink()}
+    >
+      <div className="space-y-4 text-sm">
         {account.mode === "test" ? (
           <p className="rounded-lg bg-amber-50 p-3 text-amber-900">
             Test mode: gifts here use Stripe test payments only. No real money moves.
@@ -234,7 +243,7 @@ export function CashGiftsCard({ eventId }: { eventId: string }) {
             {error}
           </p>
         ) : null}
-      </CardContent>
-    </Card>
+      </div>
+    </ExtraPanel>
   );
 }

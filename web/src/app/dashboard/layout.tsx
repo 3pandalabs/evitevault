@@ -1,15 +1,15 @@
 "use client";
 
-import { CalendarHeart, CircleUserRound, MessageSquareHeart, Plus } from "lucide-react";
+import { CircleUserRound, House, Mail } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
 import { clearTokens, getTokens } from "@/lib/api/host";
-import { GradientBackdrop } from "@/components/GradientBackdrop";
 import { WordmarkName, WordmarkTag } from "@/components/Wordmark";
 import { geistSans } from "@/lib/fonts";
 import { cn } from "@/lib/utils";
 import { AdminBar } from "./admin-bar";
+import { CreateMenu } from "./create-menu";
 import { MeProvider } from "./me-context";
 
 // localStorage is an external store, so it is read with useSyncExternalStore
@@ -47,44 +47,38 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <MeProvider>
-      <div className={`flex min-h-screen flex-col text-zinc-900 ${geistSans.className}`}>
-        {/* The same soft backdrop as the sign-in page, so the signed-in app
-            reads as the public site's interior rather than a different product. */}
-        <GradientBackdrop />
-        <header className="sticky top-0 z-30 border-b border-zinc-200/80 bg-white/80 backdrop-blur">
-          <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3">
+      {/* Calm on purpose: a plain neutral page, white header and cards. The
+          festive look belongs to the invitations and greeting cards themselves
+          (and the marketing site), not to the tool a host manages them with. */}
+      <div className={`flex min-h-screen flex-col bg-zinc-50 text-zinc-900 ${geistSans.className}`}>
+        <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white">
+          <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2">
             <span className="inline-flex shrink-0 items-center">
-              <Link href="/dashboard" className="text-lg font-semibold">
+              <Link href="/dashboard" className="inline-flex min-h-11 items-center text-lg font-semibold">
                 <WordmarkName />
               </Link>
               <span className="hidden sm:inline">
                 <WordmarkTag />
               </span>
             </span>
-            <DashboardNav className="hidden md:flex" />
-            <div className="ml-auto flex items-center gap-2">
-              <Link
-                href="/dashboard/events/new"
-                className="hidden items-center gap-1.5 rounded-full bg-zinc-900 px-4 py-2 text-sm font-medium text-white shadow-[0_8px_20px_-10px_rgba(24,24,27,.6)] transition-transform hover:-translate-y-0.5 sm:inline-flex"
-              >
-                <Plus className="size-4" />
-                New event
-              </Link>
+            <DashboardNav className="ml-4 hidden md:flex" />
+            <div className="ml-auto flex items-center gap-1">
+              <CreateMenu />
               <button
                 type="button"
                 onClick={() => {
                   clearTokens();
                   router.replace("/login");
                 }}
-                className="rounded-full px-3 py-2 text-sm font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900"
+                className="min-h-11 rounded-full px-3 text-sm font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900"
               >
                 Sign out
               </button>
             </div>
           </div>
-          {/* Phones: the section nav gets its own scrollable row. */}
+          {/* Phones: the section nav gets its own row. */}
           <div className="border-t border-zinc-100 md:hidden">
-            <DashboardNav className="mx-auto flex max-w-6xl overflow-x-auto px-3 py-1.5" />
+            <DashboardNav className="mx-auto flex max-w-6xl px-2" />
           </div>
         </header>
         {/* Admin tools: test-mode / test-host banners and the Admin link. */}
@@ -96,8 +90,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 }
 
 const NAV = [
-  { href: "/dashboard", label: "Events", icon: CalendarHeart, match: ["/dashboard", "/dashboard/events"] },
-  { href: "/dashboard/greetings", label: "Greetings", icon: MessageSquareHeart, match: ["/dashboard/greetings"] },
+  { href: "/dashboard", label: "Home", icon: House, match: ["/dashboard", "/dashboard/events"] },
+  { href: "/dashboard/greetings", label: "Greetings", icon: Mail, match: ["/dashboard/greetings"] },
   { href: "/dashboard/account", label: "Account", icon: CircleUserRound, match: ["/dashboard/account"] },
 ];
 
@@ -117,8 +111,8 @@ function DashboardNav({ className }: { className?: string }) {
             href={n.href}
             aria-current={on ? "page" : undefined}
             className={cn(
-              "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
-              on ? "bg-zinc-900 text-white" : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900",
+              "inline-flex min-h-11 shrink-0 items-center gap-1.5 border-b-2 px-3 text-sm font-medium transition-colors",
+              on ? "border-zinc-900 text-zinc-900" : "border-transparent text-zinc-500 hover:text-zinc-900",
             )}
           >
             <n.icon className="size-4" />

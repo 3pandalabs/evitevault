@@ -32,7 +32,7 @@ export function DeleteGreetingButton({
         variant="outline"
         size={size}
         onClick={() => setConfirming(true)}
-        className="text-red-600 hover:bg-red-50 hover:text-red-700"
+        className="min-h-11 text-red-600 hover:bg-red-50 hover:text-red-700"
       >
         <Trash2 className="size-4" />
         Delete

@@ -6,7 +6,7 @@ import { ApiError } from "@/lib/api/browser";
 import { inviteCohost, listCohosts, mailNote, removeCohost, type Cohost } from "@/lib/api/extras";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Panel } from "../../ui";
+import { ExtraPanel } from "../../extra-panel";
 
 const ERRORS: Record<string, string> = {
   already_invited: "That address is already a co-host.",
@@ -57,11 +57,17 @@ export function CohostsPanel({ eventId, isOwner }: { eventId: string; isOwner: b
   }
 
   return (
-    <Panel
+    <ExtraPanel
       title="Co-hosts"
       icon={Users}
-      description="They can edit the event, manage guests and replies, and are named on the invitation. They can't delete the event or use paid features."
+      description="People who help you run this event."
+      status={rows && rows.length ? `${rows.length}` : "None"}
+      on={Boolean(rows && rows.length)}
     >
+      <p className="mb-4 text-sm text-zinc-500">
+        They can edit the event, manage guests and replies, and are named on the invitation. They can&apos;t delete the
+        event or use paid features.
+      </p>
       {rows === null ? (
         <Loader2 className="size-4 animate-spin text-zinc-400" />
       ) : rows.length === 0 ? (
@@ -111,6 +117,6 @@ export function CohostsPanel({ eventId, isOwner }: { eventId: string; isOwner: b
         </div>
       ) : null}
       <p className="mt-3 text-xs text-zinc-500">They accept by signing in (or creating a free account) with the address you invite.</p>
-    </Panel>
+    </ExtraPanel>
   );
 }

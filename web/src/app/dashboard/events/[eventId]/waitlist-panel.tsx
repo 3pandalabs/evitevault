@@ -60,11 +60,11 @@ export function WaitlistPanel({
               </p>
             </div>
             <div className="flex gap-2">
-              <Button size="sm" className="rounded-full" disabled={busy === g.id} onClick={() => decide(g, "approve")}>
+              <Button size="sm" className="min-h-11 rounded-full" disabled={busy === g.id} onClick={() => decide(g, "approve")}>
                 {busy === g.id ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
                 Approve
               </Button>
-              <Button size="sm" variant="outline" className="rounded-full" disabled={busy === g.id} onClick={() => decide(g, "decline")}>
+              <Button size="sm" variant="outline" className="min-h-11 rounded-full" disabled={busy === g.id} onClick={() => decide(g, "decline")}>
                 <X className="size-4" />
                 Decline
               </Button>

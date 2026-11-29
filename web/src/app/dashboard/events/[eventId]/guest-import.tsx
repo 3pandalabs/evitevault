@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { addGuests, type GuestRow } from "@/lib/api/host";
 import { buildImport, type ImportPreview } from "@/lib/guestImport";
 import { Button } from "@/components/ui/button";
-import { Panel } from "../../ui";
+import { ExtraPanel } from "../../extra-panel";
 
 const REASONS: Record<ImportPreview["skipped"][number]["reason"], string> = {
   no_name: "no name",
@@ -59,7 +59,8 @@ export function GuestImport({ eventId, existing, onImported }: { eventId: string
   }
 
   return (
-    <Panel title="Import from a file" icon={FileUp} description="A CSV from any spreadsheet, or Google Contacts (Export → Google CSV). Columns: name (or first/last), email, phone.">
+    <ExtraPanel title="Import from a file" icon={FileUp} description="A CSV from a spreadsheet or Google Contacts.">
+      <p className="mb-4 text-sm text-zinc-500">Google Contacts: Export → Google CSV. Columns: name (or first/last), email, phone.</p>
       <input ref={input} type="file" accept=".csv,text/csv,text/plain" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
       <Button variant="outline" size="sm" className="rounded-full" onClick={() => input.current?.click()}>
         <Upload className="size-4" /> Choose a CSV file
@@ -120,6 +121,6 @@ export function GuestImport({ eventId, existing, onImported }: { eventId: string
           </div>
         </div>
       ) : null}
-    </Panel>
+    </ExtraPanel>
   );
 }

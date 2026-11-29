@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { utcToZonedWallTime, zonedWallTimeToUtc } from "@/lib/datetime";
 import { formatEventDate, formatEventTime } from "@/lib/utils";
-import { Panel } from "../../ui";
+import { ExtraPanel } from "../../extra-panel";
 
 const ERRORS: Record<string, string> = {
   too_few_options: "Add at least two options.",
@@ -70,7 +70,13 @@ export function DatePollEditor({ eventId, timezone, onPicked }: { eventId: strin
   const open = poll.status === "open";
 
   return (
-    <Panel title="Date poll" icon={CalendarClock} description="Not sure of the date yet? Offer guests a few options and let them vote, then pick one.">
+    <ExtraPanel
+      title="Date poll"
+      icon={CalendarClock}
+      description="Not sure of the date? Let guests vote on a few options."
+      status={open ? "Open" : poll.status === "closed" ? "Date picked" : "Off"}
+      on={open}
+    >
       {poll.status === "closed" ? (
         <p className="text-sm text-zinc-600">A date was picked{poll.closedAt ? ` ${formatEventDate(poll.closedAt, timezone)}` : ""}. The poll is closed.</p>
       ) : (
@@ -140,6 +146,6 @@ export function DatePollEditor({ eventId, timezone, onPicked }: { eventId: strin
         </div>
       )}
       {note ? <p className={note.error ? "mt-3 text-sm text-red-600" : "mt-3 text-sm text-zinc-700"}>{note.text}</p> : null}
-    </Panel>
+    </ExtraPanel>
   );
 }
