@@ -45,7 +45,7 @@ export function PageHeader({
           {eyebrow ? (
             <p className="text-xs font-medium text-zinc-500">{eyebrow}</p>
           ) : null}
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-zinc-900 sm:text-3xl">{title}</h1>
+          <h1 className="mt-1 bg-gradient-to-r from-violet-700 via-fuchsia-600 to-rose-600 bg-clip-text text-3xl font-bold tracking-tight text-transparent sm:text-4xl">{title}</h1>
           {description ? <p className="mt-1.5 max-w-2xl text-sm leading-6 text-zinc-600">{description}</p> : null}
         </div>
         {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}

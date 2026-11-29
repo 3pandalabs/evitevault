@@ -73,9 +73,13 @@ WCAG AA, plus the maps that say what is which colour: `KIND_HUE` (invitations
 violet, greetings rose), `TAB_HUE` (event tabs), `EXTRA_HUE` (each collapsed
 extras row's icon tile), `RSVP_HUE` (going emerald, maybe amber, can't come
 rose, awaiting sky, waitlist violet). Change a colour in that file, never with
-an ad-hoc class at the call site. Page = faint violet-to-rose wash (`PAGE_BG`),
-header = soft warm-to-cool band (`HEADER_BG`), cards stay white with dark zinc
-text. NO blurred blobs (that was the "too festive" look before 2026-11-28).
+an ad-hoc class at the call site. Page = BOLD drifting colour mesh (`PAGE_BG` =
+`.rv-mesh` in globals.css: vivid radial colours + confetti flecks, slow drift,
+off for reduced motion); Anil found the faint wash "dull" and asked to "go mad".
+Header = frosted glass (`HEADER_BG`); page content sits on one frosted white
+sheet (dashboard layout `<main>`), cards stay solid white with dark zinc text,
+so readability never depends on the background. Auth pages put the wordmark in
+a white pill. Structure stays simple (that, not colour, was the old problem).
 
 Keep the structure simple: optional features go in a collapsed `ExtraPanel`
 (`dashboard/extra-panel.tsx`, give it a `hue`), never a new always-open panel.

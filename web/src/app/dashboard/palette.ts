@@ -143,8 +143,8 @@ export const RSVP_LABEL: Record<RsvpStatus, string> = {
   waitlisted: "Waitlist",
 };
 
-/** The signed-in page backdrop: a faint violet-to-rose wash, no blobs. */
-export const PAGE_BG = "bg-gradient-to-br from-violet-50/70 via-white to-rose-50/70";
+/** The signed-in page backdrop: a bold drifting colour mesh (globals.css `.rv-mesh`). Cards stay white. */
+export const PAGE_BG = "rv-mesh";
 
-/** The header band: light warm-to-cool. */
-export const HEADER_BG = "bg-gradient-to-r from-amber-50 via-rose-50 to-violet-100";
+/** The header: frosted glass over the mesh. */
+export const HEADER_BG = "bg-white/55 backdrop-blur-xl shadow-[0_8px_30px_-12px_rgb(124_58_237/0.35)]";

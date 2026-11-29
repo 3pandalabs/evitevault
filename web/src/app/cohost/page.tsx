@@ -136,7 +136,7 @@ function AcceptCohost() {
 export default function CohostPage() {
   return (
     <div className={`flex min-h-screen flex-col items-center justify-center px-4 ${PAGE_BG} ${geistSans.className}`}>
-      <span className="mb-8 inline-flex items-center">
+      <span className="mb-8 inline-flex items-center rounded-full bg-white/80 px-5 py-2 shadow-lg shadow-violet-500/20 backdrop-blur">
         <Link href="/" className="text-lg font-semibold text-zinc-900">
           <WordmarkName />
         </Link>
