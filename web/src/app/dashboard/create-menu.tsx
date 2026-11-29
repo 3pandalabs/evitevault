@@ -5,17 +5,26 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { HUES, KIND_HUE, type Hue } from "./palette";
+import { CREATE_BUTTON, HUES, INK, KIND_HUE, PRESS, PRESS_TILT, STICKER, type Hue } from "./palette";
+import { GreetingArt, InvitationArt } from "./studio";
 
 // The two things a host can make. Shared by the header's "Create" menu and the
 // home page's side-by-side choice, so the wording is the same everywhere.
-export const CREATE_OPTIONS: { href: string; title: string; body: string; icon: LucideIcon; hue: Hue }[] = [
+export const CREATE_OPTIONS: {
+  href: string;
+  title: string;
+  body: string;
+  icon: LucideIcon;
+  hue: Hue;
+  art: (p: { className?: string }) => React.ReactNode;
+}[] = [
   {
     href: "/dashboard/events/new",
     title: "Invitation",
     body: "An event with a date, place and RSVPs.",
     icon: CalendarDays,
     hue: KIND_HUE.invitation,
+    art: InvitationArt,
   },
   {
     href: "/dashboard/greetings/new",
@@ -23,6 +32,7 @@ export const CREATE_OPTIONS: { href: string; title: string; body: string; icon: 
     body: "A designed message. No date, no RSVP.",
     icon: Mail,
     hue: KIND_HUE.greeting,
+    art: GreetingArt,
   },
 ];
 
@@ -54,7 +64,7 @@ export function CreateMenu() {
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-gradient-to-r from-violet-600 to-rose-600 px-4 text-sm font-medium text-white shadow-sm transition-opacity hover:opacity-90"
+        className={cn("inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-sm font-bold", INK.border, INK.shadowSm, CREATE_BUTTON, PRESS)}
       >
         <Plus className="size-4" />
         Create
@@ -63,7 +73,7 @@ export function CreateMenu() {
       {open ? (
         <div
           role="menu"
-          className="z-40 rounded-xl border border-zinc-200 bg-white p-1.5 shadow-lg max-sm:fixed max-sm:inset-x-4 max-sm:top-[60px] sm:absolute sm:right-0 sm:mt-2 sm:w-72"
+          className={cn(STICKER, "rv-pop z-40 space-y-1.5 p-2 max-sm:fixed max-sm:inset-x-4 max-sm:top-[64px] sm:absolute sm:right-0 sm:mt-2 sm:w-80")}
         >
           {CREATE_OPTIONS.map((o) => (
             <Link
@@ -71,17 +81,12 @@ export function CreateMenu() {
               href={o.href}
               role="menuitem"
               onClick={() => setOpen(false)}
-              className={cn(
-                "flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5",
-                o.hue === "violet" ? "hover:bg-violet-50" : "hover:bg-rose-50",
-              )}
+              className={cn("flex min-h-11 items-center gap-3 rounded-xl border-2 border-transparent px-2 py-2 hover:border-zinc-900", HUES[o.hue].card)}
             >
-              <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", HUES[o.hue].tile)}>
-                <o.icon className="size-4" aria-hidden />
-              </span>
+              <o.art className="h-12 w-14 shrink-0" />
               <span className="min-w-0">
-                <span className="block text-sm font-medium text-zinc-900">{o.title}</span>
-                <span className="block text-xs text-zinc-500">{o.body}</span>
+                <span className="block text-sm font-bold text-zinc-900">{o.title}</span>
+                <span className="block text-xs text-zinc-700">{o.body}</span>
               </span>
             </Link>
           ))}
@@ -91,24 +96,36 @@ export function CreateMenu() {
   );
 }
 
-/** Home page: the same two choices as cards, side by side. */
+/**
+ * Home page: the same two choices as big, tactile, illustrated tiles that
+ * lift and tilt on hover and squash into their shadow on press.
+ */
 export function CreateChoice({ className }: { className?: string }) {
   return (
-    <div className={cn("grid gap-3 sm:grid-cols-2", className)}>
-      {CREATE_OPTIONS.map((o) => (
+    <div className={cn("grid gap-4 sm:grid-cols-2 sm:gap-5", className)}>
+      {CREATE_OPTIONS.map((o, i) => (
         <Link
           key={o.href}
           href={o.href}
-          className={cn("flex min-h-11 items-center gap-3 rounded-2xl border px-4 py-3.5 transition-colors", HUES[o.hue].card)}
+          className={cn(
+            "group relative flex min-h-11 items-center gap-4 overflow-hidden rounded-3xl px-5 py-5 sm:py-6",
+            INK.border,
+            INK.shadow,
+            HUES[o.hue].sticker,
+            PRESS_TILT,
+            i % 2 && "sm:hover:rotate-1",
+          )}
         >
-          <span className={cn("flex size-11 shrink-0 items-center justify-center rounded-xl shadow-sm", HUES[o.hue].tile)}>
-            <o.icon className="size-5" aria-hidden />
-          </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-semibold text-zinc-900">New {o.title.toLowerCase()}</span>
-            <span className="block text-xs text-zinc-600">{o.body}</span>
+            <span className="flex items-center gap-2 text-lg font-black text-zinc-900 sm:text-xl">
+              <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full border-2 border-zinc-900 bg-white")}>
+                <Plus className="size-4 text-zinc-900 transition-transform duration-300 group-hover:rotate-90 motion-reduce:transition-none" aria-hidden />
+              </span>
+              New {o.title.toLowerCase()}
+            </span>
+            <span className="mt-1.5 block text-sm font-medium text-zinc-800">{o.body}</span>
           </span>
-          <Plus className={cn("size-5 shrink-0", HUES[o.hue].icon)} aria-hidden />
+          <o.art className="h-16 w-20 shrink-0 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3 motion-reduce:transition-none sm:h-24 sm:w-28" />
         </Link>
       ))}
     </div>

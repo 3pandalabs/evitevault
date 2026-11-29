@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EmptyState, PageHeader, PageSpinner } from "../ui";
 import { GreetingListCard } from "./greeting-list-card";
-import { HUES, KIND_HUE } from "../palette";
+import { HUES, INK, KIND_HUE, PRESS } from "../palette";
+import { cn } from "@/lib/utils";
 
 /** All greeting cards. The dashboard home shows the latest few next to the invitations. */
 export default function GreetingsPage() {
@@ -46,7 +47,7 @@ export default function GreetingsPage() {
 
   const newButton = (
     <Link href="/dashboard/greetings/new">
-      <Button className={`rounded-full ${HUES[KIND_HUE.greeting].solid}`}>
+      <Button className={cn("min-h-11 rounded-full font-bold", INK.border, INK.shadowSm, PRESS, HUES[KIND_HUE.greeting].solid)}>
         <Plus className="size-4" />
         New greeting card
       </Button>
@@ -66,28 +67,28 @@ export default function GreetingsPage() {
       {!greetings && !error ? <PageSpinner /> : null}
 
       {greetings && greetings.length === 0 ? (
-        <EmptyState icon={Mail} hue={KIND_HUE.greeting} title="No greetings yet" body="Design your first card." action={newButton} />
+        <EmptyState icon={Mail} hue={KIND_HUE.greeting} title="No cards yet" body="Design your first one: a thank-you, a season’s greeting or a hello." action={newButton} />
       ) : null}
 
       {greetings && greetings.length > 0 ? (
         <>
           <div className="relative w-full sm:w-72">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-400" />
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-700" />
             <Input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search greetings"
               aria-label="Search greetings"
-              className="rounded-full border-zinc-200 bg-white pl-9"
+              className="rounded-full border-2 border-zinc-900 bg-white pl-9"
             />
           </div>
           {filtered.length === 0 ? (
-            <p className="mt-6 text-sm text-zinc-500">No greetings match &ldquo;{query}&rdquo;.</p>
+            <p className="mt-6 text-sm font-medium text-zinc-800">No greetings match &ldquo;{query}&rdquo;.</p>
           ) : (
-            <ul className="mt-4 grid gap-4 md:grid-cols-2">
+            <ul className="mt-5 grid gap-5 md:grid-cols-2">
               {filtered.map((g) => (
-                <li key={g.id}>
+                <li key={g.id} className="min-w-0">
                   <GreetingListCard
                     g={g}
                     onDeleted={() => setGreetings((cur) => (cur ?? []).filter((x) => x.id !== g.id))}

@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { API_URL } from "@/lib/api/browser";
-import { PAGE_BG } from "@/app/dashboard/palette";
+import { STICKER } from "@/app/dashboard/palette";
+import { StudioBackdrop } from "@/app/dashboard/studio";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/input";
@@ -151,16 +152,17 @@ function ResetPasswordForm() {
 export default function ResetPasswordPage() {
   return (
     <div
-      className={`flex min-h-screen flex-col items-center justify-center px-6 ${PAGE_BG} ${geistSans.className}`}
+      className={`flex min-h-screen flex-col items-center justify-center px-6 relative isolate ${geistSans.className}`}
     >
-      <span className="mb-8 inline-flex items-center rounded-full bg-white/80 px-5 py-2 shadow-lg shadow-violet-500/20 backdrop-blur">
+      <StudioBackdrop />
+      <span className="mb-8 inline-flex -rotate-1 items-center rounded-full border-2 border-zinc-900 bg-white px-5 py-2 shadow-[4px_4px_0_0_rgb(24_24_27)]">
         <Link href="/" className="text-lg font-semibold text-zinc-900">
           <WordmarkName />
         </Link>
         <WordmarkTag />
       </span>
 
-      <Card className="w-full max-w-sm rounded-2xl border-violet-200/70 bg-white shadow-xl shadow-violet-900/5">
+      <Card className={`w-full max-w-sm ${STICKER}`}>
         <CardHeader>
           <CardTitle className="text-zinc-900">Choose a new password</CardTitle>
           <CardDescription className="text-zinc-500">

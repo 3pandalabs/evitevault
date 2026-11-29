@@ -57,7 +57,10 @@ import { effectiveEnd, eventPhase } from "../event-status";
 import { useMe } from "../../me-context";
 import { BackLink, EmptyState, PageSpinner, Panel, RsvpChip, Segmented, StatusPill } from "../../ui";
 import { ExtraPanel } from "../../extra-panel";
-import { EXTRA_HUE, HUES, RSVP_HUE, TAB_HUE } from "../../palette";
+import { EXTRA_HUE, HUES, INK, RSVP_HUE, STICKER, STICKER_CHIP, TAB_HUE } from "../../palette";
+import { burstConfetti, CountdownChip, fallbackLook, resolveLook, StatBubbles, templatesById, type Look } from "../../studio";
+import { MiniCover } from "../../mini-cover";
+import type { ThemeOverrides } from "@/lib/api/host";
 import type { LucideIcon } from "lucide-react";
 import { PhotoAlbumCard } from "./photo-album";
 import { EventQrCode } from "./qr-code";
@@ -129,6 +132,8 @@ export default function EventDetailPage() {
   // depends on it. A ref read during render is the anti-pattern
   // react-hooks/refs exists to catch.
   const [seenBaseline, setSeenBaseline] = useState<string | null | undefined>(undefined);
+  // The event's own look (template + overrides) for the themed header strip.
+  const [look, setLook] = useState<Look>(() => fallbackLook(eventId));
 
 
   const load = useCallback(async () => {
@@ -144,6 +149,10 @@ export default function EventDetailPage() {
       // doesn't need to be a dependency of the callback.
       setSeenBaseline((prev) => (prev === undefined ? ev.responsesSeenAt ?? null : prev));
       setEvent(ev as unknown as EventSummary);
+      void templatesById().then((t) => {
+        const tid = ev.templateId as string | null | undefined;
+        setLook(resolveLook(eventId, tid ? t.get(tid) : undefined, ev.themeOverrides as ThemeOverrides | null));
+      });
       setGuests(gs.guests);
       setAnalytics(an);
 
@@ -206,6 +215,7 @@ export default function EventDetailPage() {
     setFailedGuests([]);
     try {
       await publishEvent(eventId);
+      burstConfetti();
       // Publishing sends nothing — it makes the link work. Saying what happens
       // next is the point: the guest box only appears now, and a host who
       // stops here has an event nobody has heard about.
@@ -511,34 +521,43 @@ export default function EventDetailPage() {
     <div className="space-y-6">
       <BackLink href="/dashboard">Home</BackLink>
 
-      {/* What it is, when and where, and the link guests use. */}
-      <header className="overflow-hidden rounded-2xl border border-violet-200 bg-white shadow-sm shadow-violet-900/[0.04]">
-        {/* A thin colour strip in the invitation hues. */}
-        <div aria-hidden className="h-1.5 bg-gradient-to-r from-violet-500 via-rose-400 to-amber-400" />
-        <div className="p-5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
-            {statusPill}
-            <h1 className="mt-2 text-2xl font-semibold tracking-tight break-words text-zinc-900 sm:text-3xl">
-              {event.title}
-            </h1>
-            <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm text-zinc-600">
-              <span className="flex flex-wrap items-center gap-1.5">
-                <CalendarDays className={cn("size-4 shrink-0", HUES.violet.icon)} />
-                {formatEventDate(event.startsAt, event.timezone)}
-                {" · "}
-                {formatEventTime(event.startsAt, event.timezone)}
-                <span className="text-zinc-400">{formatTimeZoneLabel(event.startsAt, event.timezone)}</span>
+      {/* What it is, when and where, and the link guests use. The strip IS
+          the invitation's look (its cover photo, or its template's colours and
+          artwork, title on its own surface) so the host feels inside that
+          party; the controls sit below on white. */}
+      <header className={cn(STICKER, "overflow-hidden")}>
+        <MiniCover
+          look={look}
+          coverUrl={coverUrl}
+          title={event.title}
+          size="lg"
+          className="min-h-56 border-b-2 border-zinc-900 sm:min-h-64"
+          subtitle={
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span className="flex min-w-0 items-start gap-1.5">
+                <CalendarDays className="mt-0.5 size-4 shrink-0" style={{ color: look.palette.accent }} />
+                <span className="min-w-0">
+                  {formatEventDate(event.startsAt, event.timezone)}
+                  {" · "}
+                  {formatEventTime(event.startsAt, event.timezone)} {formatTimeZoneLabel(event.startsAt, event.timezone)}
+                </span>
               </span>
               {event.locationName ? (
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <MapPin className={cn("size-4 shrink-0", HUES.rose.icon)} />
+                <span className="flex min-w-0 items-start gap-1.5">
+                  <MapPin className="mt-0.5 size-4 shrink-0" style={{ color: look.palette.accent }} />
                   <span className="min-w-0 break-words">{event.locationName}</span>
                 </span>
               ) : null}
             </div>
+          }
+        >
+          <div className="absolute top-3 right-3 left-3 flex flex-wrap items-start justify-between gap-2 sm:top-4 sm:right-4 sm:left-4">
+            {statusPill}
+            {phase === "past" ? null : <CountdownChip ev={event} now={now} className="rotate-2" />}
           </div>
-
+        </MiniCover>
+        <div className="p-4 sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex flex-wrap gap-2">
             {!published ? (
               publishButtons
@@ -559,7 +578,7 @@ export default function EventDetailPage() {
           </div>
         </div>
 
-        <div className="mt-5 border-t border-zinc-100 pt-4">
+        <div className="mt-4 border-t-2 border-dashed border-zinc-300 pt-4">
           {published ? (
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <code className="max-w-full min-w-0 truncate rounded-lg bg-zinc-100 px-2.5 py-1.5 text-xs text-zinc-700">
@@ -587,9 +606,11 @@ export default function EventDetailPage() {
           guest list. 106px / 61px = the header's height on phones / desktop. */}
       <nav
         aria-label="Event sections"
-        className="sticky top-[106px] z-20 -mx-4 border-b border-zinc-200/80 bg-white/90 px-4 backdrop-blur md:top-[61px]"
+        className="sticky top-[115px] z-20 -mx-4 px-4 py-2 md:top-[62px]"
       >
-        <div role="tablist" className="flex gap-1 overflow-x-auto">
+        {/* Playful pills on a white sticker rail: the active tab fills with
+            its own hue (TAB_HUE) and pops up off the rail. */}
+        <div role="tablist" className={cn("flex gap-1.5 overflow-x-auto rounded-full bg-white p-1.5", INK.border, INK.shadowSm)}>
           {tabs.map((t) => {
             const h = HUES[TAB_HUE[t.value]];
             const on = tab === t.value;
@@ -601,14 +622,16 @@ export default function EventDetailPage() {
                 aria-selected={on}
                 onClick={() => setTab(t.value)}
                 className={cn(
-                  "inline-flex min-h-11 shrink-0 items-center gap-1.5 border-b-2 px-3 text-sm font-medium transition-colors",
-                  on ? cn(h.border, "text-zinc-900") : "border-transparent text-zinc-600 hover:text-zinc-900",
+                  "relative inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border-2 px-3.5 text-sm font-bold transition-[background-color,transform] duration-150 motion-safe:active:scale-95",
+                  on ? cn("border-zinc-900 motion-safe:-translate-y-px", h.sticker, INK.shadowSm) : "border-transparent text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900",
                 )}
               >
-                <t.icon className={cn("size-4 shrink-0", h.icon)} aria-hidden />
+                <t.icon className={cn("size-4 shrink-0", on ? "text-zinc-900" : h.icon)} aria-hidden />
                 {t.label}
-                {t.count ? <span className="text-xs text-zinc-500 tabular-nums">{t.count}</span> : null}
-                {t.dot ? <span className="size-1.5 rounded-full bg-rose-500" aria-label="Needs a look" /> : null}
+                {t.count ? (
+                  <span className={cn("rounded-full px-1.5 text-xs tabular-nums", on ? "bg-white text-zinc-900" : "bg-zinc-100 text-zinc-700")}>{t.count}</span>
+                ) : null}
+                {t.dot ? <span className="size-2 rounded-full border border-zinc-900 bg-rose-500" aria-label="Needs a look" /> : null}
               </button>
             );
           })}
@@ -617,49 +640,36 @@ export default function EventDetailPage() {
 
       {/* Action feedback stays visible whichever tab the action came from. */}
       {error ? (
-        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <p role="alert" className={cn(STICKER, "border-red-700 bg-red-50 px-4 py-3 text-sm font-medium text-red-800")}>
           {error}
         </p>
       ) : null}
       {addResult ? (
-        <p className="rounded-xl border border-zinc-200 bg-white px-4 py-3 text-sm text-zinc-700">{addResult}</p>
+        <p className={cn(STICKER, "rv-pop px-4 py-3 text-sm font-medium text-zinc-800")}>{addResult}</p>
       ) : null}
 
       {/* ---------------- Overview ---------------- */}
       <div hidden={!show("overview")} className="space-y-6">
         {next ? (
-          <section className={cn("rounded-2xl border p-5 sm:p-6", HUES.sky.card)}>
-            <p className="text-xs font-semibold text-sky-800">Next step</p>
-            <h2 className="mt-1 text-lg font-semibold text-zinc-900">{next.title}</h2>
-            <p className="mt-1 max-w-2xl text-sm text-zinc-600">{next.body}</p>
+          <section className={cn("rounded-2xl p-5 sm:p-6", INK.border, INK.shadow, HUES.sky.sticker)}>
+            <p className="inline-flex -rotate-2 rounded-full border-2 border-zinc-900 bg-white px-2.5 py-0.5 text-xs font-bold text-zinc-900">Next step</p>
+            <h2 className="mt-2 text-xl font-black text-zinc-900">{next.title}</h2>
+            <p className="mt-1 max-w-2xl text-sm font-medium text-zinc-800">{next.body}</p>
             <div className="mt-4">{next.action}</div>
           </section>
         ) : null}
 
-        {/* One summary line instead of a row of tiles. */}
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-zinc-600">
-          <Users className={cn("size-4 shrink-0", HUES.emerald.icon)} />
-          <span>
-            <strong className="font-semibold text-emerald-700">{analytics.rsvp.headcount}</strong> going
-            {event.capacity ? ` of ${event.capacity}` : ""}
-          </span>
-          <span aria-hidden className="text-zinc-300">
-            ·
-          </span>
-          <span>
-            <strong className="font-semibold text-sky-700">{analytics.rsvp.pending}</strong> awaiting reply
-          </span>
-          <span aria-hidden className="text-zinc-300">
-            ·
-          </span>
-          <span>{Math.round(analytics.responseRate * 100)}% replied</span>
-          <span aria-hidden className="text-zinc-300">
-            ·
-          </span>
-          <span>
-            {analytics.views.total} views ({analytics.views.uniqueVisitors} unique)
-          </span>
-        </p>
+        {/* The numbers as fun bubbles. */}
+        <Panel title="How it's going" icon={Users} hue="emerald">
+          <StatBubbles
+            items={[
+              { label: event.capacity ? `going of ${event.capacity}` : "going", value: analytics.rsvp.headcount, hue: RSVP_HUE.attending },
+              { label: "awaiting", value: analytics.rsvp.pending, hue: RSVP_HUE.pending },
+              { label: "replied", value: `${Math.round(analytics.responseRate * 100)}%`, hue: "violet" },
+              { label: `views (${analytics.views.uniqueVisitors} unique)`, value: analytics.views.total, hue: "amber" },
+            ]}
+          />
+        </Panel>
 
         <Panel
           title={newResponses > 0 ? `Latest replies · ${newResponses} new` : "Latest replies"}
@@ -691,9 +701,9 @@ export default function EventDetailPage() {
         <button
           type="button"
           onClick={() => setTab("extras")}
-          className={cn("flex min-h-11 w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left text-sm text-zinc-700", HUES.amber.card)}
+          className={cn("flex min-h-11 w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-sm font-medium text-zinc-900", INK.border, INK.shadow, HUES.amber.sticker, "transition-transform hover:-translate-y-0.5 motion-reduce:transition-none")}
         >
-          <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg", HUES.amber.tile)}>
+          <span className={cn("flex size-9 shrink-0 -rotate-6 items-center justify-center rounded-xl border-2 border-zinc-900", HUES.amber.tile)}>
             <Sparkles className="size-4" aria-hidden />
           </span>
           <span className="flex-1">
@@ -941,7 +951,7 @@ export default function EventDetailPage() {
             {/* Only for a published event — a QR pointing at a draft would scan to a 404. */}
             <EventQrCode url={invitationUrl} slug={event.slug} />
             {event.allowPublicRsvp === false ? (
-              <p className="px-1 text-sm text-amber-700">
+              <p className="rounded-xl border-2 border-zinc-900 bg-amber-100 px-3 py-2 text-sm text-amber-900">
                 This event is invitation-only, so scanning the QR code shows the invitation but
                 can&apos;t be used to reply. Turn on &ldquo;anyone with the link can RSVP&rdquo;, or share
                 each guest&apos;s personal link instead.
@@ -979,12 +989,21 @@ export default function EventDetailPage() {
             </Button>
           }
         >
-          <p className="mb-3 text-sm text-zinc-600">
-            <strong className="font-semibold text-zinc-900">{analytics.rsvp.headcount}</strong> going
-            {analytics.rsvp.attending !== analytics.rsvp.headcount ? ` (${analytics.rsvp.attending} replied yes)` : ""}
-            {" · "}
-            {analytics.rsvp.maybe} maybe · {analytics.rsvp.declined} can&apos;t come · {analytics.rsvp.pending} awaiting
-          </p>
+          <div className="mb-5">
+            <StatBubbles
+              items={[
+                { label: "going", value: analytics.rsvp.headcount, hue: RSVP_HUE.attending },
+                { label: "maybe", value: analytics.rsvp.maybe, hue: RSVP_HUE.maybe },
+                { label: "can't come", value: analytics.rsvp.declined, hue: RSVP_HUE.declined },
+                { label: "awaiting", value: analytics.rsvp.pending, hue: RSVP_HUE.pending },
+              ]}
+            />
+            {analytics.rsvp.attending !== analytics.rsvp.headcount ? (
+              <p className="mt-2 text-xs font-medium text-zinc-600">
+                {analytics.rsvp.headcount} going counts plus-ones ({analytics.rsvp.attending} replied yes).
+              </p>
+            ) : null}
+          </div>
           <div className="mb-4">
             <Segmented
               label="Filter guests"
@@ -1113,7 +1132,7 @@ export default function EventDetailPage() {
 
       {/* ---------------- Extras (optional, all collapsed) ---------------- */}
       <div hidden={!show("extras")} className="space-y-6">
-        <p className="text-sm text-zinc-600">Optional. Each one is off until you turn it on; tap a row to set it up.</p>
+        <p className="text-sm font-medium text-zinc-800">Optional. Each one is off until you turn it on; tap a row to set it up.</p>
 
         <ExtrasGroup title="On the RSVP form">
           <QuestionsEditor
@@ -1142,7 +1161,7 @@ export default function EventDetailPage() {
           {giftsOn ? (
             <>
               <CashGiftsCard eventId={eventId} />
-              <p className="px-1 text-xs text-zinc-500">
+              <p className="px-1 text-xs font-medium text-zinc-800">
                 Payout status and Stripe tax forms are also under{" "}
                 <Link href="/dashboard/account" className="underline">
                   Account
@@ -1237,7 +1256,7 @@ export default function EventDetailPage() {
 function ExtrasGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-2">
-      <h2 className="px-1 text-xs font-medium text-zinc-500">{title}</h2>
+      <h2 className={cn(STICKER_CHIP, "ml-1 -rotate-1 bg-white text-zinc-900")}>{title}</h2>
       {children}
     </section>
   );

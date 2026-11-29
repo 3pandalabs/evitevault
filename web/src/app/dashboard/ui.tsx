@@ -2,19 +2,19 @@ import { ArrowLeft, Loader2 } from "lucide-react";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { HUES, RSVP_HUE, RSVP_LABEL, type Hue, type RsvpStatus } from "./palette";
+import { HUES, INK, RSVP_HUE, RSVP_LABEL, STICKER, STICKER_CHIP, TITLE_SWASH, type Hue, type RsvpStatus } from "./palette";
 
 // Shared building blocks for the signed-in pages, so every page has the same
-// header, panel, empty state and stat tile. COLOURFUL BUT TIDY: white cards
-// with dark zinc text on a faint tinted page, and colour carried by small
-// things (icon tiles, pills, tab icons, tinted "new" cards), all from the one
-// palette in ./palette.ts. No blurred blobs, no ad-hoc colours.
+// header, panel, empty state and stat tile. PARTY STUDIO: white sticker cards
+// (ink outline + hard shadow) with dark zinc text sitting straight on the
+// confetti backdrop; colour carried by sticker chips, icon tiles and pills,
+// all from ./palette.ts. No ad-hoc colours.
 
 export function BackLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
     <Link
       href={href}
-      className="inline-flex min-h-11 items-center gap-1.5 text-sm text-zinc-500 transition-colors hover:text-zinc-900"
+      className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-zinc-800 transition-colors hover:text-zinc-950"
     >
       <ArrowLeft className="size-4" />
       {children}
@@ -43,10 +43,12 @@ export function PageHeader({
       <div className={cn("flex flex-wrap items-end justify-between gap-4", back && "mt-4")}>
         <div className="min-w-0">
           {eyebrow ? (
-            <p className="text-xs font-medium text-zinc-500">{eyebrow}</p>
+            <p className={cn(STICKER_CHIP, HUES.violet.sticker, "-rotate-2")}>{eyebrow}</p>
           ) : null}
-          <h1 className="mt-1 bg-gradient-to-r from-violet-700 via-fuchsia-600 to-rose-600 bg-clip-text text-3xl font-bold tracking-tight text-transparent sm:text-4xl">{title}</h1>
-          {description ? <p className="mt-1.5 max-w-2xl text-sm leading-6 text-zinc-600">{description}</p> : null}
+          <h1 className="mt-2 text-3xl font-black tracking-tight text-zinc-900 sm:text-4xl">
+            <span className={cn("box-decoration-clone px-1", TITLE_SWASH)}>{title}</span>
+          </h1>
+          {description ? <p className="mt-2 max-w-2xl text-sm leading-6 font-medium text-zinc-800">{description}</p> : null}
         </div>
         {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
       </div>
@@ -78,8 +80,9 @@ export function Panel({
   return (
     <section
       className={cn(
-        "rounded-2xl border bg-white p-5 shadow-sm shadow-zinc-900/[0.03] sm:p-6 max-sm:[&_button]:min-h-11",
-        tone === "danger" ? "border-red-200" : "border-zinc-200",
+        STICKER,
+        "p-5 sm:p-6 max-sm:[&_button]:min-h-11",
+        tone === "danger" && "border-red-700",
         className,
       )}
     >
@@ -95,7 +98,7 @@ export function Panel({
               {Icon ? (
                 <span
                   className={cn(
-                    "flex size-8 shrink-0 items-center justify-center rounded-lg",
+                    "flex size-9 shrink-0 -rotate-3 items-center justify-center rounded-xl border-2 border-zinc-900",
                     tone === "danger" ? "bg-red-600 text-white" : HUES[hue].tile,
                   )}
                 >
@@ -128,14 +131,14 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-2xl border border-dashed border-zinc-300 bg-white px-6 py-10 text-center">
+    <div className={cn(STICKER, "border-dashed px-6 py-10 text-center")}>
       {Icon ? (
-        <span className={cn("mx-auto mb-3 flex size-11 items-center justify-center rounded-xl", HUES[hue].tile)}>
+        <span className={cn("mx-auto mb-3 flex size-12 -rotate-6 items-center justify-center rounded-2xl border-2 border-zinc-900", HUES[hue].tile, INK.shadowSm)}>
           <Icon className="size-5" />
         </span>
       ) : null}
-      <p className="font-medium text-zinc-900">{title}</p>
-      {body ? <p className="mx-auto mt-1 max-w-md text-sm text-zinc-500">{body}</p> : null}
+      <p className="text-lg font-bold text-zinc-900">{title}</p>
+      {body ? <p className="mx-auto mt-1 max-w-md text-sm text-zinc-600">{body}</p> : null}
       {action ? <div className="mt-4 flex justify-center">{action}</div> : null}
     </div>
   );
@@ -153,7 +156,7 @@ export function StatTile({
   tone?: "default" | "good" | "warn";
 }) {
   return (
-    <div className="rounded-2xl border border-zinc-200 bg-white p-4">
+    <div className={cn(STICKER, "p-4")}>
       <p className="text-[11px] font-medium tracking-wide text-zinc-500 uppercase">{label}</p>
       <p
         className={cn(
@@ -169,11 +172,11 @@ export function StatTile({
 }
 
 const STATUS_STYLES: Record<string, string> = {
-  published: HUES.emerald.pill,
-  draft: HUES.amber.pill,
+  published: HUES.emerald.sticker,
+  draft: HUES.amber.sticker,
   cancelled: "bg-red-100 text-red-800",
-  archived: "bg-zinc-100 text-zinc-600",
-  past: "bg-zinc-100 text-zinc-600",
+  archived: "bg-zinc-100 text-zinc-700",
+  past: "bg-zinc-100 text-zinc-700",
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -189,7 +192,7 @@ export function StatusPill({ status }: { status: string }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium",
+        STICKER_CHIP,
         STATUS_STYLES[status] ?? STATUS_STYLES.archived,
       )}
     >
@@ -202,7 +205,7 @@ export function StatusPill({ status }: { status: string }) {
 export function PageSpinner() {
   return (
     <div className="flex justify-center py-16">
-      <Loader2 className="size-5 animate-spin text-zinc-400" />
+      <Loader2 className="size-6 animate-spin text-zinc-900" />
     </div>
   );
 }
@@ -223,7 +226,7 @@ export function Segmented<T extends string>({
   hue?: Hue;
 }) {
   return (
-    <div role="tablist" aria-label={label} className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
+    <div role="tablist" aria-label={label} className="-mx-1 flex gap-2 overflow-x-auto px-1 pt-0.5 pb-1.5">
       {options.map((o) => {
         const active = o.value === value;
         const h = HUES[o.hue ?? hue];
@@ -235,10 +238,8 @@ export function Segmented<T extends string>({
             aria-selected={active}
             onClick={() => onChange(o.value)}
             className={cn(
-              "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition-colors",
-              active
-                ? cn("border-transparent", h.solid)
-                : "border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300 hover:text-zinc-900",
+              "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border-2 border-zinc-900 px-3.5 text-sm font-semibold transition-[background-color,transform] motion-safe:active:scale-95",
+              active ? cn(h.solid, INK.shadowSm) : "bg-white text-zinc-800 hover:bg-zinc-50",
             )}
           >
             {o.hue && !active ? <span className={cn("size-2 rounded-full", h.dot)} aria-hidden /> : null}
