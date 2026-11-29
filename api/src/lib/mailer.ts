@@ -136,7 +136,9 @@ export async function sendMail(messages: Mail[], log: (msg: string) => void): Pr
 
       for (const r of result.results ?? []) {
         if (!r.ok) {
-          log(`mail send failed for ${r.to}: ${r.error ?? "unknown"}`);
+          // No address in the log line: logs ship to the central Loki (org
+          // infra README rule 3). The caller gets the address in failedRecipients.
+          log(`mail send failed: ${r.error ?? "unknown"}`);
           failedRecipients.push(r.to);
           // The gateway grants a partial reservation — it sends what today's
           // allowance covers and marks the remainder `quota_exceeded` — so

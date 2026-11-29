@@ -12,6 +12,8 @@ DNS records and one Worker.
 | Object storage | Cloudflare R2 | `evitevault-media`, `evitevault-backups` |
 | Web | Cloudflare Workers (`@opennextjs/cloudflare`) | `evitevault-web` |
 
+Placement is config: the authoritative server, region and IP are `apps.rsvpvault` / `servers.<id>` in `knowledge_base/infra/regions.yaml`, and a move follows `infra/runbooks/move-app.md` there. The IPs below are today's eu-fsn-1 box; a move changes only these A record targets, never the names.
+
 ## Hostnames
 
 | Host | Cloudflare | Points at | Why |
