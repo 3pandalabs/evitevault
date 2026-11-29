@@ -28,9 +28,12 @@ import { storageRoutes } from "./routes/storage.js";
 import { templateRoutes } from "./routes/templates.js";
 import { testHostRoutes } from "./routes/testHosts.js";
 import { videoInviteRoutes } from "./routes/videoInvites.js";
+import { serializeRequest } from "./lib/logRedact.js";
 
 const app = Fastify({
-  logger: true,
+  // Request logs ship to the central Loki: redact invite tokens / query values
+  // and drop the client IP (lib/logRedact.ts, org infra README rule 3).
+  logger: { serializers: { req: serializeRequest } },
   // Coolify's Traefik terminates TLS and proxies over the private Docker
   // network, so the socket's remote address is always the proxy. Without this,
   // req.ip is useless and rate limiting/analytics would bucket every visitor

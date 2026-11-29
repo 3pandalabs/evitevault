@@ -201,6 +201,35 @@ long-running container, so there is exactly one of these, and a second
 deployable would mean another thing to keep alive and another credential to
 hold. Missing a tick costs an hour against a quota that resets daily.
 
+## Region and cloud are config (org infra, 2026-11-28)
+
+Where this app runs is decided in `knowledge_base/infra/regions.yaml`
+(`apps.rsvpvault`), and moving it is `infra/runbooks/move-app.md` there. Keep
+the app movable:
+
+- **No server IPs or Coolify container names in code or config.** The API
+  reads `DATABASE_URL`, `WEB_ORIGIN`, `CORS_ORIGINS`, `R2_*`, `MAILER_URL` from
+  env; the web Worker reads `NEXT_PUBLIC_API_URL` / `INTERNAL_API_URL` /
+  `NEXT_PUBLIC_SITE_URL`. Every link, Stripe success/cancel/return/refresh URL
+  and the Stripe webhook endpoint is built from a hostname, so a move changes
+  A records only. The IP in `infra/*.md` DNS tables is today's server; the
+  current one is `servers.<id>.ipv4` in regions.yaml.
+- **No persistent volumes.** Media and video live in R2 (`evitevault-media`);
+  ffmpeg uses a temp dir it deletes. Coolify has no storages on the API app,
+  so nothing on the box has to be copied in a move.
+- **One API copy per database.** The three in-process jobs
+  (`pendingInvitations`, `reminders`, `videoInvites`) are guarded only by an
+  in-process `running` flag. `videoInvites` claims rows with a conditional
+  UPDATE and is safe with two copies; the two mail jobs select, send, then
+  mark, so two copies running against one database at once can double-send
+  invitations or reminders. In a move, stop the old API before starting the
+  new one (runbook Path A does). Their first runs wait 2/7 min, which covers
+  a normal rolling redeploy.
+- **No PII or credentials in logs** (org infra README rule 3; logs ship to the
+  central Loki). Request logs go through `lib/logRedact.ts`: query values and
+  `/cohost-invites/<token>` are redacted and the client IP is dropped. Log
+  ids and error kinds, never addresses.
+
 ## New sign-up alert
 
 Every new host account emails **"RsvpVault New user"** (email, display name if

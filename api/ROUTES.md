@@ -134,6 +134,8 @@ On the first paid delivery (the conditional `pending -> paid` UPDATE) the webhoo
 
 ### Stripe webhook endpoints (all to `POST /webhooks/stripe`)
 
+All four point at `https://api.rsvpvault.3pandalabs.com/webhooks/stripe`: a hostname, never an IP, so a server move needs no Stripe change.
+
 | Endpoint (Stripe dashboard) | Events | Secret env |
 |---|---|---|
 | Platform, live ("Your account") | `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.expired`, `charge.refunded`, `charge.dispute.created`, `charge.dispute.closed` | `STRIPE_WEBHOOK_SECRET` |
