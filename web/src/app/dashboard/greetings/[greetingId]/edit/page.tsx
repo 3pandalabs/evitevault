@@ -72,8 +72,10 @@ export default function EditGreetingPage() {
         failureMessage="Couldn't save the greeting. Check the fields and try again."
         onSubmit={async (input) => {
           try {
+            // Stay on the editor after saving — the form clears its unsaved
+            // banner in place. A 401 still bounces to login; any other error is
+            // re-thrown so the form shows its failure message.
             await updateGreeting(greetingId, input);
-            router.push("/dashboard/greetings");
           } catch (err) {
             if (err instanceof ApiError && err.status === 401) {
               router.replace("/login");
