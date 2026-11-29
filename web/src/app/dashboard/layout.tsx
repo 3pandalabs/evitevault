@@ -48,11 +48,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <MeProvider>
-      {/* Colourful but tidy: a faint violet-to-rose page, a soft warm-to-cool
-          header band, white cards. All colour comes from ./palette.ts; no
+      {/* Colourful but tidy: a bold drifting colour mesh (.rv-mesh), a frosted
+          glass header, solid white cards. All colour comes from ./palette.ts; no
           blurred blobs (that was the "too festive" look). */}
       <div className={cn("flex min-h-screen flex-col text-zinc-900", PAGE_BG, geistSans.className)}>
-        <header className={cn("sticky top-0 z-30 border-b border-violet-200/70", HEADER_BG)}>
+        <header className={cn("sticky top-0 z-30 border-b border-white/60", HEADER_BG)}>
           <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2">
             <span className="inline-flex shrink-0 items-center">
               <Link href="/dashboard" className="inline-flex min-h-11 items-center text-lg font-semibold">
@@ -84,7 +84,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </header>
         {/* Admin tools: test-mode / test-host banners and the Admin link. */}
         <AdminBar />
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:py-10">{children}</main>
+        <main className="mx-auto w-full max-w-6xl flex-1 px-3 py-6 sm:px-4 sm:py-10">
+          {/* Frosted sheet over the colour mesh: the colour shows round and
+              through it, headings and summary text stay readable. */}
+          <div className="rounded-3xl bg-white/50 p-4 shadow-xl shadow-violet-500/10 ring-1 ring-white/70 backdrop-blur-md sm:p-8">{children}</div>
+        </main>
       </div>
     </MeProvider>
   );
