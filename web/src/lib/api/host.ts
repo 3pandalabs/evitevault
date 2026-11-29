@@ -376,6 +376,40 @@ export const sendGreeting = (
     body: JSON.stringify(body),
   });
 
+// A greeting email queued for a future time ("Send later").
+export type ScheduledSend = {
+  id: string;
+  scheduledAt: string;
+  recipients: { email: string; name: string | null }[];
+  recipientCount: number;
+  status: string;
+  hasImage: boolean;
+  createdAt: string;
+};
+
+// Queues the same email sendGreeting delivers, for a future time. The rendered
+// card rides along as base64 and is frozen into R2 server-side.
+export const scheduleGreeting = (
+  id: string,
+  body: {
+    recipients: { email: string; name?: string | null }[];
+    image?: { content: string; type: "image/png" | "image/jpeg" | "image/gif" } | null;
+    subject?: string | null;
+    message?: string | null;
+    scheduledAt: string;
+  },
+) =>
+  hostFetch<ScheduledSend>(`/greetings/${id}/schedule`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+
+export const listScheduledSends = (id: string) =>
+  hostFetch<{ scheduled: ScheduledSend[] }>(`/greetings/${id}/scheduled`);
+
+export const cancelScheduledSend = (greetingId: string, sendId: string) =>
+  hostFetch<void>(`/greetings/${greetingId}/scheduled/${sendId}`, { method: "DELETE" });
+
 // A link that shows a draft exactly as guests will see it. The token inside is
 // event-scoped and expires in two hours, so fetch one each time rather than
 // storing it — it is a button, not a share link.

@@ -8,6 +8,7 @@ import { users } from "./db/schema.js";
 import { env } from "./env.js";
 import { startPendingInvitationsJob } from "./jobs/pendingInvitations.js";
 import { startRemindersJob } from "./jobs/reminders.js";
+import { startScheduledSendsJob } from "./jobs/scheduledSends.js";
 import { startVideoInvitesJob } from "./jobs/videoInvites.js";
 import { recordRequest, startCpuSampler } from "./metrics/collector.js";
 import { accountRoutes } from "./routes/account.js";
@@ -173,6 +174,10 @@ startRemindersJob((msg) => app.log.info(msg));
 // Makes paid video invites one at a time (jobs/videoInvites.ts). Not started
 // unless VIDEO_INVITES=on and a provider (Google or fal) is configured.
 startVideoInvitesJob((msg) => app.log.info(msg));
+
+// Sends "send later" greetings whose time has come (jobs/scheduledSends.ts).
+// Claims each row with a conditional UPDATE, so it is safe with two API copies.
+startScheduledSendsJob((msg) => app.log.info(msg));
 
 app.listen({ port: env.PORT, host: "0.0.0.0" }).catch((err) => {
   app.log.error(err);

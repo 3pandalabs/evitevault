@@ -1,10 +1,17 @@
 "use client";
 
 import { applyPalette, GIFEncoder, quantize } from "gifenc";
-import { Download, Film, Loader2, Mail, Share2 } from "lucide-react";
+import { Clock, Download, Film, Loader2, Mail, Share2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
-import { sendGreeting, type SentRecipient } from "@/lib/api/host";
+import {
+  cancelScheduledSend,
+  listScheduledSends,
+  scheduleGreeting,
+  sendGreeting,
+  type ScheduledSend,
+  type SentRecipient,
+} from "@/lib/api/host";
 import { ensureCardFonts, loadImage, rasterizeSvg } from "@/lib/card/assets";
 import { drawCardToCanvas, heroArtSize, renderCardToBlob, type CardFonts } from "@/lib/card/render";
 import { drawMotion, makeParticles, motionForArt, MOTIONS, motionLabel, type MotionKind } from "@/lib/card/motion";
@@ -83,6 +90,26 @@ export function GreetingCard({
   // Who the card has already been emailed to — seeded from the saved greeting
   // and appended with each send's response.
   const [sentRecipients, setSentRecipients] = useState<SentRecipient[]>(initialRecipients ?? []);
+  // "Send later": a future time to queue the email for, plus the pending queue.
+  const [sendLater, setSendLater] = useState(false);
+  const [scheduleAt, setScheduleAt] = useState("");
+  const [scheduled, setScheduled] = useState<ScheduledSend[]>([]);
+
+  // Load the pending queue once the panel belongs to a saved greeting.
+  useEffect(() => {
+    if (!greetingId) return;
+    let cancelled = false;
+    listScheduledSends(greetingId)
+      .then((d) => {
+        if (!cancelled) setScheduled(d.scheduled);
+      })
+      .catch(() => {
+        /* a missing queue just shows nothing — not worth an error */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [greetingId]);
 
   const artKey = `${art}|${design.ratio}|${design.frame}|${palette.bg}|${palette.accent}|${palette.muted}|${palette.text}`;
   const fontKey = `${fonts.heading}|${fonts.body}`;
@@ -320,30 +347,92 @@ export function GreetingCard({
     }
   }
 
-  async function onSend() {
-    if (!greetingId) return;
+  // The card image to email: an animated card becomes a GIF so the motion
+  // survives in the inbox; a still card stays a PNG/JPG. Shared by send now and
+  // schedule-for-later so both deliver exactly what's on screen.
+  async function buildSendImage(): Promise<{ content: string; type: "image/png" | "image/jpeg" | "image/gif" }> {
+    const { blob, contentType } =
+      motion !== "none"
+        ? { blob: await buildGifBlob(), contentType: "image/gif" as const }
+        : await buildBlob();
+    return { content: await blobToBase64(blob), type: contentType };
+  }
+
+  // Validates the recipient box and returns the parsed emails, or null after
+  // setting an error. Shared by send-now and schedule.
+  function validatedEmails(): string[] | null {
     const emails = parseEmails(recipients);
     const bad = emails.find((e) => !EMAIL_RE.test(e));
     setSendDone(null);
     if (emails.length === 0) {
       setSendError("Enter at least one email address.");
-      return;
+      return null;
     }
     if (bad) {
       setSendError(`That doesn't look like an email: ${bad}`);
+      return null;
+    }
+    return emails;
+  }
+
+  async function onSchedule() {
+    if (!greetingId) return;
+    const emails = validatedEmails();
+    if (!emails) return;
+    if (!scheduleAt) {
+      setSendError("Pick a date and time to send.");
+      return;
+    }
+    const when = new Date(scheduleAt);
+    if (Number.isNaN(when.getTime()) || when.getTime() <= Date.now() + 60_000) {
+      setSendError("Pick a time at least a minute from now.");
       return;
     }
 
     setBusy("send");
     setSendError(null);
     try {
-      // An animated card is sent as a GIF so the motion survives in the inbox;
-      // a still card stays a PNG/JPG. Same renderer either way.
-      const { blob, contentType } =
-        motion !== "none"
-          ? { blob: await buildGifBlob(), contentType: "image/gif" as const }
-          : await buildBlob();
-      const image = { content: await blobToBase64(blob), type: contentType };
+      const image = await buildSendImage();
+      const row = await scheduleGreeting(greetingId, {
+        recipients: emails.map((email) => ({ email })),
+        image,
+        scheduledAt: when.toISOString(),
+      });
+      setScheduled((prev) => [...prev, row].sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt)));
+      setRecipients("");
+      setSendLater(false);
+      setScheduleAt("");
+      setSendDone(`Scheduled for ${formatSchedule(row.scheduledAt)}.`);
+    } catch (e) {
+      setSendError(
+        e instanceof ApiError && e.status === 401
+          ? "Your session expired. Sign in again."
+          : "Couldn't schedule it. Try again.",
+      );
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function onCancelScheduled(id: string) {
+    if (!greetingId) return;
+    try {
+      await cancelScheduledSend(greetingId, id);
+      setScheduled((prev) => prev.filter((s) => s.id !== id));
+    } catch {
+      setSendError("Couldn't cancel that. Try again.");
+    }
+  }
+
+  async function onSend() {
+    if (!greetingId) return;
+    const emails = validatedEmails();
+    if (!emails) return;
+
+    setBusy("send");
+    setSendError(null);
+    try {
+      const image = await buildSendImage();
       const res = await sendGreeting(greetingId, {
         recipients: emails.map((email) => ({ email })),
         image,
@@ -474,12 +563,66 @@ export function GreetingCard({
             Separate with commas, spaces or new lines. They each get the card above — no RSVP, no
             reply needed.
           </p>
+
+          <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+            <input
+              type="checkbox"
+              checked={sendLater}
+              onChange={(e) => setSendLater(e.target.checked)}
+              className="size-3.5 rounded border-slate-300"
+            />
+            Send later
+          </label>
+          {sendLater ? (
+            <input
+              type="datetime-local"
+              value={scheduleAt}
+              onChange={(e) => setScheduleAt(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm"
+            />
+          ) : null}
+
           {sendError ? <p role="alert" className="text-xs text-red-600">{sendError}</p> : null}
           {sendDone ? <p className="text-xs font-medium text-emerald-700">{sendDone}</p> : null}
-          <Button type="button" size="sm" onClick={onSend} disabled={busy !== null}>
-            {busy === "send" ? <Loader2 className="size-4 animate-spin" /> : <Mail className="size-4" />}
-            Send greeting
+          <Button
+            type="button"
+            size="sm"
+            onClick={sendLater ? onSchedule : onSend}
+            disabled={busy !== null}
+          >
+            {busy === "send" ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : sendLater ? (
+              <Clock className="size-4" />
+            ) : (
+              <Mail className="size-4" />
+            )}
+            {sendLater ? "Schedule send" : "Send greeting"}
           </Button>
+
+          {scheduled.length > 0 ? (
+            <div className="mt-1 border-t border-slate-200 pt-2">
+              <p className="text-xs font-medium text-slate-700">Scheduled ({scheduled.length})</p>
+              <ul className="mt-1 space-y-1">
+                {scheduled.map((s) => (
+                  <li key={s.id} className="flex items-center justify-between gap-3 text-xs">
+                    <span className="min-w-0 text-slate-600">
+                      <span className="font-medium text-slate-700">{formatSchedule(s.scheduledAt)}</span>
+                      {" · "}
+                      {s.recipientCount} recipient{s.recipientCount === 1 ? "" : "s"}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onCancelScheduled(s.id)}
+                      className="shrink-0 font-medium text-red-600 hover:underline"
+                    >
+                      Cancel
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
 
           {sentRecipients.length > 0 ? (
             <div className="mt-1 border-t border-slate-200 pt-2">
@@ -509,4 +652,17 @@ function formatSentAt(iso: string): string {
   return Number.isNaN(d.getTime())
     ? iso
     : d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+// A scheduled time shows the date and the time, in the host's own zone.
+function formatSchedule(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? iso
+    : d.toLocaleString(undefined, {
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+      });
 }
