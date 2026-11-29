@@ -68,7 +68,7 @@ export default function DesignCardPage() {
   return (
     <div>
       <PageHeader
-        back={{ href: `/dashboard/events/${eventId}?tab=design`, label: event.title }}
+        back={{ href: `/dashboard/events/${eventId}?tab=invitation`, label: event.title }}
         eyebrow="Design"
         title="Design the card"
         description="The image you send to WhatsApp, and the preview people see when the invitation link is shared. The invitation page itself keeps its own layout — this is the picture of it."

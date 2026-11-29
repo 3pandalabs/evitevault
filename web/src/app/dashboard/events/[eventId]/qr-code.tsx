@@ -4,7 +4,7 @@ import { Download, QrCode } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ExtraPanel } from "../../extra-panel";
 
 // Generated in the browser rather than by the API. A QR code is a pure function
 // of the URL — round-tripping to the server to draw one would add a request, a
@@ -55,14 +55,7 @@ export function EventQrCode({ url, slug }: { url: string; slug: string }) {
   }
 
   return (
-    <Card className="rounded-2xl border-zinc-200 bg-white/90 shadow-zinc-900/5">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <QrCode className="size-4 text-slate-400" />
-          QR code
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
+    <ExtraPanel title="QR code" icon={QrCode} description="For a printed card or poster. Scanning opens the invitation.">
         {error ? (
           <p className="text-sm text-red-600">Couldn&apos;t generate a QR code.</p>
         ) : (
@@ -94,7 +87,6 @@ export function EventQrCode({ url, slug }: { url: string; slug: string }) {
             </div>
           </div>
         )}
-      </CardContent>
-    </Card>
+    </ExtraPanel>
   );
 }

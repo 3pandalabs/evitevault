@@ -7,7 +7,7 @@ import { deleteAlbumPhoto, downloadAlbumZip, getAlbum, uploadAlbumPhotoAsHost, t
 import { updateEvent } from "@/lib/api/host";
 import { resizeForAlbum } from "@/lib/resizeImage";
 import { Button } from "@/components/ui/button";
-import { Panel } from "../../ui";
+import { ExtraPanel } from "../../extra-panel";
 
 // The shared album stored with the invitation (free: 200 photos, 10 MB each,
 // shrunk in the browser). Only people holding the invitation link see it.
@@ -54,10 +54,12 @@ export function AlbumManager({ eventId, slug, onChanged }: { eventId: string; sl
   if (!album) return null;
 
   return (
-    <Panel
+    <ExtraPanel
       title="Shared album"
       icon={Camera}
-      description={`Photos on the invitation page, visible only to people with the link. Up to ${album.max} photos.`}
+      description={`Photos on the invitation page, only for people with the link. Up to ${album.max}.`}
+      status={album.enabled ? (album.photos.length ? `On · ${album.photos.length}` : "On") : "Off"}
+      on={album.enabled}
       actions={
         album.photos.length ? (
           <Button
@@ -130,6 +132,6 @@ export function AlbumManager({ eventId, slug, onChanged }: { eventId: string; sl
           ))}
         </ul>
       ) : null}
-    </Panel>
+    </ExtraPanel>
   );
 }

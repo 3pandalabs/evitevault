@@ -6,7 +6,7 @@ import { saveQuestions } from "@/lib/api/extras";
 import type { RsvpQuestion } from "@/lib/api/host";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Panel } from "../../ui";
+import { ExtraPanel } from "../../extra-panel";
 
 const newId = () => Math.random().toString(36).slice(2, 10).padEnd(6, "x");
 
@@ -52,7 +52,14 @@ export function QuestionsEditor({ eventId, initial, onSaved }: { eventId: string
   }
 
   return (
-    <Panel title="Questions for guests" icon={ListChecks} description="Asked on the RSVP form (meal choice, song requests, anything). Required ones are only required for people who say they're going.">
+    <ExtraPanel
+      title="Questions for guests"
+      icon={ListChecks}
+      description="Ask something on the RSVP form."
+      status={initial.length ? `${initial.length} ${initial.length === 1 ? "question" : "questions"}` : "Off"}
+      on={initial.length > 0}
+    >
+      <p className="mb-4 text-sm text-zinc-500">Meal choice, song requests, anything. Required ones are only required for people who say they&apos;re going.</p>
       <div className="space-y-4">
         {qs.length === 0 ? <p className="text-sm text-zinc-500">No questions yet.</p> : null}
         {qs.map((q, i) => (
@@ -123,7 +130,7 @@ export function QuestionsEditor({ eventId, initial, onSaved }: { eventId: string
           {note ? <span className={note.error ? "text-sm text-red-600" : "text-sm text-emerald-700"}>{note.text}</span> : null}
         </div>
       </div>
-    </Panel>
+    </ExtraPanel>
   );
 }
 

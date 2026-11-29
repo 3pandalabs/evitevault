@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { sharePhotoAlbum } from "@/lib/api/host";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ExtraPanel } from "../../extra-panel";
 import { Label, Textarea } from "@/components/ui/input";
 
 type Audience = "all" | "attending";
@@ -68,14 +68,14 @@ export function PhotoAlbumCard({
   const count = recipientCounts[audience];
 
   return (
-    <Card className="rounded-2xl border-zinc-200 bg-white/90 shadow-zinc-900/5">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Images className="size-4 text-slate-400" />
-          Photo album
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <ExtraPanel
+      title="Photo album link"
+      icon={Images}
+      description="Point guests at a Google Photos album after the day."
+      status={albumUrl ? "Linked" : "Off"}
+      on={Boolean(albumUrl)}
+    >
+      <div className="space-y-4">
         {!albumUrl ? (
           <>
             <p className="text-sm text-slate-600">
@@ -170,7 +170,7 @@ export function PhotoAlbumCard({
             ) : null}
           </>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </ExtraPanel>
   );
 }

@@ -4,13 +4,10 @@ import {
   ArrowRight,
   BellDot,
   CalendarDays,
-  CalendarHeart,
   ChevronLeft,
   ChevronRight,
   MapPin,
-  MessageSquareHeart,
   Pencil,
-  Plus,
   Search,
   TriangleAlert,
   Users,
@@ -30,7 +27,9 @@ import { Input } from "@/components/ui/input";
 import { formatEventDate, formatRelative } from "@/lib/utils";
 import { DeleteEventButton } from "./events/delete-event-button";
 import { useMe } from "./me-context";
-import { EmptyState, PageHeader, PageSpinner, Panel, Segmented, StatTile, StatusPill } from "./ui";
+import { CreateChoice } from "./create-menu";
+import { GreetingListCard } from "./greetings/greeting-list-card";
+import { PageHeader, PageSpinner, Panel, Segmented, StatusPill } from "./ui";
 import { eventPhase, RsvpBar } from "./events/event-status";
 
 // Cards per page. The grid is two wide on desktop, so an even number keeps
@@ -76,39 +75,33 @@ export default function DashboardPage() {
   const past = events.filter((e) => eventPhase(e, now) === "past");
   const firstName = me?.displayName?.split(" ")[0];
 
+  const nothingYet = events.length === 0 && greetings.length === 0;
+
   return (
-    <div className="space-y-10">
+    <div className="space-y-8">
       <PageHeader
-        eyebrow="Dashboard"
-        title={firstName ? `Hi, ${firstName}` : "Your events"}
-        description="Everything you're hosting, and what needs you next."
-        actions={
-          <Link href="/dashboard/events/new">
-            <Button className="rounded-full">
-              <Plus className="size-4" />
-              New event
-            </Button>
-          </Link>
+        title={firstName ? `Hi, ${firstName}` : "Home"}
+        description={
+          nothingYet ? undefined : <Summary upcoming={upcoming} drafts={drafts} events={events} greetings={greetings} />
         }
       />
 
-      {events.length === 0 ? (
-        <EmptyState
-          icon={CalendarHeart}
-          title="No events yet"
-          body="Create your first invitation: pick a design, send it to your guests and watch the RSVPs come in."
-          action={
-            <Link href="/dashboard/events/new">
-              <Button className="rounded-full">
-                <Plus className="size-4" />
-                Create an event
-              </Button>
-            </Link>
-          }
-        />
+      {/* Both things a host can make, side by side, always at the top. With
+          nothing made yet this IS the page. */}
+      {nothingYet ? (
+        <section className="rounded-2xl border border-dashed border-zinc-300 bg-white px-5 py-8 sm:px-8">
+          <h2 className="text-center font-medium text-zinc-900">What would you like to make?</h2>
+          <p className="mx-auto mt-1 max-w-md text-center text-sm text-zinc-500">
+            Pick a design, add your words, then send it.
+          </p>
+          <CreateChoice className="mx-auto mt-5 max-w-2xl" />
+        </section>
       ) : (
+        <CreateChoice />
+      )}
+
+      {nothingYet ? null : (
         <>
-          <AtAGlance upcoming={upcoming} drafts={drafts} events={events} />
           <NeedsAttention events={events} now={now} />
           <EventsSection
             events={events}
@@ -116,36 +109,43 @@ export default function DashboardPage() {
             now={now}
             onDeleted={(id) => setEvents((cur) => (cur ?? []).filter((e) => e.id !== id))}
           />
+          <GreetingsSection
+            greetings={greetings}
+            onDeleted={(id) => setGreetings((cur) => (cur ?? []).filter((g) => g.id !== id))}
+          />
         </>
       )}
-
-      <GreetingsTeaser greetings={greetings} />
     </div>
   );
 }
 
-// --- at a glance -------------------------------------------------------------
+// --- summary ----------------------------------------------------------------
 
-function AtAGlance({
+/** The whole at-a-glance in one quiet line (it used to be four stat tiles). */
+function Summary({
   upcoming,
   drafts,
   events,
+  greetings,
 }: {
   upcoming: EventSummary[];
   drafts: EventSummary[];
   events: EventSummary[];
+  greetings: GreetingSummary[];
 }) {
   const going = upcoming.reduce((n, e) => n + e.headcount, 0);
   const awaiting = upcoming.reduce((n, e) => n + e.pending, 0);
   const fresh = events.reduce((n, e) => n + e.newResponses, 0);
-  return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <StatTile label="Upcoming" value={upcoming.length} hint={drafts.length ? `+ ${drafts.length} draft${drafts.length === 1 ? "" : "s"}` : "live events"} />
-      <StatTile label="Guests going" value={going} hint="across upcoming events" tone={going ? "good" : "default"} />
-      <StatTile label="Awaiting reply" value={awaiting} hint="invited, no answer yet" />
-      <StatTile label="New replies" value={fresh} hint="since you last looked" tone={fresh ? "warn" : "default"} />
-    </div>
-  );
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const parts = [
+    plural(upcoming.length, "upcoming invitation", "upcoming invitations"),
+    drafts.length ? plural(drafts.length, "draft", "drafts") : null,
+    upcoming.length ? `${going} going` : null,
+    awaiting ? `${awaiting} awaiting reply` : null,
+    fresh ? plural(fresh, "new reply", "new replies") : null,
+    greetings.length ? plural(greetings.length, "greeting card", "greeting cards") : null,
+  ].filter(Boolean);
+  return <>{parts.join(" · ")}</>;
 }
 
 // --- needs attention ---------------------------------------------------------
@@ -171,9 +171,9 @@ function NeedsAttention({ events, now }: { events: EventSummary[]; now: number }
           <li key={ev.id}>
             <Link
               href={`/dashboard/events/${ev.id}`}
-              className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-zinc-50"
+              className="-mx-2 flex min-h-11 items-center gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-zinc-50"
             >
-              <Icon className={tone === "warn" ? "size-4 shrink-0 text-amber-600" : "size-4 shrink-0 text-emerald-600"} />
+              <Icon className={tone === "warn" ? "size-4 shrink-0 text-amber-600" : "size-4 shrink-0 text-zinc-400"} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium text-zinc-900">{ev.title}</span>
                 <span className="block text-sm text-zinc-500">{text}</span>
@@ -230,7 +230,7 @@ function EventsSection({
   return (
     <section>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold text-zinc-900">Your events</h2>
+        <h2 className="text-lg font-semibold text-zinc-900">Your invitations</h2>
         <div className="relative w-full sm:w-64">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-400" />
           <Input
@@ -240,15 +240,15 @@ function EventsSection({
               setQuery(e.target.value);
               setPage(0);
             }}
-            placeholder="Search events"
-            aria-label="Search events"
-            className="rounded-full border-zinc-200 bg-white/80 pl-9"
+            placeholder="Search invitations"
+            aria-label="Search invitations"
+            className="rounded-full border-zinc-200 bg-white pl-9"
           />
         </div>
       </div>
       <div className="mt-3">
         <Segmented<Filter>
-          label="Filter events"
+          label="Filter invitations"
           value={filter}
           onChange={(f) => {
             setFilter(f);
@@ -264,8 +264,14 @@ function EventsSection({
       </div>
 
       {filtered.length === 0 ? (
-        <p className="mt-6 rounded-2xl border border-dashed border-zinc-300 bg-white/60 px-4 py-8 text-center text-sm text-zinc-500">
-          {query ? <>No events match &ldquo;{query}&rdquo;.</> : "Nothing here yet."}
+        <p className="mt-6 rounded-2xl border border-dashed border-zinc-300 bg-white px-4 py-8 text-center text-sm text-zinc-500">
+          {query ? (
+            <>No invitations match &ldquo;{query}&rdquo;.</>
+          ) : events.length === 0 ? (
+            <>No invitations yet. Use &ldquo;New invitation&rdquo; above.</>
+          ) : (
+            "Nothing here yet."
+          )}
         </p>
       ) : (
         <ul className="mt-4 grid gap-4 md:grid-cols-2">
@@ -279,14 +285,14 @@ function EventsSection({
 
       {pageCount > 1 ? (
         <div className="mt-5 flex items-center justify-center gap-3 text-sm">
-          <Button variant="outline" size="sm" disabled={current === 0} onClick={() => setPage(current - 1)} aria-label="Previous page">
+          <Button variant="outline" size="sm" className="min-h-11" disabled={current === 0} onClick={() => setPage(current - 1)} aria-label="Previous page">
             <ChevronLeft className="size-4" />
             Previous
           </Button>
           <span className="text-zinc-500">
             Page {current + 1} of {pageCount}
           </span>
-          <Button variant="outline" size="sm" disabled={current >= pageCount - 1} onClick={() => setPage(current + 1)} aria-label="Next page">
+          <Button variant="outline" size="sm" className="min-h-11" disabled={current >= pageCount - 1} onClick={() => setPage(current + 1)} aria-label="Next page">
             Next
             <ChevronRight className="size-4" />
           </Button>
@@ -301,18 +307,18 @@ function EventCard({ ev, now, onDeleted }: { ev: EventSummary; now: number; onDe
   return (
     // Deliberately NOT one big <Link>: edit and delete are buttons, and a
     // button inside an anchor is invalid markup that swallows clicks.
-    <article className="flex h-full flex-col rounded-2xl border border-zinc-200 bg-white/90 p-5 shadow-sm shadow-zinc-900/5 transition hover:border-zinc-300 hover:shadow-md">
+    <article className="flex h-full flex-col rounded-2xl border border-zinc-200 bg-white p-5 transition-colors hover:border-zinc-300">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <StatusPill status={phase === "past" ? "past" : ev.status} />
             {ev.newResponses > 0 ? (
-              <span className="rounded-full bg-zinc-900 px-2 py-0.5 text-xs font-medium text-white">
+              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">
                 {ev.newResponses} new
               </span>
             ) : null}
             {ev.myRole === "cohost" ? (
-              <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-800">Co-host</span>
+              <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-600">Co-host</span>
             ) : null}
           </div>
           <Link
@@ -339,7 +345,7 @@ function EventCard({ ev, now, onDeleted }: { ev: EventSummary; now: number; onDe
 
       <div className="mt-4 flex-1">
         {ev.status === "draft" ? (
-          <p className="text-sm text-amber-700">Publish to start inviting guests.</p>
+          <p className="text-sm text-zinc-500">Draft. Publish to start inviting guests.</p>
         ) : (
           <RsvpBar ev={ev} />
         )}
@@ -347,13 +353,13 @@ function EventCard({ ev, now, onDeleted }: { ev: EventSummary; now: number; onDe
 
       <div className="mt-4 flex items-center gap-2 border-t border-zinc-100 pt-4">
         <Link href={`/dashboard/events/${ev.id}`} className="flex-1">
-          <Button size="sm" className="w-full rounded-full sm:w-auto">
+          <Button size="sm" className="min-h-11 w-full rounded-full sm:w-auto">
             Open
             <ArrowRight className="size-4" />
           </Button>
         </Link>
         <Link href={`/dashboard/events/${ev.id}/edit`}>
-          <Button variant="outline" size="sm" className="rounded-full" aria-label={`Edit ${ev.title}`}>
+          <Button variant="outline" size="sm" className="min-h-11 rounded-full" aria-label={`Edit ${ev.title}`}>
             <Pencil className="size-4" />
             <span className="hidden sm:inline">Edit</span>
           </Button>
@@ -367,47 +373,40 @@ function EventCard({ ev, now, onDeleted }: { ev: EventSummary; now: number; onDe
 
 // --- greetings --------------------------------------------------------------
 
-function GreetingsTeaser({ greetings }: { greetings: GreetingSummary[] }) {
+const GREETINGS_ON_HOME = 4;
+
+function GreetingsSection({ greetings, onDeleted }: { greetings: GreetingSummary[]; onDeleted: (id: string) => void }) {
+  // Most recently edited first: the card you were just working on.
+  const recent = [...greetings]
+    .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
+    .slice(0, GREETINGS_ON_HOME);
   return (
-    <Panel
-      title="Greeting cards"
-      icon={MessageSquareHeart}
-      description="A designed card with a message: a thank-you, a season's greeting, a hello. No date or RSVP."
-      actions={
-        <>
-          {greetings.length > 0 ? (
-            <Link href="/dashboard/greetings">
-              <Button variant="outline" size="sm" className="rounded-full">
-                All greetings ({greetings.length})
-              </Button>
-            </Link>
-          ) : null}
-          <Link href="/dashboard/greetings/new">
-            <Button size="sm" className="rounded-full">
-              <Plus className="size-4" />
-              New greeting
-            </Button>
+    <section>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold text-zinc-900">Your greetings</h2>
+        {greetings.length > GREETINGS_ON_HOME ? (
+          <Link
+            href="/dashboard/greetings"
+            className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-zinc-600 hover:text-zinc-900"
+          >
+            See all {greetings.length}
+            <ArrowRight className="size-4" />
           </Link>
-        </>
-      }
-    >
+        ) : null}
+      </div>
       {greetings.length === 0 ? (
-        <p className="text-sm text-zinc-500">No greetings yet.</p>
+        <p className="mt-4 rounded-2xl border border-dashed border-zinc-300 bg-white px-4 py-8 text-center text-sm text-zinc-500">
+          No greeting cards yet. Use &ldquo;New greeting card&rdquo; above.
+        </p>
       ) : (
-        <ul className="grid gap-2 sm:grid-cols-3">
-          {greetings.slice(0, 3).map((g) => (
+        <ul className="mt-4 grid gap-4 md:grid-cols-2">
+          {recent.map((g) => (
             <li key={g.id}>
-              <Link
-                href={`/dashboard/greetings/${g.id}/edit`}
-                className="block rounded-xl border border-zinc-200 bg-white px-4 py-3 transition hover:border-zinc-300"
-              >
-                <span className="block truncate text-sm font-medium text-zinc-900">{g.title}</span>
-                <span className="block truncate text-xs text-zinc-500">{g.message ?? g.occasion ?? "—"}</span>
-              </Link>
+              <GreetingListCard g={g} onDeleted={() => onDeleted(g.id)} />
             </li>
           ))}
         </ul>
       )}
-    </Panel>
+    </section>
   );
 }

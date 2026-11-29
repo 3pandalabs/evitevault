@@ -1,6 +1,6 @@
 "use client";
 
-import { MessageSquareHeart, Pencil, Plus, Search } from "lucide-react";
+import { Mail, Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -8,11 +8,10 @@ import { ApiError } from "@/lib/api/browser";
 import { listGreetings, type GreetingSummary } from "@/lib/api/host";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { formatRelative } from "@/lib/utils";
 import { EmptyState, PageHeader, PageSpinner } from "../ui";
-import { DeleteGreetingButton } from "./delete-greeting-button";
+import { GreetingListCard } from "./greeting-list-card";
 
-/** All greeting cards: the list that used to sit under the events on the dashboard. */
+/** All greeting cards. The dashboard home shows the latest few next to the invitations. */
 export default function GreetingsPage() {
   const router = useRouter();
   const [greetings, setGreetings] = useState<GreetingSummary[] | null>(null);
@@ -48,7 +47,7 @@ export default function GreetingsPage() {
     <Link href="/dashboard/greetings/new">
       <Button className="rounded-full">
         <Plus className="size-4" />
-        New greeting
+        New greeting card
       </Button>
     </Link>
   );
@@ -66,7 +65,7 @@ export default function GreetingsPage() {
       {!greetings && !error ? <PageSpinner /> : null}
 
       {greetings && greetings.length === 0 ? (
-        <EmptyState icon={MessageSquareHeart} title="No greetings yet" body="Design your first card." action={newButton} />
+        <EmptyState icon={Mail} title="No greetings yet" body="Design your first card." action={newButton} />
       ) : null}
 
       {greetings && greetings.length > 0 ? (
@@ -79,7 +78,7 @@ export default function GreetingsPage() {
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search greetings"
               aria-label="Search greetings"
-              className="rounded-full border-zinc-200 bg-white/80 pl-9"
+              className="rounded-full border-zinc-200 bg-white pl-9"
             />
           </div>
           {filtered.length === 0 ? (
@@ -88,37 +87,10 @@ export default function GreetingsPage() {
             <ul className="mt-4 grid gap-4 md:grid-cols-2">
               {filtered.map((g) => (
                 <li key={g.id}>
-                  <article className="flex h-full flex-col rounded-2xl border border-zinc-200 bg-white/90 p-5 shadow-sm shadow-zinc-900/5 transition hover:border-zinc-300 hover:shadow-md">
-                    <div className="flex items-center gap-2">
-                      <MessageSquareHeart className="size-4 shrink-0 text-[#b98d4f]" />
-                      {g.occasion ? (
-                        <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-600">
-                          {g.occasion}
-                        </span>
-                      ) : null}
-                      <span className="ml-auto text-xs text-zinc-400">edited {formatRelative(g.updatedAt)}</span>
-                    </div>
-                    <Link
-                      href={`/dashboard/greetings/${g.id}/edit`}
-                      className="mt-2 block truncate font-semibold text-zinc-900 hover:underline"
-                    >
-                      {g.title}
-                    </Link>
-                    {g.message ? <p className="mt-1 line-clamp-2 flex-1 text-sm text-zinc-500">{g.message}</p> : <div className="flex-1" />}
-                    <div className="mt-4 flex items-center gap-2 border-t border-zinc-100 pt-4">
-                      <Link href={`/dashboard/greetings/${g.id}/edit`}>
-                        <Button variant="outline" size="sm" className="rounded-full">
-                          <Pencil className="size-4" />
-                          Edit &amp; send
-                        </Button>
-                      </Link>
-                      <DeleteGreetingButton
-                        greetingId={g.id}
-                        title={g.title}
-                        onDeleted={() => setGreetings((cur) => (cur ?? []).filter((x) => x.id !== g.id))}
-                      />
-                    </div>
-                  </article>
+                  <GreetingListCard
+                    g={g}
+                    onDeleted={() => setGreetings((cur) => (cur ?? []).filter((x) => x.id !== g.id))}
+                  />
                 </li>
               ))}
             </ul>

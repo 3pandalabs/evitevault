@@ -12,7 +12,7 @@ import {
   type VideoInviteTier,
 } from "@/lib/api/host";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ExtraPanel } from "../../extra-panel";
 import { Input, Label, Textarea } from "@/components/ui/input";
 
 const ERRORS: Record<string, string> = {
@@ -241,14 +241,17 @@ export function VideoInviteCard({
   }
 
   return (
-    <Card className="rounded-2xl border-zinc-200 bg-white/90 shadow-zinc-900/5">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Clapperboard className="size-4 text-slate-400" />
-          Video invite
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    // Opens by itself when there is something to watch: Stripe just sent the
+    // host back, or a video is being made or is ready.
+    <ExtraPanel
+      title="Video invite"
+      icon={Clapperboard}
+      description="A short panda video with your words, to share anywhere."
+      status={state === "ready" ? "Ready" : state === "making" ? "Making" : "Off"}
+      on={state === "ready" || state === "making"}
+      defaultOpen={backFromStripe || state === "making"}
+    >
+      <div className="space-y-4">
         {order?.state === "ready" && order.videoUrl && !waiting ? (
           <div className="space-y-3">
             <video
@@ -449,7 +452,7 @@ export function VideoInviteCard({
             </p>
           </div>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </ExtraPanel>
   );
 }
