@@ -107,6 +107,24 @@ export function greetingIdForKey(key: string): string | null {
   return m ? m[1] : null;
 }
 
+// The rendered card for a scheduled "send later" greeting, frozen at schedule
+// time. Under the greeting's own prefix, so deleteGreetingObjects and the
+// ownership-by-prefix checks cover it with no extra code.
+export function scheduledSendKey(greetingId: string, ext: string): string {
+  return `greetings/${greetingId}/scheduled/${crypto.randomUUID()}.${ext}`;
+}
+
+// Stores bytes the API already holds (a decoded base64 card image) straight to
+// R2. Separate from presignUpload, which is for bytes the browser holds.
+export async function putObject(key: string, bytes: Buffer, contentType: string): Promise<void> {
+  await r2.send(
+    new PutObjectCommand({ Bucket: env.R2_BUCKET, Key: key, Body: bytes, ContentType: contentType }),
+  );
+}
+
+// (getObjectBytes — reads an object back into memory — is defined below and
+// reused by the scheduled-send job to inline the stored card into the email.)
+
 // Video invites: the host's photo for the pro tier, and the finished MP4. Both
 // under the event prefix, so presign-download's ownership check and account
 // deletion (deleteEventObjects) cover them with no extra code.

@@ -1,9 +1,9 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../auth/plugin.js";
 import { db } from "../db/index.js";
-import { eventTemplates, greetings } from "../db/schema.js";
+import { eventTemplates, greetings, scheduledSends } from "../db/schema.js";
 import { buildGreetingEmail } from "../lib/emails/greeting.js";
 import { mailerConfigured } from "../lib/mailer.js";
 import { sendGuestMail } from "../lib/testMode/index.js";
@@ -18,7 +18,23 @@ import {
   isAllowedImageType,
   presignDownload,
   presignUpload,
+  putObject,
+  scheduledSendKey,
 } from "../plugins/r2.js";
+
+// One pending or completed scheduled send, shaped for the host UI. Never leaks
+// the R2 key — the browser doesn't need it.
+function serializeScheduled(row: typeof scheduledSends.$inferSelect) {
+  return {
+    id: row.id,
+    scheduledAt: row.scheduledAt.toISOString(),
+    recipients: row.recipients,
+    recipientCount: row.recipients.length,
+    status: row.status,
+    hasImage: Boolean(row.imageKey),
+    createdAt: row.createdAt.toISOString(),
+  };
+}
 
 // A greeting is the event model with everything guest-facing removed: just a
 // title, a message, who it's from, and a chosen design. No timing, location,
@@ -228,6 +244,125 @@ export async function greetingRoutes(app: FastifyInstance) {
         emailConfigured: mailerConfigured(),
         sentRecipients,
       });
+    },
+  );
+
+  // --- schedule ("send later") ----------------------------------------------
+  // Queue the same email the immediate send delivers, for a future time. The
+  // card is rendered in the browser and rides along as base64 (as with the
+  // immediate send); here it is frozen into R2 because the job that sends it
+  // later cannot re-render a canvas. The interval job (jobs/scheduledSends.ts)
+  // dispatches due rows.
+  const scheduleBody = z.object({
+    recipients: z
+      .array(z.object({ email: z.string().email().max(320), name: z.string().max(120).nullish() }))
+      .min(1)
+      .max(200),
+    image: z
+      .object({
+        content: z.string().max(10_000_000),
+        type: z.enum(["image/png", "image/jpeg", "image/gif"]),
+      })
+      .nullish(),
+    subject: z.string().max(200).nullish(),
+    message: z.string().max(5000).nullish(),
+    scheduledAt: z.string().datetime(),
+  });
+
+  app.post(
+    "/greetings/:greetingId/schedule",
+    {
+      bodyLimit: 10 * 1024 * 1024,
+      schema: { params: z.object({ greetingId: z.string().uuid() }), body: scheduleBody },
+    },
+    async (req, reply) => {
+      const { greetingId } = req.params as { greetingId: string };
+      const body = req.body as z.infer<typeof scheduleBody>;
+
+      const greeting = await loadOwnedGreeting(greetingId, req.userId!, reply);
+      if (!greeting) return;
+
+      const when = new Date(body.scheduledAt);
+      // At least a minute out (so the job has a tick to catch it) and within a
+      // year (a far-future row is almost always a mistake, and it would pin the
+      // card image in R2 indefinitely).
+      if (Number.isNaN(when.getTime()) || when.getTime() <= Date.now() + 60_000) {
+        return reply.code(400).send({ error: "schedule_in_past" });
+      }
+      if (when.getTime() > Date.now() + 365 * 24 * 60 * 60 * 1000) {
+        return reply.code(400).send({ error: "schedule_too_far" });
+      }
+
+      let imageKey: string | null = null;
+      let imageType: string | null = null;
+      if (body.image) {
+        const ext =
+          body.image.type === "image/gif" ? "gif" : body.image.type === "image/png" ? "png" : "jpg";
+        imageKey = scheduledSendKey(greetingId, ext);
+        imageType = body.image.type;
+        await putObject(imageKey, Buffer.from(body.image.content, "base64"), imageType);
+      }
+
+      const [row] = await db
+        .insert(scheduledSends)
+        .values({
+          hostId: greeting.hostId,
+          greetingId,
+          recipients: body.recipients.map((r) => ({ email: r.email, name: r.name ?? null })),
+          subject: body.subject?.trim() || null,
+          message: body.message?.trim() ?? null,
+          imageKey,
+          imageType,
+          scheduledAt: when,
+        })
+        .returning();
+
+      return reply.code(201).send(serializeScheduled(row));
+    },
+  );
+
+  // Pending scheduled sends for this greeting, soonest first.
+  app.get(
+    "/greetings/:greetingId/scheduled",
+    { schema: { params: z.object({ greetingId: z.string().uuid() }) } },
+    async (req, reply) => {
+      const { greetingId } = req.params as { greetingId: string };
+      if (!(await loadOwnedGreeting(greetingId, req.userId!, reply))) return;
+
+      const rows = await db
+        .select()
+        .from(scheduledSends)
+        .where(and(eq(scheduledSends.greetingId, greetingId), eq(scheduledSends.status, "pending")))
+        .orderBy(asc(scheduledSends.scheduledAt));
+
+      return { scheduled: rows.map(serializeScheduled) };
+    },
+  );
+
+  // Cancel a pending scheduled send and drop its stored card image. Only while
+  // it is still pending — one already sent or in flight can't be unsent.
+  app.delete(
+    "/greetings/:greetingId/scheduled/:sendId",
+    {
+      schema: {
+        params: z.object({ greetingId: z.string().uuid(), sendId: z.string().uuid() }),
+      },
+    },
+    async (req, reply) => {
+      const { greetingId, sendId } = req.params as { greetingId: string; sendId: string };
+      if (!(await loadOwnedGreeting(greetingId, req.userId!, reply))) return;
+
+      const [row] = await db
+        .select()
+        .from(scheduledSends)
+        .where(and(eq(scheduledSends.id, sendId), eq(scheduledSends.greetingId, greetingId)))
+        .limit(1);
+      if (!row) return reply.code(404).send({ error: "not_found" });
+      if (row.status !== "pending") return reply.code(409).send({ error: "not_cancelable" });
+
+      await db.delete(scheduledSends).where(eq(scheduledSends.id, sendId));
+      if (row.imageKey) await deleteObject(row.imageKey).catch(() => {});
+      return reply.code(204).send();
     },
   );
 

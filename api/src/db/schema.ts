@@ -546,6 +546,50 @@ export const greetings = pgTable(
 );
 
 // ---------------------------------------------------------------------------
+// Scheduled sends — a greeting email queued to go out at a future time
+// ("Send later"). A greeting send is otherwise stateless (the card is rendered
+// in the browser and inlined on the spot), so scheduling means storing what to
+// send: the recipient list, the send options, and the rendered card image in
+// R2. The in-container interval job (jobs/scheduledSends.ts) dispatches rows
+// whose time has come, the same single-container pattern as pendingInvitations.
+// ---------------------------------------------------------------------------
+
+export const scheduledSends = pgTable(
+  "scheduled_sends",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    hostId: uuid("host_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    greetingId: uuid("greeting_id")
+      .notNull()
+      .references(() => greetings.id, { onDelete: "cascade" }),
+
+    recipients: jsonb("recipients").$type<{ email: string; name: string | null }[]>().notNull(),
+    // Overrides for the email; null falls back to the greeting's own title/message
+    // at send time, exactly like the immediate send.
+    subject: text("subject"),
+    message: text("message"),
+
+    // The rendered card, frozen at schedule time: an R2 key under the greeting's
+    // own prefix (greetings/<id>/scheduled/...) and its mime type. Null = a
+    // text-only greeting. The image is stored, not re-rendered, because
+    // rendering only happens in the browser.
+    imageKey: text("image_key"),
+    imageType: text("image_type"),
+
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
+    // pending → sending → sent | failed; or canceled before it runs.
+    status: text("status").notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    error: text("error"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("idx_scheduled_sends_due").on(t.status, t.scheduledAt)],
+);
+
+// ---------------------------------------------------------------------------
 // Video invites — a PAID add-on to an event (lib/videoInvites). One row per
 // order. The lifecycle and every rule about it live in
 // lib/videoInvites/policy.ts; `status` only reaches `paid` through the
