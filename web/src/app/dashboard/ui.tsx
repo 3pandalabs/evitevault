@@ -2,14 +2,13 @@ import { ArrowLeft, Loader2 } from "lucide-react";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { HUES, RSVP_HUE, RSVP_LABEL, type Hue, type RsvpStatus } from "./palette";
 
 // Shared building blocks for the signed-in pages, so every page has the same
-// header, panel, empty state and stat tile. They follow the public site's
-// language (zinc neutrals, Geist, rounded-2xl white panels) but stay CALM:
-// a plain zinc-50 page, white cards with a thin border, no colour washes or
-// decorative colour. Emerald is the one accent and only means "on / live /
-// going"; amber only means "needs you". The festive look belongs to the
-// invitations and greeting cards themselves, not to the tool.
+// header, panel, empty state and stat tile. COLOURFUL BUT TIDY: white cards
+// with dark zinc text on a faint tinted page, and colour carried by small
+// things (icon tiles, pills, tab icons, tinted "new" cards), all from the one
+// palette in ./palette.ts. No blurred blobs, no ad-hoc colours.
 
 export function BackLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
@@ -60,6 +59,7 @@ export function PageHeader({
 export function Panel({
   title,
   icon: Icon,
+  hue = "violet",
   description,
   actions,
   className,
@@ -68,6 +68,7 @@ export function Panel({
 }: {
   title?: React.ReactNode;
   icon?: LucideIcon;
+  hue?: Hue;
   description?: React.ReactNode;
   actions?: React.ReactNode;
   className?: string;
@@ -77,7 +78,7 @@ export function Panel({
   return (
     <section
       className={cn(
-        "rounded-2xl border bg-white p-5 sm:p-6 max-sm:[&_button]:min-h-11",
+        "rounded-2xl border bg-white p-5 shadow-sm shadow-zinc-900/[0.03] sm:p-6 max-sm:[&_button]:min-h-11",
         tone === "danger" ? "border-red-200" : "border-zinc-200",
         className,
       )}
@@ -91,7 +92,16 @@ export function Panel({
                 tone === "danger" ? "text-red-900" : "text-zinc-900",
               )}
             >
-              {Icon ? <Icon className="size-4 shrink-0 text-zinc-400" /> : null}
+              {Icon ? (
+                <span
+                  className={cn(
+                    "flex size-8 shrink-0 items-center justify-center rounded-lg",
+                    tone === "danger" ? "bg-red-600 text-white" : HUES[hue].tile,
+                  )}
+                >
+                  <Icon className="size-4" aria-hidden />
+                </span>
+              ) : null}
               {title}
             </h2>
             {description ? <p className="mt-1 text-sm text-zinc-500">{description}</p> : null}
@@ -106,11 +116,13 @@ export function Panel({
 
 export function EmptyState({
   icon: Icon,
+  hue = "violet",
   title,
   body,
   action,
 }: {
   icon?: LucideIcon;
+  hue?: Hue;
   title: string;
   body?: React.ReactNode;
   action?: React.ReactNode;
@@ -118,7 +130,7 @@ export function EmptyState({
   return (
     <div className="rounded-2xl border border-dashed border-zinc-300 bg-white px-6 py-10 text-center">
       {Icon ? (
-        <span className="mx-auto mb-3 flex size-11 items-center justify-center rounded-full bg-zinc-100 text-zinc-500">
+        <span className={cn("mx-auto mb-3 flex size-11 items-center justify-center rounded-xl", HUES[hue].tile)}>
           <Icon className="size-5" />
         </span>
       ) : null}
@@ -157,9 +169,9 @@ export function StatTile({
 }
 
 const STATUS_STYLES: Record<string, string> = {
-  published: "bg-emerald-50 text-emerald-800",
-  draft: "bg-zinc-100 text-zinc-700",
-  cancelled: "bg-red-50 text-red-700",
+  published: HUES.emerald.pill,
+  draft: HUES.amber.pill,
+  cancelled: "bg-red-100 text-red-800",
   archived: "bg-zinc-100 text-zinc-600",
   past: "bg-zinc-100 text-zinc-600",
 };
@@ -181,7 +193,7 @@ export function StatusPill({ status }: { status: string }) {
         STATUS_STYLES[status] ?? STATUS_STYLES.archived,
       )}
     >
-      {status === "published" ? <span className="size-1.5 rounded-full bg-emerald-500" /> : null}
+      {status === "published" ? <span className={cn("size-1.5 rounded-full", HUES.emerald.dot)} /> : null}
       {STATUS_LABELS[status] ?? status}
     </span>
   );
@@ -201,16 +213,20 @@ export function Segmented<T extends string>({
   options,
   onChange,
   label,
+  hue = "violet",
 }: {
   value: T;
-  options: { value: T; label: string; count?: number }[];
+  /** An option's own `hue` (e.g. an RSVP state) overrides the group's. */
+  options: { value: T; label: string; count?: number; hue?: Hue }[];
   onChange: (v: T) => void;
   label: string;
+  hue?: Hue;
 }) {
   return (
     <div role="tablist" aria-label={label} className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
       {options.map((o) => {
         const active = o.value === value;
+        const h = HUES[o.hue ?? hue];
         return (
           <button
             key={o.value}
@@ -221,16 +237,17 @@ export function Segmented<T extends string>({
             className={cn(
               "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition-colors",
               active
-                ? "border-zinc-900 bg-zinc-900 text-white"
-                : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 hover:text-zinc-900",
+                ? cn("border-transparent", h.solid)
+                : "border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300 hover:text-zinc-900",
             )}
           >
+            {o.hue && !active ? <span className={cn("size-2 rounded-full", h.dot)} aria-hidden /> : null}
             {o.label}
             {o.count !== undefined ? (
               <span
                 className={cn(
                   "rounded-full px-1.5 text-xs tabular-nums",
-                  active ? "bg-white/20 text-white" : "bg-zinc-100 text-zinc-500",
+                  active ? "bg-white/20 text-white" : "bg-zinc-100 text-zinc-600",
                 )}
               >
                 {o.count}
@@ -240,5 +257,22 @@ export function Segmented<T extends string>({
         );
       })}
     </div>
+  );
+}
+
+/** A guest's reply as a soft coloured chip (going green, maybe amber, ...). */
+export function RsvpChip({ status, className }: { status: RsvpStatus; className?: string }) {
+  const h = HUES[RSVP_HUE[status]];
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap",
+        h.pill,
+        className,
+      )}
+    >
+      <span className={cn("size-1.5 rounded-full", h.dot)} aria-hidden />
+      {RSVP_LABEL[status]}
+    </span>
   );
 }

@@ -6,6 +6,7 @@ import { useState } from "react";
 import { sharePhotoAlbum } from "@/lib/api/host";
 import { Button } from "@/components/ui/button";
 import { ExtraPanel } from "../../extra-panel";
+import { EXTRA_HUE } from "../../palette";
 import { Label, Textarea } from "@/components/ui/input";
 
 type Audience = "all" | "attending";
@@ -70,7 +71,7 @@ export function PhotoAlbumCard({
   return (
     <ExtraPanel
       title="Photo album link"
-      icon={Images}
+      icon={Images} hue={EXTRA_HUE.albumLink}
       description="Point guests at a Google Photos album after the day."
       status={albumUrl ? "Linked" : "Off"}
       on={Boolean(albumUrl)}

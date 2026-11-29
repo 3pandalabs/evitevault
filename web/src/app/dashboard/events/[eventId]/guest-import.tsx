@@ -6,6 +6,7 @@ import { addGuests, type GuestRow } from "@/lib/api/host";
 import { buildImport, type ImportPreview } from "@/lib/guestImport";
 import { Button } from "@/components/ui/button";
 import { ExtraPanel } from "../../extra-panel";
+import { EXTRA_HUE } from "../../palette";
 
 const REASONS: Record<ImportPreview["skipped"][number]["reason"], string> = {
   no_name: "no name",
@@ -59,7 +60,7 @@ export function GuestImport({ eventId, existing, onImported }: { eventId: string
   }
 
   return (
-    <ExtraPanel title="Import from a file" icon={FileUp} description="A CSV from a spreadsheet or Google Contacts.">
+    <ExtraPanel title="Import from a file" icon={FileUp} hue={EXTRA_HUE.import} description="A CSV from a spreadsheet or Google Contacts.">
       <p className="mb-4 text-sm text-zinc-500">Google Contacts: Export → Google CSV. Columns: name (or first/last), email, phone.</p>
       <input ref={input} type="file" accept=".csv,text/csv,text/plain" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
       <Button variant="outline" size="sm" className="rounded-full" onClick={() => input.current?.click()}>

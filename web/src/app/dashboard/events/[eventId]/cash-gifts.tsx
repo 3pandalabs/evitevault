@@ -15,6 +15,7 @@ import {
 import { dollars } from "@/lib/gifts";
 import { Button } from "@/components/ui/button";
 import { ExtraPanel } from "../../extra-panel";
+import { EXTRA_HUE } from "../../palette";
 import { Input, Label, Textarea } from "@/components/ui/input";
 
 const ERRORS: Record<string, string> = {
@@ -137,7 +138,7 @@ export function CashGiftsCard({ eventId }: { eventId: string }) {
     // Opens by itself when Stripe onboarding sends the host back (?gifts=…).
     <ExtraPanel
       title="Cash gifts"
-      icon={Gift}
+      icon={Gift} hue={EXTRA_HUE.cashGifts}
       description="Guests can send a gift with their RSVP."
       status={data.enabled ? "On" : ready ? "Off" : "Not set up"}
       on={data.enabled}

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EmptyState, PageHeader, PageSpinner } from "../ui";
 import { GreetingListCard } from "./greeting-list-card";
+import { HUES, KIND_HUE } from "../palette";
 
 /** All greeting cards. The dashboard home shows the latest few next to the invitations. */
 export default function GreetingsPage() {
@@ -45,7 +46,7 @@ export default function GreetingsPage() {
 
   const newButton = (
     <Link href="/dashboard/greetings/new">
-      <Button className="rounded-full">
+      <Button className={`rounded-full ${HUES[KIND_HUE.greeting].solid}`}>
         <Plus className="size-4" />
         New greeting card
       </Button>
@@ -65,7 +66,7 @@ export default function GreetingsPage() {
       {!greetings && !error ? <PageSpinner /> : null}
 
       {greetings && greetings.length === 0 ? (
-        <EmptyState icon={Mail} title="No greetings yet" body="Design your first card." action={newButton} />
+        <EmptyState icon={Mail} hue={KIND_HUE.greeting} title="No greetings yet" body="Design your first card." action={newButton} />
       ) : null}
 
       {greetings && greetings.length > 0 ? (

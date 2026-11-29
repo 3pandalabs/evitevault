@@ -7,7 +7,7 @@ import { Suspense, useEffect, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
 import { acceptCohostInvite, getCohostInvite, type CohostInvite } from "@/lib/api/extras";
 import { clearTokens, getTokens } from "@/lib/api/host";
-import { GradientBackdrop } from "@/components/GradientBackdrop";
+import { PAGE_BG } from "@/app/dashboard/palette";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { WordmarkName, WordmarkTag } from "@/components/Wordmark";
@@ -86,7 +86,7 @@ function AcceptCohost() {
       <CardContent className="space-y-3">
         <p className="text-sm text-zinc-600">Sign in, or create a free account, with the email address the invitation was sent to. You&apos;ll come straight back here.</p>
         <Link href="/login" className="block">
-          <Button className="w-full rounded-full bg-zinc-900 hover:bg-zinc-700">Sign in or create an account</Button>
+          <Button className="w-full rounded-full bg-gradient-to-r from-violet-600 to-rose-600 hover:opacity-90">Sign in or create an account</Button>
         </Link>
       </CardContent>
     );
@@ -103,7 +103,7 @@ function AcceptCohost() {
       {error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}
       {invite?.alreadyYours ? (
         <Link href={`/dashboard/events/${invite.eventId}`} className="block">
-          <Button className="w-full rounded-full bg-zinc-900 hover:bg-zinc-700">Open the event</Button>
+          <Button className="w-full rounded-full bg-gradient-to-r from-violet-600 to-rose-600 hover:opacity-90">Open the event</Button>
         </Link>
       ) : invite?.problem ? (
         <div className="space-y-3">
@@ -124,7 +124,7 @@ function AcceptCohost() {
           ) : null}
         </div>
       ) : invite ? (
-        <Button className="w-full rounded-full bg-zinc-900 hover:bg-zinc-700" disabled={busy} onClick={accept}>
+        <Button className="w-full rounded-full bg-gradient-to-r from-violet-600 to-rose-600 hover:opacity-90" disabled={busy} onClick={accept}>
           {busy ? <Loader2 className="size-4 animate-spin" /> : <Users className="size-4" />}
           Accept and co-host
         </Button>
@@ -135,15 +135,14 @@ function AcceptCohost() {
 
 export default function CohostPage() {
   return (
-    <div className={`flex min-h-screen flex-col items-center justify-center px-4 ${geistSans.className}`}>
-      <GradientBackdrop />
+    <div className={`flex min-h-screen flex-col items-center justify-center px-4 ${PAGE_BG} ${geistSans.className}`}>
       <span className="mb-8 inline-flex items-center">
         <Link href="/" className="text-lg font-semibold text-zinc-900">
           <WordmarkName />
         </Link>
         <WordmarkTag />
       </span>
-      <Card className="w-full max-w-sm rounded-2xl border-zinc-200 bg-white/90 shadow-xl shadow-zinc-900/5 backdrop-blur-sm">
+      <Card className="w-full max-w-sm rounded-2xl border-violet-200/70 bg-white shadow-xl shadow-violet-900/5">
         <CardHeader>
           <CardTitle className="text-zinc-900">Co-host an event</CardTitle>
           <CardDescription className="text-zinc-500">Manage the guest list and replies together with the host.</CardDescription>

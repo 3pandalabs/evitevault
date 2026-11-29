@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { API_URL } from "@/lib/api/browser";
-import { GradientBackdrop } from "@/components/GradientBackdrop";
+import { PAGE_BG } from "@/app/dashboard/palette";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/input";
@@ -31,7 +31,7 @@ function ResetPasswordForm() {
           ask for a fresh one.
         </p>
         <Link href="/forgot-password" className="block">
-          <Button className="w-full rounded-full bg-zinc-900 hover:bg-zinc-700">
+          <Button className="w-full rounded-full bg-gradient-to-r from-violet-600 to-rose-600 hover:opacity-90">
             Get a new link
           </Button>
         </Link>
@@ -50,7 +50,7 @@ function ResetPasswordForm() {
           </p>
         </div>
         <Link href="/login" className="block">
-          <Button className="w-full rounded-full bg-zinc-900 hover:bg-zinc-700">Sign in</Button>
+          <Button className="w-full rounded-full bg-gradient-to-r from-violet-600 to-rose-600 hover:opacity-90">Sign in</Button>
         </Link>
       </CardContent>
     );
@@ -137,7 +137,7 @@ function ResetPasswordForm() {
 
         <Button
           type="submit"
-          className="w-full rounded-full bg-zinc-900 hover:bg-zinc-700"
+          className="w-full rounded-full bg-gradient-to-r from-violet-600 to-rose-600 hover:opacity-90"
           disabled={submitting || password.length < 10}
         >
           {submitting ? <Loader2 className="size-4 animate-spin" /> : null}
@@ -151,9 +151,8 @@ function ResetPasswordForm() {
 export default function ResetPasswordPage() {
   return (
     <div
-      className={`flex min-h-screen flex-col items-center justify-center px-6 ${geistSans.className}`}
+      className={`flex min-h-screen flex-col items-center justify-center px-6 ${PAGE_BG} ${geistSans.className}`}
     >
-      <GradientBackdrop />
       <span className="mb-8 inline-flex items-center">
         <Link href="/" className="text-lg font-semibold text-zinc-900">
           <WordmarkName />
@@ -161,7 +160,7 @@ export default function ResetPasswordPage() {
         <WordmarkTag />
       </span>
 
-      <Card className="w-full max-w-sm rounded-2xl border-zinc-200 bg-white/90 shadow-xl shadow-zinc-900/5 backdrop-blur-sm">
+      <Card className="w-full max-w-sm rounded-2xl border-violet-200/70 bg-white shadow-xl shadow-violet-900/5">
         <CardHeader>
           <CardTitle className="text-zinc-900">Choose a new password</CardTitle>
           <CardDescription className="text-zinc-500">

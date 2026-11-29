@@ -4,6 +4,7 @@ import { ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { HUES, type Hue } from "./palette";
 
 /**
  * An optional extra, collapsed by default: one row with its title, a one-line
@@ -18,6 +19,7 @@ import { cn } from "@/lib/utils";
 export function ExtraPanel({
   title,
   icon: Icon,
+  hue = "violet",
   description,
   status,
   on,
@@ -27,6 +29,8 @@ export function ExtraPanel({
 }: {
   title: React.ReactNode;
   icon?: LucideIcon;
+  /** The row's colour, from EXTRA_HUE in palette.ts. */
+  hue?: Hue;
   description?: React.ReactNode;
   /** Short state shown on the row, e.g. "On", "Off", "3 questions". */
   status?: React.ReactNode;
@@ -38,8 +42,9 @@ export function ExtraPanel({
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const bodyId = useId();
+  const h = HUES[hue];
   return (
-    <section className="rounded-2xl border border-zinc-200 bg-white">
+    <section className="rounded-2xl border border-zinc-200 bg-white shadow-sm shadow-zinc-900/[0.03]">
       <button
         type="button"
         aria-expanded={open}
@@ -47,7 +52,11 @@ export function ExtraPanel({
         onClick={() => setOpen((o) => !o)}
         className="flex min-h-14 w-full items-center gap-3 rounded-2xl px-4 py-3 text-left transition-colors hover:bg-zinc-50 sm:px-5"
       >
-        {Icon ? <Icon className="size-4 shrink-0 text-zinc-400" /> : null}
+        {Icon ? (
+          <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-xl", h.tile)}>
+            <Icon className="size-4" aria-hidden />
+          </span>
+        ) : null}
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold text-zinc-900">{title}</span>
           {description ? <span className="block text-xs text-zinc-500 sm:text-sm">{description}</span> : null}
@@ -55,10 +64,11 @@ export function ExtraPanel({
         {status !== undefined && status !== null ? (
           <span
             className={cn(
-              "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
-              on ? "bg-emerald-50 text-emerald-800" : "bg-zinc-100 text-zinc-500",
+              "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium",
+              on ? h.pill : "bg-zinc-100 text-zinc-600",
             )}
           >
+            {on ? <span className={cn("size-1.5 rounded-full", h.dot)} aria-hidden /> : null}
             {status}
           </span>
         ) : null}

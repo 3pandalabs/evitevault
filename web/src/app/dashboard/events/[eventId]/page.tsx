@@ -7,6 +7,9 @@ import {
   Download,
   Eye,
   ImagePlus,
+  LayoutDashboard,
+  Settings,
+  Sparkles,
   Loader2,
   Mail,
   MapPin,
@@ -39,7 +42,6 @@ import {
   type GuestRow,
 } from "@/lib/api/host";
 import { ApiError } from "@/lib/api/browser";
-import { Badge, rsvpVariant } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import {
@@ -53,8 +55,10 @@ import {
 import { DeleteEventButton } from "../delete-event-button";
 import { effectiveEnd, eventPhase } from "../event-status";
 import { useMe } from "../../me-context";
-import { BackLink, EmptyState, PageSpinner, Panel, Segmented, StatusPill } from "../../ui";
+import { BackLink, EmptyState, PageSpinner, Panel, RsvpChip, Segmented, StatusPill } from "../../ui";
 import { ExtraPanel } from "../../extra-panel";
+import { EXTRA_HUE, HUES, RSVP_HUE, TAB_HUE } from "../../palette";
+import type { LucideIcon } from "lucide-react";
 import { PhotoAlbumCard } from "./photo-album";
 import { EventQrCode } from "./qr-code";
 import { ShareButtons, GuestShareButtons, buildInviteMessage } from "./share";
@@ -456,12 +460,12 @@ export default function EventDetailPage() {
           : null;
 
   const waitlisted = guests.filter((g) => g.rsvpStatus === "waitlisted").length;
-  const tabs: { value: Tab; label: string; count?: number; dot?: boolean }[] = [
-    { value: "overview", label: "Overview" },
-    { value: "invitation", label: "Invitation", dot: Boolean(event.cardStale) },
-    { value: "guests", label: "Guests", count: guests.length || undefined, dot: newResponses + waitlisted > 0 },
-    { value: "extras", label: "Extras" },
-    { value: "settings", label: "Settings" },
+  const tabs: { value: Tab; label: string; icon: LucideIcon; count?: number; dot?: boolean }[] = [
+    { value: "overview", label: "Overview", icon: LayoutDashboard },
+    { value: "invitation", label: "Invitation", icon: Palette, dot: Boolean(event.cardStale) },
+    { value: "guests", label: "Guests", icon: Users, count: guests.length || undefined, dot: newResponses + waitlisted > 0 },
+    { value: "extras", label: "Extras", icon: Sparkles },
+    { value: "settings", label: "Settings", icon: Settings },
   ];
   const show = (t: Tab) => tab === t;
 
@@ -497,7 +501,7 @@ export default function EventDetailPage() {
   );
   const newDot = (
     <span
-      className="size-1.5 shrink-0 rounded-full bg-emerald-500"
+      className="size-2 shrink-0 rounded-full bg-rose-500"
       aria-label="New since you last looked"
       title="New since you last looked"
     />
@@ -508,7 +512,10 @@ export default function EventDetailPage() {
       <BackLink href="/dashboard">Home</BackLink>
 
       {/* What it is, when and where, and the link guests use. */}
-      <header className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6">
+      <header className="overflow-hidden rounded-2xl border border-violet-200 bg-white shadow-sm shadow-violet-900/[0.04]">
+        {/* A thin colour strip in the invitation hues. */}
+        <div aria-hidden className="h-1.5 bg-gradient-to-r from-violet-500 via-rose-400 to-amber-400" />
+        <div className="p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             {statusPill}
@@ -517,7 +524,7 @@ export default function EventDetailPage() {
             </h1>
             <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm text-zinc-600">
               <span className="flex flex-wrap items-center gap-1.5">
-                <CalendarDays className="size-4 shrink-0 text-zinc-400" />
+                <CalendarDays className={cn("size-4 shrink-0", HUES.violet.icon)} />
                 {formatEventDate(event.startsAt, event.timezone)}
                 {" · "}
                 {formatEventTime(event.startsAt, event.timezone)}
@@ -525,7 +532,7 @@ export default function EventDetailPage() {
               </span>
               {event.locationName ? (
                 <span className="flex min-w-0 items-center gap-1.5">
-                  <MapPin className="size-4 shrink-0 text-zinc-400" />
+                  <MapPin className={cn("size-4 shrink-0", HUES.rose.icon)} />
                   <span className="min-w-0 break-words">{event.locationName}</span>
                 </span>
               ) : null}
@@ -573,34 +580,38 @@ export default function EventDetailPage() {
             </p>
           )}
         </div>
+        </div>
       </header>
 
       {/* Tabs: sticky under the site header so they stay reachable on a long
           guest list. 106px / 61px = the header's height on phones / desktop. */}
       <nav
         aria-label="Event sections"
-        className="sticky top-[106px] z-20 -mx-4 border-b border-zinc-200 bg-zinc-50 px-4 md:top-[61px]"
+        className="sticky top-[106px] z-20 -mx-4 border-b border-zinc-200/80 bg-white/90 px-4 backdrop-blur md:top-[61px]"
       >
         <div role="tablist" className="flex gap-1 overflow-x-auto">
-          {tabs.map((t) => (
-            <button
-              key={t.value}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.value}
-              onClick={() => setTab(t.value)}
-              className={cn(
-                "inline-flex min-h-11 shrink-0 items-center gap-1.5 border-b-2 px-3 text-sm font-medium transition-colors",
-                tab === t.value
-                  ? "border-zinc-900 text-zinc-900"
-                  : "border-transparent text-zinc-500 hover:text-zinc-900",
-              )}
-            >
-              {t.label}
-              {t.count ? <span className="text-xs text-zinc-400 tabular-nums">{t.count}</span> : null}
-              {t.dot ? <span className="size-1.5 rounded-full bg-emerald-500" aria-label="Needs a look" /> : null}
-            </button>
-          ))}
+          {tabs.map((t) => {
+            const h = HUES[TAB_HUE[t.value]];
+            const on = tab === t.value;
+            return (
+              <button
+                key={t.value}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                onClick={() => setTab(t.value)}
+                className={cn(
+                  "inline-flex min-h-11 shrink-0 items-center gap-1.5 border-b-2 px-3 text-sm font-medium transition-colors",
+                  on ? cn(h.border, "text-zinc-900") : "border-transparent text-zinc-600 hover:text-zinc-900",
+                )}
+              >
+                <t.icon className={cn("size-4 shrink-0", h.icon)} aria-hidden />
+                {t.label}
+                {t.count ? <span className="text-xs text-zinc-500 tabular-nums">{t.count}</span> : null}
+                {t.dot ? <span className="size-1.5 rounded-full bg-rose-500" aria-label="Needs a look" /> : null}
+              </button>
+            );
+          })}
         </div>
       </nav>
 
@@ -617,8 +628,8 @@ export default function EventDetailPage() {
       {/* ---------------- Overview ---------------- */}
       <div hidden={!show("overview")} className="space-y-6">
         {next ? (
-          <section className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6">
-            <p className="text-xs font-medium text-zinc-500">Next step</p>
+          <section className={cn("rounded-2xl border p-5 sm:p-6", HUES.sky.card)}>
+            <p className="text-xs font-semibold text-sky-800">Next step</p>
             <h2 className="mt-1 text-lg font-semibold text-zinc-900">{next.title}</h2>
             <p className="mt-1 max-w-2xl text-sm text-zinc-600">{next.body}</p>
             <div className="mt-4">{next.action}</div>
@@ -627,15 +638,17 @@ export default function EventDetailPage() {
 
         {/* One summary line instead of a row of tiles. */}
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-zinc-600">
-          <Users className="size-4 shrink-0 text-zinc-400" />
+          <Users className={cn("size-4 shrink-0", HUES.emerald.icon)} />
           <span>
-            <strong className="font-semibold text-zinc-900">{analytics.rsvp.headcount}</strong> going
+            <strong className="font-semibold text-emerald-700">{analytics.rsvp.headcount}</strong> going
             {event.capacity ? ` of ${event.capacity}` : ""}
           </span>
           <span aria-hidden className="text-zinc-300">
             ·
           </span>
-          <span>{analytics.rsvp.pending} awaiting reply</span>
+          <span>
+            <strong className="font-semibold text-sky-700">{analytics.rsvp.pending}</strong> awaiting reply
+          </span>
           <span aria-hidden className="text-zinc-300">
             ·
           </span>
@@ -667,7 +680,7 @@ export default function EventDetailPage() {
                   <li key={g.id} className="flex items-center gap-3 py-2 text-sm">
                     {isNewResponse(g) ? newDot : null}
                     <span className="min-w-0 flex-1 truncate font-medium text-zinc-900">{g.name}</span>
-                    <Badge variant={rsvpVariant[g.rsvpStatus]}>{g.rsvpStatus}</Badge>
+                    <RsvpChip status={g.rsvpStatus} />
                     <span className="w-20 text-right text-xs text-zinc-500">{formatRelative(g.respondedAt!)}</span>
                   </li>
                 ))}
@@ -678,8 +691,11 @@ export default function EventDetailPage() {
         <button
           type="button"
           onClick={() => setTab("extras")}
-          className="flex min-h-11 w-full items-center gap-2 rounded-xl px-1 text-left text-sm text-zinc-600 hover:text-zinc-900"
+          className={cn("flex min-h-11 w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left text-sm text-zinc-700", HUES.amber.card)}
         >
+          <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg", HUES.amber.tile)}>
+            <Sparkles className="size-4" aria-hidden />
+          </span>
           <span className="flex-1">
             Optional extras: questions, what to bring, date poll, album, registry{giftsOn ? ", cash gifts" : ""}.
           </span>
@@ -712,6 +728,7 @@ export default function EventDetailPage() {
         <Panel
           title="Invitation card"
           icon={Palette}
+          hue="violet"
           description="The picture you send on WhatsApp, and the preview people see when the link is shared. The invitation page itself keeps its own layout."
           actions={
             <Link href={`/dashboard/events/${eventId}/design`}>
@@ -734,6 +751,7 @@ export default function EventDetailPage() {
         <Panel
           title="Cover image"
           icon={ImagePlus}
+          hue="rose"
           actions={
             <>
               <input
@@ -809,7 +827,7 @@ export default function EventDetailPage() {
 
       {/* ---------------- Guests (invite, list + replies, waitlist) ---------------- */}
       <div hidden={!show("guests")} className="space-y-4">
-        <Panel title="Invite guests" icon={UserPlus}>
+        <Panel title="Invite guests" icon={UserPlus} hue="emerald">
           {/* Guests cannot be added to a draft. Adding guests only ever mailed
               them if the event was already published, so the natural order —
               create, paste the list, publish — once produced a live event with
@@ -907,7 +925,7 @@ export default function EventDetailPage() {
             />
             <ExtraPanel
               title="Share it yourself"
-              icon={Send}
+              icon={Send} hue={EXTRA_HUE.share}
               description="Send the link from your own WhatsApp, mail or messages."
             >
               <p className="mb-4 text-sm text-zinc-500">
@@ -943,6 +961,7 @@ export default function EventDetailPage() {
         <Panel
           title="Guest list"
           icon={Users}
+          hue="sky"
           description={
             newResponses > 0
               ? `${newResponses} new ${newResponses === 1 ? "reply" : "replies"} since you last looked, marked with a dot.`
@@ -969,15 +988,18 @@ export default function EventDetailPage() {
           <div className="mb-4">
             <Segmented
               label="Filter guests"
+              hue="sky"
               value={rsvpFilter}
               onChange={setRsvpFilter}
               options={[
                 { value: "all", label: "All", count: guests.length },
-                { value: "attending", label: "Going", count: countOf("attending") },
-                { value: "maybe", label: "Maybe", count: countOf("maybe") },
-                { value: "declined", label: "Can't come", count: countOf("declined") },
-                { value: "pending", label: "Awaiting", count: countOf("pending") },
-                ...(waitlisted > 0 ? [{ value: "waitlisted" as const, label: "Waitlist", count: waitlisted }] : []),
+                { value: "attending", label: "Going", count: countOf("attending"), hue: RSVP_HUE.attending },
+                { value: "maybe", label: "Maybe", count: countOf("maybe"), hue: RSVP_HUE.maybe },
+                { value: "declined", label: "Can't come", count: countOf("declined"), hue: RSVP_HUE.declined },
+                { value: "pending", label: "Awaiting", count: countOf("pending"), hue: RSVP_HUE.pending },
+                ...(waitlisted > 0
+                  ? [{ value: "waitlisted" as const, label: "Waitlist", count: waitlisted, hue: RSVP_HUE.waitlisted }]
+                  : []),
               ]}
             />
           </div>
@@ -1004,7 +1026,7 @@ export default function EventDetailPage() {
                           </div>
                           {g.email ? <div className="truncate text-xs text-zinc-500">{g.email}</div> : null}
                         </div>
-                        <Badge variant={rsvpVariant[g.rsvpStatus]}>{g.rsvpStatus}</Badge>
+                        <RsvpChip status={g.rsvpStatus} />
                       </div>
                       <p className="mt-1 text-xs text-zinc-500">
                         <span className={inv.cls}>{inv.text}</span>
@@ -1055,7 +1077,7 @@ export default function EventDetailPage() {
                               when a guest changes their answer, so it always reads
                               as the current reply's time. */}
                           <td className="py-3 pr-4 whitespace-nowrap">
-                            <Badge variant={rsvpVariant[g.rsvpStatus]}>{g.rsvpStatus}</Badge>
+                            <RsvpChip status={g.rsvpStatus} />
                             {g.respondedAt ? (
                               <div className="mt-1 text-xs text-zinc-500" title={formatTimestamp(g.respondedAt, event.timezone)}>
                                 {formatRelative(g.respondedAt)}
@@ -1153,6 +1175,7 @@ export default function EventDetailPage() {
         <Panel
           title="Event details"
           icon={Pencil}
+          hue="teal"
           description="Title, date and time, place, design, RSVP options (plus-ones, capacity, deadline, dietary notes) and the guestbook."
           actions={
             <Link href={`/dashboard/events/${eventId}/edit`}>

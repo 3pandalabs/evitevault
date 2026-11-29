@@ -6,6 +6,7 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  Mail,
   MapPin,
   Pencil,
   Search,
@@ -31,6 +32,9 @@ import { CreateChoice } from "./create-menu";
 import { GreetingListCard } from "./greetings/greeting-list-card";
 import { PageHeader, PageSpinner, Panel, Segmented, StatusPill } from "./ui";
 import { eventPhase, RsvpBar } from "./events/event-status";
+import { HUES, KIND_HUE, type Hue } from "./palette";
+import { cn } from "@/lib/utils";
+import type { LucideIcon } from "lucide-react";
 
 // Cards per page. The grid is two wide on desktop, so an even number keeps
 // the last row full.
@@ -89,7 +93,7 @@ export default function DashboardPage() {
       {/* Both things a host can make, side by side, always at the top. With
           nothing made yet this IS the page. */}
       {nothingYet ? (
-        <section className="rounded-2xl border border-dashed border-zinc-300 bg-white px-5 py-8 sm:px-8">
+        <section className="rounded-2xl border border-zinc-200 bg-white px-5 py-8 shadow-sm shadow-zinc-900/[0.03] sm:px-8">
           <h2 className="text-center font-medium text-zinc-900">What would you like to make?</h2>
           <p className="mx-auto mt-1 max-w-md text-center text-sm text-zinc-500">
             Pick a design, add your words, then send it.
@@ -165,7 +169,7 @@ function NeedsAttention({ events, now }: { events: EventSummary[]; now: number }
   if (items.length === 0) return null;
 
   return (
-    <Panel title="Needs your attention" icon={BellDot}>
+    <Panel title="Needs your attention" icon={BellDot} hue="amber">
       <ul className="divide-y divide-zinc-100">
         {items.slice(0, 5).map(({ ev, icon: Icon, text, tone }) => (
           <li key={ev.id}>
@@ -173,7 +177,7 @@ function NeedsAttention({ events, now }: { events: EventSummary[]; now: number }
               href={`/dashboard/events/${ev.id}`}
               className="-mx-2 flex min-h-11 items-center gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-zinc-50"
             >
-              <Icon className={tone === "warn" ? "size-4 shrink-0 text-amber-600" : "size-4 shrink-0 text-zinc-400"} />
+              <Icon className={cn("size-4 shrink-0", tone === "warn" ? HUES.amber.icon : HUES.emerald.icon)} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium text-zinc-900">{ev.title}</span>
                 <span className="block text-sm text-zinc-500">{text}</span>
@@ -230,7 +234,9 @@ function EventsSection({
   return (
     <section>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold text-zinc-900">Your invitations</h2>
+        <SectionTitle icon={CalendarDays} hue={KIND_HUE.invitation}>
+          Your invitations
+        </SectionTitle>
         <div className="relative w-full sm:w-64">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-400" />
           <Input
@@ -249,6 +255,7 @@ function EventsSection({
       <div className="mt-3">
         <Segmented<Filter>
           label="Filter invitations"
+          hue={KIND_HUE.invitation}
           value={filter}
           onChange={(f) => {
             setFilter(f);
@@ -307,18 +314,18 @@ function EventCard({ ev, now, onDeleted }: { ev: EventSummary; now: number; onDe
   return (
     // Deliberately NOT one big <Link>: edit and delete are buttons, and a
     // button inside an anchor is invalid markup that swallows clicks.
-    <article className="flex h-full flex-col rounded-2xl border border-zinc-200 bg-white p-5 transition-colors hover:border-zinc-300">
+    <article className="flex h-full flex-col rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm shadow-zinc-900/[0.03] transition-colors hover:border-violet-300">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <StatusPill status={phase === "past" ? "past" : ev.status} />
             {ev.newResponses > 0 ? (
-              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">
+              <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", HUES.rose.pill)}>
                 {ev.newResponses} new
               </span>
             ) : null}
             {ev.myRole === "cohost" ? (
-              <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-600">Co-host</span>
+              <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", HUES.teal.pill)}>Co-host</span>
             ) : null}
           </div>
           <Link
@@ -332,12 +339,12 @@ function EventCard({ ev, now, onDeleted }: { ev: EventSummary; now: number; onDe
 
       <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-zinc-500">
         <span className="flex items-center gap-1.5">
-          <CalendarDays className="size-3.5" />
+          <CalendarDays className={cn("size-3.5", HUES.violet.icon)} />
           {formatEventDate(ev.startsAt, ev.timezone)} · {formatRelative(ev.startsAt)}
         </span>
         {ev.locationName ? (
           <span className="flex min-w-0 items-center gap-1.5">
-            <MapPin className="size-3.5 shrink-0" />
+            <MapPin className={cn("size-3.5 shrink-0", HUES.rose.icon)} />
             <span className="truncate">{ev.locationName}</span>
           </span>
         ) : null}
@@ -353,7 +360,7 @@ function EventCard({ ev, now, onDeleted }: { ev: EventSummary; now: number; onDe
 
       <div className="mt-4 flex items-center gap-2 border-t border-zinc-100 pt-4">
         <Link href={`/dashboard/events/${ev.id}`} className="flex-1">
-          <Button size="sm" className="min-h-11 w-full rounded-full sm:w-auto">
+          <Button size="sm" className={cn("min-h-11 w-full rounded-full sm:w-auto", HUES[KIND_HUE.invitation].solid)}>
             Open
             <ArrowRight className="size-4" />
           </Button>
@@ -371,6 +378,20 @@ function EventCard({ ev, now, onDeleted }: { ev: EventSummary; now: number; onDe
   );
 }
 
+// --- section title ------------------------------------------------------------
+
+/** A list heading with its kind's colour tile (violet invitations, rose greetings). */
+function SectionTitle({ icon: Icon, hue, children }: { icon: LucideIcon; hue: Hue; children: React.ReactNode }) {
+  return (
+    <h2 className="flex items-center gap-2.5 text-lg font-semibold text-zinc-900">
+      <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg", HUES[hue].tile)}>
+        <Icon className="size-4" aria-hidden />
+      </span>
+      {children}
+    </h2>
+  );
+}
+
 // --- greetings --------------------------------------------------------------
 
 const GREETINGS_ON_HOME = 4;
@@ -383,11 +404,13 @@ function GreetingsSection({ greetings, onDeleted }: { greetings: GreetingSummary
   return (
     <section>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold text-zinc-900">Your greetings</h2>
+        <SectionTitle icon={Mail} hue={KIND_HUE.greeting}>
+          Your greetings
+        </SectionTitle>
         {greetings.length > GREETINGS_ON_HOME ? (
           <Link
             href="/dashboard/greetings"
-            className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-zinc-600 hover:text-zinc-900"
+            className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-rose-700 hover:text-rose-800"
           >
             See all {greetings.length}
             <ArrowRight className="size-4" />

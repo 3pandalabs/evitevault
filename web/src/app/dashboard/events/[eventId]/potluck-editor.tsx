@@ -7,6 +7,7 @@ import { updateEvent } from "@/lib/api/host";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ExtraPanel } from "../../extra-panel";
+import { EXTRA_HUE } from "../../palette";
 
 // "What to bring": the host's list, with who has signed up for what. Guests
 // sign up from their personal invitation link.
@@ -53,7 +54,7 @@ export function PotluckEditor({ eventId, enabled, onToggled }: { eventId: string
   return (
     <ExtraPanel
       title="What to bring"
-      icon={Utensils}
+      icon={Utensils} hue={EXTRA_HUE.potluck}
       description="A potluck or sign-up list guests claim items from."
       status={enabled ? "On" : "Off"}
       on={enabled}

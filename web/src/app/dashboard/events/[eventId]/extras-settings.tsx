@@ -7,6 +7,7 @@ import { updateEvent, type EventSummary } from "@/lib/api/host";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { ExtraPanel } from "../../extra-panel";
+import { EXTRA_HUE } from "../../palette";
 
 // Settings for the free guest-page extras (migration 0017): reminders,
 // waitlist / approval, registry + playlist links, chip-in handles. Each block
@@ -81,7 +82,7 @@ export function ExtrasSettings({
       {shows("reminders") ? (
       <ExtraPanel
         title="Day-before reminder"
-        icon={BellRing}
+        icon={BellRing} hue={EXTRA_HUE.reminders}
         description="One email the day before to guests who are going."
         status={(event.remindersEnabled ?? true) ? "On" : "Off"}
         on={event.remindersEnabled ?? true}
@@ -105,7 +106,7 @@ export function ExtrasSettings({
       {shows("waitlist") ? (
       <ExtraPanel
         title="Waitlist & approval"
-        icon={ShieldCheck}
+        icon={ShieldCheck} hue={EXTRA_HUE.waitlist}
         description="What happens when someone says they're going."
         status={event.approvalRequired ? "Approval on" : (event.waitlistEnabled ?? true) ? "Waitlist on" : "Off"}
         on={Boolean(event.approvalRequired) || (event.waitlistEnabled ?? true)}
@@ -132,7 +133,7 @@ export function ExtrasSettings({
       {shows("links") ? (
       <ExtraPanel
         title="Registry & playlist"
-        icon={Gift}
+        icon={Gift} hue={EXTRA_HUE.registry}
         description="Wishlist and music links shown on the invitation."
         status={
           (event.registryLinks?.length ?? 0) + (event.playlistUrl ? 1 : 0) > 0
@@ -186,7 +187,7 @@ export function ExtrasSettings({
       {shows("chipIn") ? (
       <ExtraPanel
         title="Chip in"
-        icon={HandCoins}
+        icon={HandCoins} hue={EXTRA_HUE.chipIn}
         description="Your Venmo, Cash App or PayPal.me on the invitation."
         status={event.chipIn?.venmo || event.chipIn?.cashapp || event.chipIn?.paypal ? "On" : "Off"}
         on={Boolean(event.chipIn?.venmo || event.chipIn?.cashapp || event.chipIn?.paypal)}
