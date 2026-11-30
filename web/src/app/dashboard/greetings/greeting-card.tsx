@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
 import {
   cancelScheduledSend,
+  getGreeting,
   listScheduledSends,
   scheduleGreeting,
   sendGreeting,
@@ -110,6 +111,31 @@ export function GreetingCard({
       cancelled = true;
     };
   }, [greetingId]);
+
+  // While something is still pending, poll for it firing — the dispatch job
+  // runs server-side every minute, so a host watching the page would
+  // otherwise see the item sit in "Scheduled" forever even after it has
+  // actually gone out and moved into "Already sent to".
+  useEffect(() => {
+    if (!greetingId || scheduled.length === 0) return;
+    let cancelled = false;
+    const poll = () => {
+      Promise.all([listScheduledSends(greetingId), getGreeting(greetingId)])
+        .then(([sched, greeting]) => {
+          if (cancelled) return;
+          setScheduled(sched.scheduled);
+          setSentRecipients(greeting.sentRecipients ?? []);
+        })
+        .catch(() => {
+          /* a missed poll just tries again next tick */
+        });
+    };
+    const id = setInterval(poll, 20_000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [greetingId, scheduled.length]);
 
   const artKey = `${art}|${design.ratio}|${design.frame}|${palette.bg}|${palette.accent}|${palette.muted}|${palette.text}`;
   const fontKey = `${fonts.heading}|${fonts.body}`;

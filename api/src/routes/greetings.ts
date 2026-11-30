@@ -5,6 +5,7 @@ import { requireAuth } from "../auth/plugin.js";
 import { db } from "../db/index.js";
 import { eventTemplates, greetings, scheduledSends } from "../db/schema.js";
 import { buildGreetingEmail } from "../lib/emails/greeting.js";
+import { mergeSentRecipients } from "../lib/greetingRecipients.js";
 import { mailerConfigured } from "../lib/mailer.js";
 import { sendGuestMail } from "../lib/testMode/index.js";
 import { loadOwnedGreeting } from "../lib/ownership.js";
@@ -223,12 +224,7 @@ export async function greetingRoutes(app: FastifyInstance) {
       // nothing left, so nothing is recorded.
       let sentRecipients = greeting.sentRecipients ?? [];
       if (mailerConfigured()) {
-        const byEmail = new Map(sentRecipients.map((r) => [r.email.toLowerCase(), r]));
-        const sentAt = new Date().toISOString();
-        for (const r of body.recipients) {
-          byEmail.set(r.email.toLowerCase(), { email: r.email, name: r.name ?? null, sentAt });
-        }
-        sentRecipients = Array.from(byEmail.values());
+        sentRecipients = mergeSentRecipients(sentRecipients, body.recipients);
         await db
           .update(greetings)
           .set({ sentRecipients, updatedAt: new Date() })
