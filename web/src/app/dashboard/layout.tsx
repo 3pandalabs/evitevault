@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleUserRound, House, Mail } from "lucide-react";
+import { CalendarDays, CircleUserRound, House, Mail } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
@@ -96,7 +96,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 }
 
 const NAV: { href: string; label: string; icon: typeof House; hue: Hue; match: string[] }[] = [
-  { href: "/dashboard", label: "Home", icon: House, hue: KIND_HUE.invitation, match: ["/dashboard", "/dashboard/events"] },
+  { href: "/dashboard", label: "Home", icon: House, hue: KIND_HUE.invitation, match: ["/dashboard"] },
+  { href: "/dashboard/events", label: "Invitations", icon: CalendarDays, hue: KIND_HUE.invitation, match: ["/dashboard/events"] },
   { href: "/dashboard/greetings", label: "Greetings", icon: Mail, hue: KIND_HUE.greeting, match: ["/dashboard/greetings"] },
   { href: "/dashboard/account", label: "Account", icon: CircleUserRound, hue: KIND_HUE.account, match: ["/dashboard/account"] },
 ];
