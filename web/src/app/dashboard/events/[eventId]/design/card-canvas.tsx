@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CoverArt } from "@/lib/coverArt";
+import { AnimatedBackdrop } from "../../../animated-backdrop";
 import { ensureCardFonts, loadImage, loadQrCode, rasterizeSvg } from "@/lib/card/assets";
 import { artRasterSize, drawCardToCanvas, photoOverflow, type CardAssets, type CardFonts } from "@/lib/card/render";
 import {
@@ -36,7 +37,8 @@ export function CardCanvas({
   qrUrl,
   onPhotoPan,
   className,
-  animated,
+  category,
+  eventId,
 }: {
   design: CardDesign;
   palette: CardPalette;
@@ -49,12 +51,17 @@ export function CardCanvas({
   onPhotoPan?: (offset: { offsetX: number; offsetY: number }) => void;
   className?: string;
   /**
-   * True when the chosen template is curated "animated" — the caller is also
-   * rendering an <AnimatedBackdrop> behind this component. The live preview
-   * then skips the card's own flat background so that backdrop shows through;
-   * the exported/saved card image never does this (see render.ts drawCard).
+   * The chosen template's occasion category, only when it's curated
+   * "animated" — its presence turns the backdrop on, rendered here inside
+   * this component's own clipped canvas wrapper. The live preview also skips
+   * the card's own flat background so the backdrop shows through; the
+   * exported/saved card image never does (see render.ts drawCard).
    */
-  animated?: boolean;
+  category?: string | null;
+  /** Seed for picking which of the category's five clips shows — must match
+   *  the public invitation page's own choice (pickAnimatedBgVariant), which
+   *  is keyed off the event's id. */
+  eventId?: string;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const artHostRef = useRef<HTMLDivElement>(null);
@@ -166,11 +173,11 @@ export function CardCanvas({
       canvas,
       { design, palette, fonts, content, assets },
       (cssWidth * dpr) / W,
-      { transparentBg: animated },
+      { transparentBg: Boolean(category) },
     );
     canvas.style.width = "100%";
     canvas.style.height = "auto";
-  }, [design, palette, fonts, content, assets, animated]);
+  }, [design, palette, fonts, content, assets, category]);
 
   useEffect(() => {
     redraw();
@@ -224,13 +231,15 @@ export function CardCanvas({
   }
 
   return (
-    <div className={cn("relative", className)}>
+    <div className={cn("relative overflow-hidden rounded-xl", className)}>
       {/* The template's artwork, rendered once so it can be serialised for the
           canvas. Hidden from view and from assistive tech — it is a source, not
           content. */}
       <div ref={artHostRef} aria-hidden className="pointer-events-none absolute h-0 w-0 overflow-hidden">
         <CoverArt art={art} palette={palette} />
       </div>
+
+      {category ? <AnimatedBackdrop category={category} seed={eventId ?? category} /> : null}
 
       <canvas
         ref={canvasRef}
@@ -241,7 +250,7 @@ export function CardCanvas({
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
         className={cn(
-          "block w-full rounded-xl shadow-lg ring-1 ring-black/5",
+          "relative block w-full rounded-xl shadow-lg ring-1 ring-black/5",
           canPan && "cursor-grab touch-none active:cursor-grabbing",
         )}
       />

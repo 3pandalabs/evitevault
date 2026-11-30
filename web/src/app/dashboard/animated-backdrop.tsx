@@ -1,13 +1,17 @@
 "use client";
 
-// A looping video glow behind a card preview, for templates curated
+// A looping video backdrop for a card preview, for templates curated
 // "animated" (api/src/db/seed.ts TEMPLATES[].animated) — one clip per
 // occasion category, shared by the dashboard preview here and the public
 // invitation page (web/src/app/e/[slug]/page.tsx, fed by the API instead).
 //
-// The caller wraps its preview in a `relative` container; this fills it
-// behind everything (negative z-index) and does nothing if the category has
-// no uploaded clip — a 404 on the presigned URL just means no backdrop.
+// The caller renders this as the FIRST child inside the card's own
+// `relative overflow-hidden rounded-*` wrapper (not a wider ambient
+// container around the whole component) — the card's own corners and
+// clipping then shape the backdrop too, and nothing outside the card (a
+// toolbar below it, say) ever sits inside the glow. Does nothing if the
+// category has no uploaded clip — a 404 on the presigned URL just means no
+// backdrop.
 
 import { useEffect, useState } from "react";
 import { presignDownload } from "@/lib/api/host";
@@ -42,19 +46,19 @@ export function AnimatedBackdrop({
   if (!url) return null;
 
   return (
-    <div
-      aria-hidden
-      className="pointer-events-none absolute -inset-5 -z-10 overflow-hidden rounded-[2rem]"
-    >
+    <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
       <video
         src={url}
         autoPlay
         muted
         loop
         playsInline
-        className="h-full w-full object-cover opacity-70"
+        className="h-full w-full object-cover"
       />
-      <div className="absolute inset-0 bg-white/35" />
+      {/* A light wash, not heavy dimming — drawCard's own text panel (see
+          render.ts, the transparentBg + text-panel fill) is what actually
+          protects legibility now, so this is purely a tone adjustment. */}
+      <div className="absolute inset-0 bg-white/15" />
     </div>
   );
 }

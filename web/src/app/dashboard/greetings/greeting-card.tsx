@@ -19,6 +19,7 @@ import { drawMotion, makeParticles, motionForArt, MOTIONS, motionLabel, type Mot
 import { CARD_SIZES, type CardContent, type CardDesign, type CardPalette } from "@/lib/card/spec";
 import { CoverArt } from "@/lib/coverArt";
 import { AnimatedOverlay } from "@/components/animated-overlay";
+import { AnimatedBackdrop } from "../animated-backdrop";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 
@@ -60,7 +61,7 @@ export function GreetingCard({
   greetingId,
   initialRecipients,
   unsaved,
-  animated,
+  category,
 }: {
   design: CardDesign;
   palette: CardPalette;
@@ -83,14 +84,17 @@ export function GreetingCard({
    */
   unsaved?: boolean;
   /**
-   * True when the chosen template is curated "animated" — the caller is also
-   * rendering an <AnimatedBackdrop> behind this component. The live preview
-   * then skips painting the card's own flat background, so that backdrop
-   * shows through the card's empty areas instead of being hidden behind an
-   * opaque fill. The export/email (buildBlob/buildGifBlob) never does this —
-   * a flattened file always gets the normal opaque background.
+   * The chosen template's occasion category, only when it's curated
+   * "animated" — its presence is what turns the backdrop on. Rendered here,
+   * inside this component's own clipped canvas wrapper, rather than passed
+   * down as a plain boolean and left to the caller: that kept the backdrop
+   * bleeding past the card into the toolbar below it, since the caller's
+   * wrapper included the Download/GIF/Share buttons too. The live preview
+   * also skips painting the card's own flat background so the backdrop shows
+   * through its empty areas; the export/email never does — a flattened file
+   * always gets the normal opaque background.
    */
-  animated?: boolean;
+  category?: string | null;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const artHostRef = useRef<HTMLDivElement>(null);
@@ -226,11 +230,11 @@ export function GreetingCard({
       canvas,
       { design, palette, fonts, content, assets },
       (cssWidth * dpr) / W,
-      { transparentBg: animated },
+      { transparentBg: Boolean(category) },
     );
     canvas.style.width = "100%";
     canvas.style.height = "auto";
-  }, [design, palette, fonts, content, assets, animated]);
+  }, [design, palette, fonts, content, assets, category]);
 
   useEffect(() => {
     redraw();
@@ -545,11 +549,15 @@ export function GreetingCard({
       </div>
 
       <div className="relative mx-auto max-w-[340px] overflow-hidden rounded-xl">
+        {/* Clipped to this wrapper, not the whole component — the toolbar
+            (Download/GIF/Share/Send) below used to sit inside the same glow
+            when this lived in the caller's outer wrapper instead. */}
+        {category ? <AnimatedBackdrop category={category} seed={greetingId ?? category} /> : null}
         <canvas
           ref={canvasRef}
           role="img"
           aria-label={content.title || "Greeting card preview"}
-          className="block w-full rounded-xl shadow-lg ring-1 ring-black/5"
+          className="relative block w-full rounded-xl shadow-lg ring-1 ring-black/5"
         />
         <AnimatedOverlay kind={motion} color={palette.accent} />
       </div>

@@ -3,7 +3,6 @@
 import { Download, ExternalLink, ImageUp, Loader2, RotateCcw, Save, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
-import { AnimatedBackdrop } from "../../../animated-backdrop";
 import {
   presignDownload,
   updateEvent,
@@ -319,9 +318,6 @@ export function CardEditor({
       {/* Preview */}
       <div className="lg:self-start">
         <div className="relative mx-auto max-w-[440px]">
-          {template?.animated ? (
-            <AnimatedBackdrop category={template.category} seed={event.id} />
-          ) : null}
           <CardCanvas
             design={design}
             palette={palette}
@@ -331,7 +327,8 @@ export function CardEditor({
             photoSrc={photoSrc}
             qrUrl={qrUrl}
             onPhotoPan={(offset) => patch({ photo: { ...design.photo, ...offset } })}
-            animated={template?.animated}
+            category={template?.animated ? template.category : null}
+            eventId={event.id}
           />
           <p className="mt-3 text-center text-sm text-slate-500">
             {hasPhoto
