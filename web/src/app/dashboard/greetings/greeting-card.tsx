@@ -60,6 +60,7 @@ export function GreetingCard({
   greetingId,
   initialRecipients,
   unsaved,
+  animated,
 }: {
   design: CardDesign;
   palette: CardPalette;
@@ -81,6 +82,15 @@ export function GreetingCard({
    * with a clear reason beats a card whose image and subject line disagree.
    */
   unsaved?: boolean;
+  /**
+   * True when the chosen template is curated "animated" — the caller is also
+   * rendering an <AnimatedBackdrop> behind this component. The live preview
+   * then skips painting the card's own flat background, so that backdrop
+   * shows through the card's empty areas instead of being hidden behind an
+   * opaque fill. The export/email (buildBlob/buildGifBlob) never does this —
+   * a flattened file always gets the normal opaque background.
+   */
+  animated?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const artHostRef = useRef<HTMLDivElement>(null);
@@ -212,10 +222,15 @@ export function GreetingCard({
     if (!cssWidth) return;
     const { width: W } = CARD_SIZES[design.ratio];
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    drawCardToCanvas(canvas, { design, palette, fonts, content, assets }, (cssWidth * dpr) / W);
+    drawCardToCanvas(
+      canvas,
+      { design, palette, fonts, content, assets },
+      (cssWidth * dpr) / W,
+      { transparentBg: animated },
+    );
     canvas.style.width = "100%";
     canvas.style.height = "auto";
-  }, [design, palette, fonts, content, assets]);
+  }, [design, palette, fonts, content, assets, animated]);
 
   useEffect(() => {
     redraw();

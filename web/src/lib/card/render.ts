@@ -57,13 +57,25 @@ type Rect = { x: number; y: number; w: number; h: number };
  * is responsible for sizing the canvas and applying the scale transform — see
  * `drawCardToCanvas`.
  */
-export function drawCard(ctx: CanvasRenderingContext2D, input: CardInput) {
+export function drawCard(
+  ctx: CanvasRenderingContext2D,
+  input: CardInput,
+  opts?: { transparentBg?: boolean },
+) {
   const { design, palette } = input;
   const { width: W, height: H } = CARD_SIZES[design.ratio];
 
   ctx.clearRect(0, 0, W, H);
-  ctx.fillStyle = palette.bg;
-  ctx.fillRect(0, 0, W, H);
+  // The one deliberate exception to "preview and export are identical": a live
+  // preview sitting over an animated backdrop (AnimatedBackdrop) skips the
+  // flat fill so the card's empty background shows the video through instead
+  // of palette.bg — the exported/emailed file (renderCardToBlob) never passes
+  // this, and always gets the normal opaque fill, since a flattened PNG/GIF
+  // can't contain a playing video and must look right on its own.
+  if (!opts?.transparentBg) {
+    ctx.fillStyle = palette.bg;
+    ctx.fillRect(0, 0, W, H);
+  }
 
   const fullBleed = design.frame === "full";
   // "full" art placement: the cover pattern becomes the whole card's backdrop
@@ -836,6 +848,7 @@ export function drawCardToCanvas(
   canvas: HTMLCanvasElement,
   input: CardInput,
   scale: number,
+  opts?: { transparentBg?: boolean },
 ): void {
   const { width: W, height: H } = CARD_SIZES[input.design.ratio];
   canvas.width = Math.round(W * scale);
@@ -845,7 +858,7 @@ export function drawCardToCanvas(
   if (!ctx) return;
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.imageSmoothingQuality = "high";
-  drawCard(ctx, input);
+  drawCard(ctx, input, opts);
 }
 
 /**
