@@ -128,6 +128,11 @@ export const eventTemplates = pgTable(
     name: text("name").notNull(),
     description: text("description"),
     category: text("category").notNull().default("general"),
+    // Editorial tag, not a technical one — every card can be given motion
+    // regardless (lib/card/motion.ts picks a default per cover art), this
+    // marks the templates curated to be shown off animated, so the picker
+    // can filter to them per category. Set in db/seed.ts; false by default.
+    animated: boolean("animated").notNull().default(false),
     theme: jsonb("theme").notNull(),
     previewImageKey: text("preview_image_key"),
     // System templates ship with the product and are visible to every host.

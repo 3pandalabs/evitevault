@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Heart, Search, X } from "lucide-react";
+import { Check, Heart, Search, Sparkles, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { Template } from "@/lib/api/host";
 import { Input } from "@/components/ui/input";
@@ -50,6 +50,11 @@ export function TemplatePicker({
   const [query, setQuery] = useState("");
   const [favOnly, setFavOnly] = useState(false);
   const [favorites, setFavorites] = useState<Set<string>>(new Set());
+  // Unlike search/favourites, this doesn't flatten the occasion tabs — "show
+  // me the animated ones in Birthday" is a narrower view of the same category,
+  // not a different browsing mode, so it layers on top of whichever view
+  // (tabs, or the search/favourites grid) is already showing.
+  const [animatedOnly, setAnimatedOnly] = useState(false);
 
   useEffect(() => {
     try {
@@ -77,17 +82,23 @@ export function TemplatePicker({
   const q = query.trim().toLowerCase();
   const filtering = q !== "" || favOnly;
 
-  const shown = useMemo(() => {
-    if (!filtering) return templates.filter((t) => t.category === active);
-    return templates.filter(
-      (t) =>
-        (!favOnly || favorites.has(t.id)) &&
-        (!q ||
-          t.name.toLowerCase().includes(q) ||
-          (t.description ?? "").toLowerCase().includes(q) ||
-          categoryLabel(t.category).toLowerCase().includes(q)),
-    );
+  // Computed before the animated filter so the toggle can show how many of
+  // the current view (tab, or search/favourites) it would narrow down to.
+  const inView = useMemo(() => {
+    return filtering
+      ? templates.filter(
+          (t) =>
+            (!favOnly || favorites.has(t.id)) &&
+            (!q ||
+              t.name.toLowerCase().includes(q) ||
+              (t.description ?? "").toLowerCase().includes(q) ||
+              categoryLabel(t.category).toLowerCase().includes(q)),
+        )
+      : templates.filter((t) => t.category === active);
   }, [templates, active, filtering, favOnly, favorites, q]);
+
+  const animatedInView = inView.filter((t) => t.animated).length;
+  const shown = animatedOnly ? inView.filter((t) => t.animated) : inView;
 
   const headline = sampleTitle.trim() || "Your event";
   const selectedName = templates.find((t) => t.id === value)?.name;
@@ -132,13 +143,37 @@ export function TemplatePicker({
             <span className="text-xs text-slate-400">{favorites.size}</span>
           ) : null}
         </button>
+        <button
+          type="button"
+          onClick={() => setAnimatedOnly((v) => !v)}
+          aria-pressed={animatedOnly}
+          title="Only designs curated to be shown off animated"
+          className={cn(
+            "flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-sm transition",
+            animatedOnly
+              ? "border-violet-300 bg-violet-50 text-violet-700"
+              : "border-slate-300 text-slate-600 hover:border-slate-400",
+          )}
+        >
+          <Sparkles className={cn("size-4", animatedOnly && "fill-violet-500 text-violet-500")} />
+          Animated only
+          <span className="text-xs text-slate-400">{animatedInView}</span>
+        </button>
       </div>
+
+      {!filtering && animatedOnly ? (
+        <p className="text-xs text-slate-500">
+          {shown.length} animated {shown.length === 1 ? "design" : "designs"} under{" "}
+          {categoryLabel(active!)}.
+        </p>
+      ) : null}
 
       {filtering ? (
         <div className="flex items-center justify-between text-xs text-slate-500">
           <span>
             {shown.length} {shown.length === 1 ? "design" : "designs"}
             {favOnly ? " in favourites" : ""}
+            {animatedOnly ? " (animated only)" : ""}
             {q ? ` matching “${query.trim()}”` : ""}
           </span>
           <button
@@ -195,9 +230,13 @@ export function TemplatePicker({
 
       {shown.length === 0 ? (
         <p className="py-6 text-center text-sm text-slate-500">
-          {favOnly && !q
-            ? "No favourites yet — tap the heart on a design to save it."
-            : "No designs match your search."}
+          {animatedOnly
+            ? filtering
+              ? "No animated designs match."
+              : `No animated designs under ${categoryLabel(active!)} yet.`
+            : favOnly && !q
+              ? "No favourites yet — tap the heart on a design to save it."
+              : "No designs match your search."}
         </p>
       ) : (
         <div className="grid gap-3 sm:grid-cols-3">
@@ -221,6 +260,15 @@ export function TemplatePicker({
                 >
                   <div className="relative mb-2 h-28 overflow-hidden rounded-lg">
                     <CoverArt art={art ?? "plain"} palette={palette} className="absolute inset-0" />
+                    {t.animated ? (
+                      <span
+                        title="Curated to be shown off animated"
+                        className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-white/85 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700 shadow-sm backdrop-blur-sm"
+                      >
+                        <Sparkles className="size-3" />
+                        Animated
+                      </span>
+                    ) : null}
                     <div className="absolute inset-0 flex items-center justify-center p-3">
                       <div
                         className="w-full rounded-md px-2 py-2.5 text-center shadow-sm"
