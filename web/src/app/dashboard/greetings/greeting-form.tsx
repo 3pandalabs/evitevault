@@ -236,7 +236,12 @@ export function GreetingForm({
     accent,
     frame,
     artPlacement,
-    fonts,
+    // Until the host actually picks a font, `fonts` just follows whichever
+    // template is selected (the effect above) — that auto-sync fires after
+    // this snapshot's first capture (templates load async), and including
+    // the raw value here made every greeting look permanently "unsaved" the
+    // moment templates arrived, blocking Send/Schedule for no real edit.
+    fonts: fontsTouched.current ? fonts : null,
   });
   const [savedSnapshot, setSavedSnapshot] = useState(currentSnapshot);
   const [justSaved, setJustSaved] = useState(false);
