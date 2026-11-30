@@ -33,6 +33,7 @@ export default function EditGreetingPage() {
           bodyFont: g.themeOverrides?.fonts?.body ?? null,
           accent: g.themeOverrides?.palette?.accent ?? null,
           frame: g.themeOverrides?.card?.frame ?? null,
+          artPlacement: g.themeOverrides?.card?.artPlacement ?? null,
         });
       })
       .catch((err) => {

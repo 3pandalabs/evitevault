@@ -13,7 +13,7 @@ import {
   type ThemeOverrides,
 } from "@/lib/api/host";
 import { ensureCardFonts, loadImage, loadQrCode, rasterizeSvg } from "@/lib/card/assets";
-import { heroArtSize, renderCardToBlob, type CardFonts } from "@/lib/card/render";
+import { artRasterSize, renderCardToBlob, type CardFonts } from "@/lib/card/render";
 import {
   FRAME_LABELS,
   RATIO_LABELS,
@@ -227,7 +227,7 @@ export function CardEditor({
   const renderExport = useCallback(async () => {
     await ensureCardFonts([fonts.heading, fonts.body]);
 
-    const { width, height } = heroArtSize(design);
+    const { width, height } = artRasterSize(design);
     const artSvg = document.getElementById("card-export-art")?.querySelector("svg");
     const [photo, artImg, qr] = await Promise.all([
       photoSrc ? loadImage(photoSrc).catch(() => null) : Promise.resolve(null),
@@ -567,6 +567,23 @@ export function CardEditor({
             value={art}
             onChange={setArt}
           />
+          {design.frame !== "full" ? (
+            <label className="flex items-start gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 rounded border-slate-300"
+                checked={design.artPlacement === "full"}
+                onChange={(e) => patch({ artPlacement: e.target.checked ? "full" : "hero" })}
+              />
+              <span>
+                Extend the pattern across the whole card
+                <span className="block text-xs text-slate-500">
+                  Off: the pattern fills just the photo frame. On: it becomes the card&apos;s
+                  background, with the frame as an outline on top.
+                </span>
+              </span>
+            </label>
+          ) : null}
           <div className="space-y-1.5">
             <Label htmlFor="card-accent">Accent colour</Label>
             <div className="flex items-center gap-2">

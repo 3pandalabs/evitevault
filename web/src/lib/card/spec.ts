@@ -21,6 +21,16 @@ export type CardDesign = {
   align: TextAlign;
   photo: { zoom: number; offsetX: number; offsetY: number };
   overlay: number;
+  /**
+   * Where the cover artwork's pattern lives. "hero" (default) confines it to
+   * the arch/circle/rounded frame, with a flat palette.bg everywhere else —
+   * the original look. "full" extends the same pattern across the whole
+   * card as a continuous backdrop; the frame becomes just an outline on top
+   * of it, and an uploaded photo still wins inside the frame either way.
+   * Meaningless for frame "full", which is already a full-bleed photo/scrim.
+   * Stored and validated server-side — see cardSchema in api/src/lib/theme.ts.
+   */
+  artPlacement: "hero" | "full";
   eyebrow: string;
   showMessage: boolean;
   showQr: boolean;
@@ -81,6 +91,7 @@ export const DEFAULT_CARD: CardDesign = {
   align: "center",
   photo: { zoom: 1, offsetX: 0, offsetY: 0 },
   overlay: 0.35,
+  artPlacement: "hero",
   eyebrow: "You're invited",
   showMessage: true,
   showQr: true,
