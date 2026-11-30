@@ -319,7 +319,9 @@ export function CardEditor({
       {/* Preview */}
       <div className="lg:self-start">
         <div className="relative mx-auto max-w-[440px]">
-          {template?.animated ? <AnimatedBackdrop category={template.category} /> : null}
+          {template?.animated ? (
+            <AnimatedBackdrop category={template.category} seed={event.id} />
+          ) : null}
           <CardCanvas
             design={design}
             palette={palette}
