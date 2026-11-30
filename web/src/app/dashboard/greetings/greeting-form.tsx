@@ -264,7 +264,7 @@ export function GreetingForm({
         // when overridden.
         themeOverrides: {
           ...(art ? { art } : {}),
-          ...(accent ? { palette: { accent } } : {}),
+          ...(accent ? { palette: { accent, text: accent } } : {}),
           ...(frame || artPlacement
             ? {
                 card: {
@@ -290,7 +290,11 @@ export function GreetingForm({
   // The card preview reads the chosen template's look plus the live form
   // fields. showQr is forced off — a greeting has no link to encode.
   const previewPalette: CardPalette | null = selectedTemplate
-    ? { ...selectedTemplate.theme.palette, accent: accent ?? selectedTemplate.theme.palette.accent }
+    ? {
+        ...selectedTemplate.theme.palette,
+        accent: accent ?? selectedTemplate.theme.palette.accent,
+        text: accent ?? selectedTemplate.theme.palette.text,
+      }
     : null;
   const previewFonts = fonts;
   // No eyebrow on a greeting — the template's "Thanksgiving dinner"/"You're
@@ -568,7 +572,8 @@ export function GreetingForm({
                   <div>
                     <Label>Colour</Label>
                     <p className="text-xs text-slate-500">
-                      Recolours the accent — the buttons, rule and highlights.
+                      Recolours the card — the title and message text, plus the accent, buttons and
+                      rule.
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">

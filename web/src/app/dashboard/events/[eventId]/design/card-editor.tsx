@@ -113,6 +113,7 @@ export function CardEditor({
       }),
       ...(storedOverrides.palette ?? {}),
       accent,
+      text: accent,
     }),
     // storedOverrides is re-read from the loaded event and never mutated here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -249,7 +250,7 @@ export function CardEditor({
       ...storedOverrides,
       art,
       fonts,
-      palette: { ...(storedOverrides.palette ?? {}), accent },
+      palette: { ...(storedOverrides.palette ?? {}), accent, text: accent },
       card: design,
     };
   }
@@ -587,7 +588,7 @@ export function CardEditor({
             </label>
           ) : null}
           <div className="space-y-1.5">
-            <Label htmlFor="card-accent">Accent colour</Label>
+            <Label htmlFor="card-accent">Accent &amp; text colour</Label>
             <div className="flex items-center gap-2">
               <input
                 id="card-accent"
