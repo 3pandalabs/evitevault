@@ -196,6 +196,10 @@ export type Template = {
   name: string;
   description: string | null;
   category: string;
+  // Editorial tag — curated to be shown off animated (api/src/db/seed.ts).
+  // Every design can carry motion regardless; this only drives the picker's
+  // "Animated only" filter.
+  animated: boolean;
   theme: {
     palette: { bg: string; surface: string; text: string; muted: string; accent: string; accentText: string };
     fonts: { heading: string; body: string };

@@ -134,6 +134,13 @@
       "when": 1795975099252,
       "tag": "0018_scheduled_sends",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796060203496,
+      "tag": "0019_template_animated_flag",
+      "breakpoints": true
     }
   ]
 }

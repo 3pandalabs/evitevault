@@ -13,6 +13,12 @@ type SeedTemplate = {
   description: string;
   category: string;
   sortOrder: number;
+  // Editorial tag — curated templates meant to be shown off animated, so the
+  // web picker can filter to "Animated only" within a category. Every design
+  // can carry motion regardless (lib/card/motion.ts), so leaving this unset
+  // (false) doesn't mean "no animation available", just "not the pick for
+  // the animated filter". Add more by setting this true as they're made.
+  animated?: boolean;
   // Card composition is added from CARDS below rather than written here — see
   // the comment on that map.
   theme: Omit<Theme, "card">;
@@ -1175,15 +1181,17 @@ if (missingCards.length) {
 
 for (const t of TEMPLATES) {
   const theme = { ...t.theme, card: CARDS[t.key] };
+  const animated = t.animated ?? false;
   await db
     .insert(eventTemplates)
-    .values({ ...t, theme, isSystem: true, createdBy: null })
+    .values({ ...t, theme, animated, isSystem: true, createdBy: null })
     .onConflictDoUpdate({
       target: eventTemplates.key,
       set: {
         name: t.name,
         description: t.description,
         category: t.category,
+        animated,
         theme,
         sortOrder: t.sortOrder,
       },
