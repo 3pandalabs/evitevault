@@ -662,7 +662,10 @@ export function GreetingForm({
           {previewDesign && previewPalette && previewFonts ? (
             <div className="relative space-y-3">
               {selectedTemplate?.animated ? (
-                <AnimatedBackdrop category={selectedTemplate.category} />
+                <AnimatedBackdrop
+                  category={selectedTemplate.category}
+                  seed={greetingId ?? selectedTemplate.id}
+                />
               ) : null}
               <p className="text-sm font-medium text-slate-700">Card preview</p>
               <GreetingCard

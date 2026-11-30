@@ -10,14 +10,24 @@
 // no uploaded clip — a 404 on the presigned URL just means no backdrop.
 
 import { useEffect, useState } from "react";
-import { animatedBgKey, presignDownload } from "@/lib/api/host";
+import { presignDownload } from "@/lib/api/host";
+import { animatedBgKey, pickAnimatedBgVariant } from "@/lib/animatedBg";
 
-export function AnimatedBackdrop({ category }: { category: string }) {
+export function AnimatedBackdrop({
+  category,
+  seed,
+}: {
+  category: string;
+  /** The event/greeting's own id — picks one of five clips deterministically,
+   *  so it matches the public page and doesn't change on a refresh. */
+  seed: string;
+}) {
   const [url, setUrl] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    presignDownload(animatedBgKey(category))
+    const variant = pickAnimatedBgVariant(category, seed);
+    presignDownload(animatedBgKey(category, variant))
       .then((d) => {
         if (!cancelled) setUrl(d.url);
       })
@@ -27,7 +37,7 @@ export function AnimatedBackdrop({ category }: { category: string }) {
     return () => {
       cancelled = true;
     };
-  }, [category]);
+  }, [category, seed]);
 
   if (!url) return null;
 

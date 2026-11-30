@@ -123,6 +123,40 @@ export function isAnimatedBgKey(key: string): boolean {
   return /^templates\/animated-bg\/[a-z0-9-]+\/[a-z0-9-]+\.mp4$/i.test(key);
 }
 
+// Every clip actually uploaded per category (see api/upload-animated-bg.mjs in
+// git history) — "background" plus four named variants. Hardcoded rather than
+// listed from R2 on every request: the set only changes when someone uploads
+// more and edits this, which is the same place animatedBgKey's prefix lives.
+export const ANIMATED_BG_VARIANTS: Record<string, string[]> = {
+  baby: ["background", "bunting-flowe", "nursery-sky", "pastel-rainbo", "watercolor-an"],
+  birthday: ["background", "balloons-clouds", "cake-sprinkles", "candle-sparkle", "streamers-light"],
+  business: ["background", "geometric-minim", "navy-gold-wave", "network-dots", "skyline-sunrise"],
+  christmas: ["background", "fireplace-stoc", "lantern-snow", "ornaments-ligh", "snow-globe"],
+  festival: ["background", "holi-colors", "marigold-garlan", "rangoli-bloom", "temple-bells"],
+  housewarming: ["background", "fireplace-b", "garden-path", "gold-house", "griha-prave"],
+  newyear: ["background", "champagne-bubble", "confetti-skyline", "midnight-clock", "sparklers-glitte"],
+  party: ["background", "balloons-fairy-lig", "confetti-streamers", "disco-neon", "spotlights-sangeet"],
+  thanksgiving: ["background", "autumn-tree", "harvest-wre", "rustic-tabl", "wheat-candl"],
+  wedding: ["background", "garden-dusk", "gold-arch", "mandap-florals", "silk-drapes"],
+};
+
+/**
+ * Which of a category's clips a given event/greeting shows — deterministic
+ * per `seed` (its own id), not random per page load or per viewer, so the
+ * host's dashboard preview and every guest's view of the same invitation
+ * agree, and the choice doesn't flicker on a refresh. A simple string hash is
+ * enough: nothing here needs to be unpredictable, only stable and roughly
+ * even across the five options. Mirrored client-side in
+ * web/src/lib/animatedBg.ts — keep the two in step.
+ */
+export function pickAnimatedBgVariant(category: string, seed: string): string {
+  const variants = ANIMATED_BG_VARIANTS[category];
+  if (!variants || variants.length === 0) return "background";
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  return variants[hash % variants.length];
+}
+
 // The rendered card for a scheduled "send later" greeting, frozen at schedule
 // time. Under the greeting's own prefix, so deleteGreetingObjects and the
 // ownership-by-prefix checks cover it with no extra code.

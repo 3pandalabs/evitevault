@@ -520,11 +520,6 @@ export const presignDownload = (key: string) =>
     body: JSON.stringify({ key }),
   });
 
-// The R2 key for a template category's animated background video — mirrors
-// animatedBgKey in api/src/plugins/r2.ts. A shared template asset, not any
-// one host's data, so any signed-in host can presign-download it.
-export const animatedBgKey = (category: string) => `templates/animated-bg/${category}/background.mp4`;
-
 export const listEvents = () => hostFetch<{ events: EventSummary[] }>("/events");
 export const getEvent = (id: string) => hostFetch<EventSummary & Record<string, unknown>>(`/events/${id}`);
 export const listGuests = (id: string) => hostFetch<{ guests: GuestRow[] }>(`/events/${id}/guests`);
