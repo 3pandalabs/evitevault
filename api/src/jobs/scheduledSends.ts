@@ -2,6 +2,7 @@ import { and, asc, eq, lte } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { greetings, scheduledSends } from "../db/schema.js";
 import { buildGreetingEmail } from "../lib/emails/greeting.js";
+import { mergeSentRecipients } from "../lib/greetingRecipients.js";
 import { mailerConfigured } from "../lib/mailer.js";
 import { sendGuestMail } from "../lib/testMode/index.js";
 import { deleteObject, getObjectBytes } from "../plugins/r2.js";
@@ -117,6 +118,16 @@ export async function dispatchScheduledSends(log: (msg: string) => void): Promis
           .update(scheduledSends)
           .set({ status: "sent", sentAt: new Date(), error: null })
           .where(eq(scheduledSends.id, row.id));
+        // Record it on the greeting the same way an immediate send does —
+        // otherwise a dispatched card vanished from "Scheduled" without ever
+        // showing up in "Already sent to", leaving no trace it went out at all.
+        await db
+          .update(greetings)
+          .set({
+            sentRecipients: mergeSentRecipients(greeting.sentRecipients ?? [], row.recipients),
+            updatedAt: new Date(),
+          })
+          .where(eq(greetings.id, row.greetingId));
         // The stored card has done its job; don't leave it in the bucket.
         if (row.imageKey) await deleteObject(row.imageKey).catch(() => {});
         summary.sent += 1;
