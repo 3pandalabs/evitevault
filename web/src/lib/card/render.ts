@@ -137,18 +137,25 @@ export function photoOverflow(
 }
 
 /**
- * The hero's pixel size for the current design. The cover artwork is a wide
- * banner (coverArt's 800×300 viewBox, `slice`): rasterising it at the hero's own
- * dimensions lets the SVG crop itself once, into the shape it will actually
- * occupy. Rasterising at the full card size instead — which is what this used to
- * do — made the banner fill a 4:5 portrait and then get cropped a *second* time
- * by drawCovered, leaving a narrow off-centre sliver of the motif (two stray
- * arcs where a wreath should be). Callers pass this to `rasterizeSvg`.
+ * The size to rasterise the cover artwork at, for the "hero" placement
+ * (confined inside the arch/circle/rounded frame — see drawHero's contain-fit
+ * for the "full photo" frame exception).
+ *
+ * Rasterises at the artwork's OWN 800:300 aspect (coverArt's fixed viewBox),
+ * not the hero box's — sizing the bitmap to the frame's own shape baked the
+ * frame's crop into the PNG before the canvas draw ever ran, so the later
+ * contain-fit in drawHero had nothing left to un-crop; the SVG's own
+ * `preserveAspectRatio="slice"` had already cut the motif down to whatever
+ * shape it was rasterised at. Letting the SVG keep its native proportions and
+ * doing the fit (contain, not cover) at draw time is what actually shows the
+ * whole motif. Sized to the hero box's larger dimension so neither axis gets
+ * upscaled after the contain-fit shrinks it back down.
  */
 export function heroArtSize(design: CardDesign): { width: number; height: number } {
   const { width: W, height: H } = CARD_SIZES[design.ratio];
   const r = heroRect(design, W, H);
-  return { width: Math.round(r.w), height: Math.round(r.h) };
+  const width = Math.max(r.w, r.h / ART_VIEWBOX_RATIO);
+  return { width: Math.round(width), height: Math.round(width * ART_VIEWBOX_RATIO) };
 }
 
 // The cover artwork's own viewBox (lib/coverArt.tsx: `viewBox="0 0 800 300"`,
@@ -229,7 +236,18 @@ function drawHero(ctx: CanvasRenderingContext2D, input: CardInput, r: Rect, W: n
     // clip at the right scale and position — drawing the art again here,
     // from a differently-sized bitmap, would double it up misaligned.
   } else if (assets.art) {
-    drawCovered(ctx, assets.art, r, { zoom: 1, offsetX: 0, offsetY: 0 });
+    // Contained, not cropped: the motif keeps its own proportions and fits
+    // whole inside the chosen shape (arch/circle/rounded), the shape's own
+    // background showing through any letterboxed margin — rather than the
+    // old cover-fit, which crops an arbitrary slice out of a design that was
+    // composed to be seen whole. "Full photo" is the one frame that still
+    // wants the art filling edge to edge, since that frame IS the whole card.
+    if (design.frame === "full") {
+      drawCovered(ctx, assets.art, r, { zoom: 1, offsetX: 0, offsetY: 0 });
+    } else {
+      const contained = fitRectToAspect(r, assets.art);
+      drawCovered(ctx, assets.art, contained, { zoom: 1, offsetX: 0, offsetY: 0 });
+    }
   } else {
     ctx.fillStyle = palette.accent;
     ctx.globalAlpha = 0.18;

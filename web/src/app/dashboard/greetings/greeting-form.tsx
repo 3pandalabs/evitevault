@@ -3,6 +3,7 @@
 import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { AnimatedBackdrop } from "../animated-backdrop";
 import {
   listTemplates,
   updateGreeting,
@@ -236,7 +237,12 @@ export function GreetingForm({
     accent,
     frame,
     artPlacement,
-    fonts,
+    // Until the host actually picks a font, `fonts` just follows whichever
+    // template is selected (the effect above) — that auto-sync fires after
+    // this snapshot's first capture (templates load async), and including
+    // the raw value here made every greeting look permanently "unsaved" the
+    // moment templates arrived, blocking Send/Schedule for no real edit.
+    fonts: fontsTouched.current ? fonts : null,
   });
   const [savedSnapshot, setSavedSnapshot] = useState(currentSnapshot);
   const [justSaved, setJustSaved] = useState(false);
@@ -654,7 +660,10 @@ export function GreetingForm({
             pinned. This is the image the greeting becomes. */}
         <div className="lg:sticky lg:top-20 lg:self-start">
           {previewDesign && previewPalette && previewFonts ? (
-            <div className="space-y-3">
+            <div className="relative space-y-3">
+              {selectedTemplate?.animated ? (
+                <AnimatedBackdrop category={selectedTemplate.category} />
+              ) : null}
               <p className="text-sm font-medium text-slate-700">Card preview</p>
               <GreetingCard
                 design={previewDesign}
