@@ -102,7 +102,24 @@ export default async function InvitationPage({ params, searchParams }: PageProps
         </div>
       ) : null}
 
-      <main className="ev-themed min-h-screen" style={style}>
+      <main className="ev-themed relative min-h-screen" style={style}>
+        {/* A looping backdrop behind the whole page — only for templates curated
+            "animated" (api/src/db/seed.ts), one clip per occasion category. Muted
+            and fixed so it never competes with content or scrolls oddly; a dark
+            wash keeps it from fighting the page's own text contrast. */}
+        {event.animatedBackgroundUrl ? (
+          <div className="fixed inset-0 -z-10 overflow-hidden" aria-hidden>
+            <video
+              src={event.animatedBackgroundUrl}
+              autoPlay
+              muted
+              loop
+              playsInline
+              className="h-full w-full object-cover"
+            />
+            <div className="absolute inset-0 bg-black/20" />
+          </div>
+        ) : null}
         {/* Envelope opening on first visit; never on a host preview, never with reduced motion. */}
         {!event.preview ? <EnvelopeIntro slug={event.slug} title={event.title} /> : null}
         {/* Cover art. Deliberately a plain <img>, not next/image: the src is a

@@ -3,6 +3,7 @@
 import { Download, ExternalLink, ImageUp, Loader2, RotateCcw, Save, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
+import { AnimatedBackdrop } from "../../../animated-backdrop";
 import {
   presignDownload,
   updateEvent,
@@ -317,7 +318,8 @@ export function CardEditor({
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
       {/* Preview */}
       <div className="lg:self-start">
-        <div className="mx-auto max-w-[440px]">
+        <div className="relative mx-auto max-w-[440px]">
+          {template?.animated ? <AnimatedBackdrop category={template.category} /> : null}
           <CardCanvas
             design={design}
             palette={palette}

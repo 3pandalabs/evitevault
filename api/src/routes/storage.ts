@@ -9,6 +9,7 @@ import {
   extForType,
   greetingIdForKey,
   isAllowedImageType,
+  isAnimatedBgKey,
   presignDownload,
   presignUpload,
   shareCardKey,
@@ -85,6 +86,12 @@ export async function storageRoutes(app: FastifyInstance) {
       const greetingId = greetingIdForKey(key);
       if (greetingId) {
         if (!(await loadOwnedGreeting(greetingId, req.userId!, reply))) return;
+        return { url: await presignDownload(key) };
+      }
+
+      // A shared template asset (an animated background), not any one host's
+      // data — any signed-in host may read it, no ownership check needed.
+      if (isAnimatedBgKey(key)) {
         return { url: await presignDownload(key) };
       }
 

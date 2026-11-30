@@ -107,6 +107,22 @@ export function greetingIdForKey(key: string): string | null {
   return m ? m[1] : null;
 }
 
+// A looping background video for an "animated" template's occasion category
+// (api/src/db/seed.ts TEMPLATES[].animated, uploaded by a one-off script —
+// see git history for api/upload-animated-bg.mjs). Shared across every host
+// and every template in that category, not owned by any one resource, so it
+// lives under its own top-level prefix rather than events/ or greetings/.
+export function animatedBgKey(category: string, slug = "background"): string {
+  return `templates/animated-bg/${category}/${slug}.mp4`;
+}
+
+// Guards /storage/presign-download: lets any authenticated host read these
+// (they're public template assets, not host data), without the per-resource
+// ownership checks events/greetings keys need.
+export function isAnimatedBgKey(key: string): boolean {
+  return /^templates\/animated-bg\/[a-z0-9-]+\/[a-z0-9-]+\.mp4$/i.test(key);
+}
+
 // The rendered card for a scheduled "send later" greeting, frozen at schedule
 // time. Under the greeting's own prefix, so deleteGreetingObjects and the
 // ownership-by-prefix checks cover it with no extra code.

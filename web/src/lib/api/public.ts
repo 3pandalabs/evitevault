@@ -24,6 +24,13 @@ export type PublicEvent = {
   /** The host's paid video invite, shown at the top of the page. Null when none. */
   videoInviteUrl?: string | null;
   /**
+   * A looping background video for the template's occasion category — only
+   * set when the chosen template is curated "animated" (api/src/db/seed.ts).
+   * Not the paid video invite above: this is decorative chrome behind the
+   * whole page, free, and the same clip every event in that category shares.
+   */
+  animatedBackgroundUrl?: string | null;
+  /**
    * Cash gifts: present only when a guest may send one. Never carries who gave
    * or how much (amounts are host-only).
    */

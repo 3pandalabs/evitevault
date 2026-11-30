@@ -32,6 +32,7 @@ import { mailerConfigured, sendMail } from "../lib/mailer.js";
 import { resolveTheme } from "../lib/theme.js";
 import { env } from "../env.js";
 import {
+  animatedBgKey,
   extForType,
   guestbookImageKey,
   isAllowedImageType,
@@ -53,13 +54,21 @@ import {
 const slugParams = z.object({ slug: z.string().min(12).max(200) });
 const tokenQuery = z.object({ t: z.string().uuid().optional() });
 
-type EventWithTemplate = { event: Event; templateTheme: unknown; hostName: string | null };
+type EventWithTemplate = {
+  event: Event;
+  templateTheme: unknown;
+  templateCategory: string | null;
+  templateAnimated: boolean | null;
+  hostName: string | null;
+};
 
 async function loadPublishedEvent(slug: string): Promise<EventWithTemplate | null> {
   const [row] = await db
     .select({
       event: events,
       templateTheme: eventTemplates.theme,
+      templateCategory: eventTemplates.category,
+      templateAnimated: eventTemplates.animated,
       hostName: users.displayName,
     })
     .from(events)
@@ -79,6 +88,8 @@ async function loadEventBySlug(slug: string): Promise<EventWithTemplate | null> 
     .select({
       event: events,
       templateTheme: eventTemplates.theme,
+      templateCategory: eventTemplates.category,
+      templateAnimated: eventTemplates.animated,
       hostName: users.displayName,
     })
     .from(events)
@@ -201,6 +212,14 @@ async function toPublicEvent(row: EventWithTemplate, guest: Guest | null) {
     // NEVER who gave or how much: amounts are host-only.
     gifts: await publicGifts(event),
     theme: resolveTheme(row.templateTheme, event.themeOverrides),
+    // A looping background video, only for templates curated as "animated"
+    // (api/src/db/seed.ts) — one per occasion category, uploaded separately
+    // (see animatedBgKey). Not checked for existence: a category without one
+    // just 404s client-side, which the page treats the same as "no video".
+    animatedBackgroundUrl:
+      row.templateAnimated && row.templateCategory
+        ? await presignDownload(animatedBgKey(row.templateCategory)).catch(() => null)
+        : null,
     rsvp: {
       deadline: event.rsvpDeadline,
       closed: rsvpClosed,
