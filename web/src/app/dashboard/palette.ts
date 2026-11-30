@@ -47,7 +47,7 @@ export const HUES: Record<Hue, HueClasses> = {
     dot: "bg-violet-500",
     border: "border-violet-600",
     stroke: "stroke-violet-500",
-    sticker: "bg-violet-200 text-zinc-900",
+    sticker: "bg-violet-100 text-violet-900",
     fill: "fill-violet-400",
   },
   rose: {
@@ -59,7 +59,7 @@ export const HUES: Record<Hue, HueClasses> = {
     dot: "bg-rose-500",
     border: "border-rose-600",
     stroke: "stroke-rose-500",
-    sticker: "bg-rose-200 text-zinc-900",
+    sticker: "bg-rose-100 text-rose-900",
     fill: "fill-rose-400",
   },
   amber: {
@@ -71,7 +71,7 @@ export const HUES: Record<Hue, HueClasses> = {
     dot: "bg-amber-500",
     border: "border-amber-600",
     stroke: "stroke-amber-500",
-    sticker: "bg-amber-200 text-zinc-900",
+    sticker: "bg-amber-100 text-amber-900",
     fill: "fill-amber-400",
   },
   emerald: {
@@ -83,7 +83,7 @@ export const HUES: Record<Hue, HueClasses> = {
     dot: "bg-emerald-500",
     border: "border-emerald-600",
     stroke: "stroke-emerald-500",
-    sticker: "bg-emerald-200 text-zinc-900",
+    sticker: "bg-emerald-100 text-emerald-900",
     fill: "fill-emerald-400",
   },
   sky: {
@@ -95,7 +95,7 @@ export const HUES: Record<Hue, HueClasses> = {
     dot: "bg-sky-500",
     border: "border-sky-600",
     stroke: "stroke-sky-500",
-    sticker: "bg-sky-200 text-zinc-900",
+    sticker: "bg-sky-100 text-sky-900",
     fill: "fill-sky-400",
   },
   teal: {
@@ -107,7 +107,7 @@ export const HUES: Record<Hue, HueClasses> = {
     dot: "bg-teal-500",
     border: "border-teal-600",
     stroke: "stroke-teal-500",
-    sticker: "bg-teal-200 text-zinc-900",
+    sticker: "bg-teal-100 text-teal-900",
     fill: "fill-teal-400",
   },
 };
@@ -175,33 +175,32 @@ export const RSVP_LABEL: Record<RsvpStatus, string> = {
 
 /** Ink: the thick outline and hard offset shadow that make things read as stickers. */
 export const INK = {
-  border: "border-2 border-zinc-900",
-  shadowSm: "shadow-[2px_2px_0_0_rgb(24_24_27)]",
-  shadow: "shadow-[4px_4px_0_0_rgb(24_24_27)]",
-  shadowLg: "shadow-[6px_6px_0_0_rgb(24_24_27)]",
+  border: "border border-zinc-200",
+  shadowSm: "shadow-sm",
+  shadow: "shadow-sm",
+  shadowLg: "shadow-md",
 } as const;
 
 /** A white sticker card: ink outline + hard shadow. Every panel and card. */
-export const STICKER = "rounded-2xl border-2 border-zinc-900 bg-white shadow-[4px_4px_0_0_rgb(24_24_27)]";
+export const STICKER = "rounded-2xl border border-zinc-200 bg-white shadow-sm";
 
 /** Tactile press: lifts on hover, squashes into its shadow on press. Off for reduced motion. */
 export const PRESS =
-  "transition-[transform,box-shadow] duration-150 ease-out hover:-translate-y-0.5 hover:shadow-[6px_6px_0_0_rgb(24_24_27)] active:translate-x-[3px] active:translate-y-[3px] active:shadow-[1px_1px_0_0_rgb(24_24_27)] motion-reduce:transition-none motion-reduce:hover:translate-y-0";
+  "transition-[transform,box-shadow] duration-150 ease-out hover:-translate-y-0.5 hover:shadow-md motion-reduce:transition-none motion-reduce:hover:translate-y-0";
 
 /** Bigger, playful version for the create tiles: lift + a little tilt. */
-export const PRESS_TILT =
-  "transition-[transform,box-shadow] duration-200 ease-out hover:-translate-y-1 hover:-rotate-1 hover:shadow-[8px_8px_0_0_rgb(24_24_27)] active:translate-x-[3px] active:translate-y-[3px] active:rotate-0 active:shadow-[1px_1px_0_0_rgb(24_24_27)] motion-reduce:transition-none motion-reduce:hover:translate-y-0 motion-reduce:hover:rotate-0";
+export const PRESS_TILT = PRESS;
 
 /** Small ink-outlined sticker label (countdown, status, "new"). Pair with a hue's `sticker`. */
 export const STICKER_CHIP =
-  "inline-flex items-center gap-1 rounded-full border-2 border-zinc-900 px-2.5 py-0.5 text-xs font-bold whitespace-nowrap shadow-[2px_2px_0_0_rgb(24_24_27)]";
+  "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap";
 
 /**
  * The signed-in page backdrop: a pastel sunset (amber, pink, violet, sky at the
  * -100/-200 stops) with a drifting confetti layer drawn by <StudioBackdrop/>
  * (dashboard/studio.tsx) from CONFETTI below. Replaces the 2026-11-28 mesh.
  */
-export const PAGE_BG = "bg-gradient-to-br from-amber-100 via-pink-200 to-violet-200";
+export const PAGE_BG = "bg-gradient-to-br from-rose-50 via-white to-violet-50";
 
 /** Confetti shapes' fills (the backdrop, the hero, the publish burst). */
 export const CONFETTI = [
@@ -237,16 +236,16 @@ export const CONFETTI_BG = [
 ] as const;
 
 /** The header: solid white with an ink rule, so it reads like the top of a poster. */
-export const HEADER_BG = "bg-white/95 backdrop-blur border-b-2 border-zinc-900";
+export const HEADER_BG = "bg-white/95 backdrop-blur border-b border-zinc-200";
 
 /** The home hero: a saturated party gradient carrying white text (each stop >= 4.5:1). */
-export const HERO_BG = "bg-gradient-to-br from-violet-700 via-fuchsia-600 to-rose-600 text-white";
+export const HERO_BG = "bg-gradient-to-br from-violet-700 to-fuchsia-700 text-white";
 
 /** The header Create button: a sunny sticker. */
-export const CREATE_BUTTON = "bg-amber-300 text-zinc-900 hover:bg-amber-200";
+export const CREATE_BUTTON = "bg-violet-600 text-white hover:bg-violet-700";
 
 /** Page-title highlighter swash behind the h1 (sunny yellow under ink). */
-export const TITLE_SWASH = "bg-[linear-gradient(transparent_58%,var(--color-amber-300)_58%,var(--color-amber-300)_92%,transparent_92%)]";
+export const TITLE_SWASH = "";
 
 /** Countdown sticker colour by how soon. */
 export const COUNTDOWN_HUE = {

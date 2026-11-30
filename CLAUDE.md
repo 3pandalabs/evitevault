@@ -67,7 +67,11 @@ identity automatically).
 
 `/dashboard/*` (and `/login`, `/cohost`, password reset) is the host's own
 **party studio**, not an admin panel. History: "complicated and very festive"
-→ plain grey ("even worse") → white sheet on a mesh ("dull", "go mad") → this.
+→ plain grey ("even worse") → white sheet on a mesh ("dull", "go mad") → loud sticker studio ("went too far") →
+**toned down 2026-11-29: "festive but decent"**. Keep the colour, mini-invitation cards,
+hero and balloons; NO ink outlines, hard offset shadows, tilted stickers or
+drifting backdrop. Hairline zinc-200 borders, shadow-sm/md, -100 pastel chips,
+faint static confetti on a rose-50→violet-50 wash.
 
 - **One design module.** All colours and tokens live in
   `web/src/app/dashboard/palette.ts`: six hues (violet, rose, amber, emerald,

@@ -43,9 +43,9 @@ export function PageHeader({
       <div className={cn("flex flex-wrap items-end justify-between gap-4", back && "mt-4")}>
         <div className="min-w-0">
           {eyebrow ? (
-            <p className={cn(STICKER_CHIP, HUES.violet.sticker, "-rotate-2")}>{eyebrow}</p>
+            <p className={cn(STICKER_CHIP, HUES.violet.sticker)}>{eyebrow}</p>
           ) : null}
-          <h1 className="mt-2 text-3xl font-black tracking-tight text-zinc-900 sm:text-4xl">
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-zinc-900 sm:text-4xl">
             <span className={cn("box-decoration-clone px-1", TITLE_SWASH)}>{title}</span>
           </h1>
           {description ? <p className="mt-2 max-w-2xl text-sm leading-6 font-medium text-zinc-800">{description}</p> : null}
@@ -98,7 +98,7 @@ export function Panel({
               {Icon ? (
                 <span
                   className={cn(
-                    "flex size-9 shrink-0 -rotate-3 items-center justify-center rounded-xl border-2 border-zinc-900",
+                    "flex size-9 shrink-0 items-center justify-center rounded-xl border border-zinc-200",
                     tone === "danger" ? "bg-red-600 text-white" : HUES[hue].tile,
                   )}
                 >
@@ -133,7 +133,7 @@ export function EmptyState({
   return (
     <div className={cn(STICKER, "border-dashed px-6 py-10 text-center")}>
       {Icon ? (
-        <span className={cn("mx-auto mb-3 flex size-12 -rotate-6 items-center justify-center rounded-2xl border-2 border-zinc-900", HUES[hue].tile, INK.shadowSm)}>
+        <span className={cn("mx-auto mb-3 flex size-12 items-center justify-center rounded-2xl border border-zinc-200", HUES[hue].tile, INK.shadowSm)}>
           <Icon className="size-5" />
         </span>
       ) : null}
@@ -238,7 +238,7 @@ export function Segmented<T extends string>({
             aria-selected={active}
             onClick={() => onChange(o.value)}
             className={cn(
-              "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border-2 border-zinc-900 px-3.5 text-sm font-semibold transition-[background-color,transform] motion-safe:active:scale-95",
+              "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-zinc-200 px-3.5 text-sm font-semibold transition-[background-color,transform] motion-safe:active:scale-95",
               active ? cn(h.solid, INK.shadowSm) : "bg-white text-zinc-800 hover:bg-zinc-50",
             )}
           >

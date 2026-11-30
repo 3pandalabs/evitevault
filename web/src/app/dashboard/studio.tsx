@@ -57,7 +57,7 @@ export function StudioBackdrop() {
   ] as const;
   return (
     <div aria-hidden className={cn("pointer-events-none absolute inset-0 -z-10 overflow-hidden", PAGE_BG)}>
-      <svg className="rv-drift absolute -inset-[140px] h-[calc(100%+280px)] w-[calc(100%+280px)] opacity-60">
+      <svg className="absolute inset-0 size-full opacity-[0.18]">
         <defs>
           <pattern id="rv-confetti" width="260" height="260" patternUnits="userSpaceOnUse">
             {shapes.map(([kind, x, y, r, c], i) => (
@@ -209,7 +209,7 @@ export function CountdownChip({
 }) {
   const c = countdown(ev, now);
   return (
-    <span className={cn(STICKER_CHIP, HUES[COUNTDOWN_HUE[c.tone]].sticker, "-rotate-3", className)}>
+    <span className={cn(STICKER_CHIP, HUES[COUNTDOWN_HUE[c.tone]].sticker, className)}>
       {c.tone === "now" || c.tone === "soon" ? <span aria-hidden>🎉</span> : null}
       {c.text}
     </span>
@@ -261,7 +261,7 @@ export function RsvpDonut({ ev, size = 76 }: { ev: Tally; size?: number }) {
         <circle cx="21" cy="21" r="12.8" fill="none" className="stroke-zinc-900" strokeWidth="1.2" />
       </svg>
       <span className="absolute inset-0 flex flex-col items-center justify-center leading-none">
-        <span className="text-lg font-black text-zinc-900 tabular-nums">{ev.headcount}</span>
+        <span className="text-lg font-bold text-zinc-900 tabular-nums">{ev.headcount}</span>
         <span className="text-[10px] font-semibold text-zinc-700">going</span>
       </span>
     </div>
@@ -280,7 +280,7 @@ export function AvatarStack({ names, max = 4 }: { names: string[]; max?: number 
           key={i}
           aria-hidden
           className={cn(
-            "-ml-2 flex size-8 items-center justify-center rounded-full border-2 border-zinc-900 text-[11px] font-bold first:ml-0",
+            "-ml-2 flex size-8 items-center justify-center rounded-full border border-zinc-200 text-[11px] font-bold first:ml-0",
             HUES[AVATAR_HUES[i % AVATAR_HUES.length]].pill,
           )}
         >
@@ -288,7 +288,7 @@ export function AvatarStack({ names, max = 4 }: { names: string[]; max?: number 
         </span>
       ))}
       {rest > 0 ? (
-        <span aria-hidden className="-ml-2 flex h-8 min-w-8 items-center justify-center rounded-full border-2 border-zinc-900 bg-white px-1.5 text-[11px] font-bold text-zinc-900">
+        <span aria-hidden className="-ml-2 flex h-8 min-w-8 items-center justify-center rounded-full border border-zinc-200 bg-white px-1.5 text-[11px] font-bold text-zinc-900">
           +{rest}
         </span>
       ) : null}
@@ -304,13 +304,12 @@ export function StatBubbles({
 }) {
   return (
     <ul className="grid grid-cols-4 gap-2 sm:flex sm:flex-wrap sm:gap-4">
-      {items.map((it, i) => (
+      {items.map((it) => (
         <li key={it.label} className="flex min-w-0 flex-col items-center gap-1.5 text-center">
           <span
             className={cn(
-              "flex aspect-square w-full max-w-[76px] items-center justify-center rounded-full border-2 border-zinc-900 text-xl font-black tabular-nums shadow-[3px_3px_0_0_rgb(24_24_27)] sm:w-[76px] sm:text-2xl",
+              "flex aspect-square w-full max-w-[76px] items-center justify-center rounded-full border border-zinc-200 text-xl font-bold tabular-nums shadow-sm sm:w-[76px] sm:text-2xl",
               HUES[it.hue].sticker,
-              i % 2 ? "rotate-2" : "-rotate-2",
             )}
           >
             {it.value}

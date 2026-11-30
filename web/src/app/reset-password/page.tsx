@@ -155,7 +155,7 @@ export default function ResetPasswordPage() {
       className={`flex min-h-screen flex-col items-center justify-center px-6 relative isolate ${geistSans.className}`}
     >
       <StudioBackdrop />
-      <span className="mb-8 inline-flex -rotate-1 items-center rounded-full border-2 border-zinc-900 bg-white px-5 py-2 shadow-[4px_4px_0_0_rgb(24_24_27)]">
+      <span className="mb-8 inline-flex items-center rounded-full border border-zinc-200 bg-white px-5 py-2 shadow-sm">
         <Link href="/" className="text-lg font-semibold text-zinc-900">
           <WordmarkName />
         </Link>

@@ -35,11 +35,11 @@ export function GreetingListCard({ g, onDeleted }: { g: GreetingSummary; onDelet
   }, [g.id, g.templateId, g.themeOverrides]);
 
   return (
-    <article className={cn(STICKER, "flex h-full flex-col overflow-hidden transition-transform duration-200 hover:-translate-y-1 hover:rotate-[0.5deg] motion-reduce:transition-none motion-reduce:hover:transform-none")}>
-      <Link href={`/dashboard/greetings/${g.id}/edit`} aria-label={`Edit ${g.title}`} className="block border-b-2 border-zinc-900">
+    <article className={cn(STICKER, "flex h-full flex-col overflow-hidden transition-shadow duration-200 hover:shadow-md")}>
+      <Link href={`/dashboard/greetings/${g.id}/edit`} aria-label={`Edit ${g.title}`} className="block border-b border-zinc-200">
         <MiniCover look={look} title={g.title} className="h-40">
           <div className="absolute top-3 right-3 left-3 flex items-start justify-between gap-2">
-            <span className={cn(STICKER_CHIP, H.sticker, "-rotate-3 capitalize")}>{g.occasion ?? "Greeting card"}</span>
+            <span className={cn(STICKER_CHIP, H.sticker, "capitalize")}>{g.occasion ?? "Greeting card"}</span>
             <span aria-hidden className="text-2xl drop-shadow-[2px_2px_0_rgb(24_24_27)]">💌</span>
           </div>
         </MiniCover>

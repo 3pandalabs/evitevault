@@ -362,7 +362,7 @@ export default function EventDetailPage() {
     if (next === "overview") params.delete("tab");
     else params.set("tab", next);
     const qs = params.toString();
-    window.history.replaceState(null, "", qs ? `?${qs}` : window.location.pathname);
+    window.history.replaceState(null, qs ? `?${qs}` : window.location.pathname);
   }
 
   if (loadError) {
@@ -531,7 +531,7 @@ export default function EventDetailPage() {
           coverUrl={coverUrl}
           title={event.title}
           size="lg"
-          className="min-h-56 border-b-2 border-zinc-900 sm:min-h-64"
+          className="min-h-56 border-b border-zinc-200 sm:min-h-64"
           subtitle={
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <span className="flex min-w-0 items-start gap-1.5">
@@ -553,7 +553,7 @@ export default function EventDetailPage() {
         >
           <div className="absolute top-3 right-3 left-3 flex flex-wrap items-start justify-between gap-2 sm:top-4 sm:right-4 sm:left-4">
             {statusPill}
-            {phase === "past" ? null : <CountdownChip ev={event} now={now} className="rotate-2" />}
+            {phase === "past" ? null : <CountdownChip ev={event} now={now} />}
           </div>
         </MiniCover>
         <div className="p-4 sm:p-5">
@@ -623,7 +623,7 @@ export default function EventDetailPage() {
                 onClick={() => setTab(t.value)}
                 className={cn(
                   "relative inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border-2 px-3.5 text-sm font-bold transition-[background-color,transform] duration-150 motion-safe:active:scale-95",
-                  on ? cn("border-zinc-900 motion-safe:-translate-y-px", h.sticker, INK.shadowSm) : "border-transparent text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900",
+                  on ? cn("border-transparent", h.sticker, INK.shadowSm) : "border-transparent text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900",
                 )}
               >
                 <t.icon className={cn("size-4 shrink-0", on ? "text-zinc-900" : h.icon)} aria-hidden />
@@ -631,7 +631,7 @@ export default function EventDetailPage() {
                 {t.count ? (
                   <span className={cn("rounded-full px-1.5 text-xs tabular-nums", on ? "bg-white text-zinc-900" : "bg-zinc-100 text-zinc-700")}>{t.count}</span>
                 ) : null}
-                {t.dot ? <span className="size-2 rounded-full border border-zinc-900 bg-rose-500" aria-label="Needs a look" /> : null}
+                {t.dot ? <span className="size-2 rounded-full bg-rose-500" aria-label="Needs a look" /> : null}
               </button>
             );
           })}
@@ -652,8 +652,8 @@ export default function EventDetailPage() {
       <div hidden={!show("overview")} className="space-y-6">
         {next ? (
           <section className={cn("rounded-2xl p-5 sm:p-6", INK.border, INK.shadow, HUES.sky.sticker)}>
-            <p className="inline-flex -rotate-2 rounded-full border-2 border-zinc-900 bg-white px-2.5 py-0.5 text-xs font-bold text-zinc-900">Next step</p>
-            <h2 className="mt-2 text-xl font-black text-zinc-900">{next.title}</h2>
+            <p className="inline-flex rounded-full border border-zinc-200 bg-white px-2.5 py-0.5 text-xs font-bold text-zinc-900">Next step</p>
+            <h2 className="mt-2 text-xl font-bold text-zinc-900">{next.title}</h2>
             <p className="mt-1 max-w-2xl text-sm font-medium text-zinc-800">{next.body}</p>
             <div className="mt-4">{next.action}</div>
           </section>
@@ -703,7 +703,7 @@ export default function EventDetailPage() {
           onClick={() => setTab("extras")}
           className={cn("flex min-h-11 w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-sm font-medium text-zinc-900", INK.border, INK.shadow, HUES.amber.sticker, "transition-transform hover:-translate-y-0.5 motion-reduce:transition-none")}
         >
-          <span className={cn("flex size-9 shrink-0 -rotate-6 items-center justify-center rounded-xl border-2 border-zinc-900", HUES.amber.tile)}>
+          <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-xl border border-zinc-200", HUES.amber.tile)}>
             <Sparkles className="size-4" aria-hidden />
           </span>
           <span className="flex-1">
@@ -951,7 +951,7 @@ export default function EventDetailPage() {
             {/* Only for a published event — a QR pointing at a draft would scan to a 404. */}
             <EventQrCode url={invitationUrl} slug={event.slug} />
             {event.allowPublicRsvp === false ? (
-              <p className="rounded-xl border-2 border-zinc-900 bg-amber-100 px-3 py-2 text-sm text-amber-900">
+              <p className="rounded-xl border border-zinc-200 bg-amber-100 px-3 py-2 text-sm text-amber-900">
                 This event is invitation-only, so scanning the QR code shows the invitation but
                 can&apos;t be used to reply. Turn on &ldquo;anyone with the link can RSVP&rdquo;, or share
                 each guest&apos;s personal link instead.
@@ -1256,7 +1256,7 @@ export default function EventDetailPage() {
 function ExtrasGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-2">
-      <h2 className={cn(STICKER_CHIP, "ml-1 -rotate-1 bg-white text-zinc-900")}>{title}</h2>
+      <h2 className={cn(STICKER_CHIP, "ml-1 bg-white text-zinc-900")}>{title}</h2>
       {children}
     </section>
   );

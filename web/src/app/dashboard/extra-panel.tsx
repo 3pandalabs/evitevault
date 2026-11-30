@@ -55,7 +55,7 @@ export function ExtraPanel({
         className={cn("flex min-h-14 w-full items-center gap-3 rounded-2xl px-4 py-3 text-left sm:px-5", open && cn(h.card, "rounded-b-none border-0"))}
       >
         {Icon ? (
-          <span className={cn("flex size-10 shrink-0 -rotate-6 items-center justify-center rounded-xl border-2 border-zinc-900", h.tile, INK.shadowSm)}>
+          <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl border border-zinc-200", h.tile, INK.shadowSm)}>
             <Icon className="size-4" aria-hidden />
           </span>
         ) : null}
@@ -77,7 +77,7 @@ export function ExtraPanel({
         ) : null}
         <ChevronDown className={cn("size-5 shrink-0 text-zinc-900 transition-transform", open && "rotate-180")} />
       </button>
-      <div id={bodyId} hidden={!open} className="border-t-2 border-zinc-900 px-4 pt-4 pb-5 sm:px-5 max-sm:[&_button]:min-h-11">
+      <div id={bodyId} hidden={!open} className="border-t border-zinc-200 px-4 pt-4 pb-5 sm:px-5 max-sm:[&_button]:min-h-11">
         {actions ? <div className="mb-4 flex flex-wrap items-center gap-2">{actions}</div> : null}
         {children}
       </div>

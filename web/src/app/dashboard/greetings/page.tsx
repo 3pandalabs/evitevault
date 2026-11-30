@@ -80,7 +80,7 @@ export default function GreetingsPage() {
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search greetings"
               aria-label="Search greetings"
-              className="rounded-full border-2 border-zinc-900 bg-white pl-9"
+              className="rounded-full border border-zinc-200 bg-white pl-9"
             />
           </div>
           {filtered.length === 0 ? (

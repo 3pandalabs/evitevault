@@ -81,7 +81,7 @@ export function CreateMenu() {
               href={o.href}
               role="menuitem"
               onClick={() => setOpen(false)}
-              className={cn("flex min-h-11 items-center gap-3 rounded-xl border-2 border-transparent px-2 py-2 hover:border-zinc-900", HUES[o.hue].card)}
+              className={cn("flex min-h-11 items-center gap-3 rounded-xl border-2 border-transparent px-2 py-2 hover:border-zinc-300", HUES[o.hue].card)}
             >
               <o.art className="h-12 w-14 shrink-0" />
               <span className="min-w-0">
@@ -113,19 +113,18 @@ export function CreateChoice({ className }: { className?: string }) {
             INK.shadow,
             HUES[o.hue].sticker,
             PRESS_TILT,
-            i % 2 && "sm:hover:rotate-1",
           )}
         >
           <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-2 text-lg font-black text-zinc-900 sm:text-xl">
-              <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full border-2 border-zinc-900 bg-white")}>
+            <span className="flex items-center gap-2 text-lg font-bold text-zinc-900 sm:text-xl">
+              <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-white")}>
                 <Plus className="size-4 text-zinc-900 transition-transform duration-300 group-hover:rotate-90 motion-reduce:transition-none" aria-hidden />
               </span>
               New {o.title.toLowerCase()}
             </span>
             <span className="mt-1.5 block text-sm font-medium text-zinc-800">{o.body}</span>
           </span>
-          <o.art className="h-16 w-20 shrink-0 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3 motion-reduce:transition-none sm:h-24 sm:w-28" />
+          <o.art className="h-16 w-20 shrink-0 transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none sm:h-24 sm:w-28" />
         </Link>
       ))}
     </div>
