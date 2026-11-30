@@ -355,6 +355,9 @@ export type GreetingSendResult = {
   delivered: number;
   failed: number;
   skipped: number;
+  // Recipients held back by test mode (lib/testMode) — not a delivery
+  // failure, so the UI distinguishes it from a genuine send error.
+  testSuppressed: number;
   emailConfigured: boolean;
   // The full, deduped list after this send — the UI replaces its view with it.
   sentRecipients: SentRecipient[];

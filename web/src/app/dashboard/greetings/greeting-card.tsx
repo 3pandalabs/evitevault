@@ -14,7 +14,7 @@ import {
   type SentRecipient,
 } from "@/lib/api/host";
 import { ensureCardFonts, loadImage, rasterizeSvg } from "@/lib/card/assets";
-import { drawCardToCanvas, heroArtSize, renderCardToBlob, type CardFonts } from "@/lib/card/render";
+import { artRasterSize, drawCardToCanvas, renderCardToBlob, type CardFonts } from "@/lib/card/render";
 import { drawMotion, makeParticles, motionForArt, MOTIONS, motionLabel, type MotionKind } from "@/lib/card/motion";
 import { CARD_SIZES, type CardContent, type CardDesign, type CardPalette } from "@/lib/card/spec";
 import { CoverArt } from "@/lib/coverArt";
@@ -59,6 +59,7 @@ export function GreetingCard({
   photoSrc,
   greetingId,
   initialRecipients,
+  unsaved,
 }: {
   design: CardDesign;
   palette: CardPalette;
@@ -72,6 +73,14 @@ export function GreetingCard({
   greetingId?: string;
   /** Addresses this greeting has already been emailed to, shown and appended to. */
   initialRecipients?: SentRecipient[];
+  /**
+   * True when the form has edits since the last save. Sending or scheduling
+   * while dirty would email the card's title/message as they're saved on the
+   * server right now — not what's on screen — since the server fills them in
+   * from the greeting row when the request doesn't say otherwise. Blocking
+   * with a clear reason beats a card whose image and subject line disagree.
+   */
+  unsaved?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const artHostRef = useRef<HTMLDivElement>(null);
@@ -137,7 +146,7 @@ export function GreetingCard({
     };
   }, [greetingId, scheduled.length]);
 
-  const artKey = `${art}|${design.ratio}|${design.frame}|${palette.bg}|${palette.accent}|${palette.muted}|${palette.text}`;
+  const artKey = `${art}|${design.ratio}|${design.frame}|${design.artPlacement}|${palette.bg}|${palette.accent}|${palette.muted}|${palette.text}`;
   const fontKey = `${fonts.heading}|${fonts.body}`;
   const readyArt = artImg?.key === artKey ? artImg.img : null;
   const photoImg = loadedPhoto && loadedPhoto.src === photoSrc ? loadedPhoto.img : null;
@@ -168,7 +177,7 @@ export function GreetingCard({
     let cancelled = false;
     const svg = artHostRef.current?.querySelector("svg");
     if (!svg) return;
-    const { width, height } = heroArtSize(design);
+    const { width, height } = artRasterSize(design);
     rasterizeSvg(svg as SVGSVGElement, width, height)
       .then((img) => {
         if (!cancelled) setArtImg({ key: artKey, img });
@@ -228,7 +237,7 @@ export function GreetingCard({
     if (!exportArt) {
       const svg = artHostRef.current?.querySelector("svg");
       if (svg) {
-        const { width, height } = heroArtSize(design);
+        const { width, height } = artRasterSize(design);
         exportArt = await rasterizeSvg(svg as SVGSVGElement, width, height).catch(() => null);
       }
     }
@@ -258,7 +267,7 @@ export function GreetingCard({
     if (readyArt) return readyArt;
     const svg = artHostRef.current?.querySelector("svg");
     if (!svg) return null;
-    const { width, height } = heroArtSize(design);
+    const { width, height } = artRasterSize(design);
     return rasterizeSvg(svg as SVGSVGElement, width, height).catch(() => null);
   }
 
@@ -387,9 +396,18 @@ export function GreetingCard({
   // Validates the recipient box and returns the parsed emails, or null after
   // setting an error. Shared by send-now and schedule.
   function validatedEmails(): string[] | null {
+    setSendDone(null);
+    // The server fills in the title/message from the saved greeting row
+    // whenever the request doesn't say otherwise, and neither send call here
+    // does — so sending while dirty would mail out today's edits as a
+    // picture with yesterday's subject line. Block rather than let that out
+    // the door silently.
+    if (unsaved) {
+      setSendError("You have unsaved changes — save the greeting first, then send or schedule it.");
+      return null;
+    }
     const emails = parseEmails(recipients);
     const bad = emails.find((e) => !EMAIL_RE.test(e));
-    setSendDone(null);
     if (emails.length === 0) {
       setSendError("Enter at least one email address.");
       return null;
@@ -468,8 +486,19 @@ export function GreetingCard({
       if (res.sentRecipients) setSentRecipients(res.sentRecipients);
       if (!res.emailConfigured) {
         setSendError("Email isn't set up yet, so nothing was sent.");
+      } else if (res.delivered === 0 && res.testSuppressed > 0) {
+        // This account is in test mode (lib/testMode): guest mail only
+        // reaches the signed-in admin's own address, so every other
+        // recipient is suppressed before it ever reaches the mailer — not a
+        // delivery failure, and "check the addresses" would send the host
+        // chasing a typo that isn't there.
+        setSendError(
+          "This account is in test mode, so email only reaches your own admin address — the rest were held back, not sent. Turn off test mode to email real recipients.",
+        );
       } else if (res.delivered === 0) {
-        setSendError("Couldn't deliver to anyone — check the addresses and try again.");
+        setSendError(
+          "Couldn't deliver to anyone. This usually means the mail service is temporarily down or its daily sending limit has been reached — try again shortly.",
+        );
       } else {
         setSendDone(
           `Sent to ${res.delivered} of ${res.recipientCount}${
@@ -608,13 +637,19 @@ export function GreetingCard({
             />
           ) : null}
 
+          {unsaved ? (
+            <p className="text-xs font-medium text-amber-700">
+              You have unsaved changes — save the greeting before sending, so the email matches
+              what&apos;s on screen.
+            </p>
+          ) : null}
           {sendError ? <p role="alert" className="text-xs text-red-600">{sendError}</p> : null}
           {sendDone ? <p className="text-xs font-medium text-emerald-700">{sendDone}</p> : null}
           <Button
             type="button"
             size="sm"
             onClick={sendLater ? onSchedule : onSend}
-            disabled={busy !== null}
+            disabled={busy !== null || unsaved}
           >
             {busy === "send" ? (
               <Loader2 className="size-4 animate-spin" />
@@ -629,13 +664,15 @@ export function GreetingCard({
           {scheduled.length > 0 ? (
             <div className="mt-1 border-t border-slate-200 pt-2">
               <p className="text-xs font-medium text-slate-700">Scheduled ({scheduled.length})</p>
-              <ul className="mt-1 space-y-1">
+              <ul className="mt-1 space-y-1.5">
                 {scheduled.map((s) => (
-                  <li key={s.id} className="flex items-center justify-between gap-3 text-xs">
+                  <li key={s.id} className="flex items-start justify-between gap-3 text-xs">
                     <span className="min-w-0 text-slate-600">
                       <span className="font-medium text-slate-700">{formatSchedule(s.scheduledAt)}</span>
-                      {" · "}
-                      {s.recipientCount} recipient{s.recipientCount === 1 ? "" : "s"}
+                      <br />
+                      <span className="truncate">
+                        {s.recipients.map((r) => r.name ? `${r.name} <${r.email}>` : r.email).join(", ")}
+                      </span>
                     </span>
                     <button
                       type="button"

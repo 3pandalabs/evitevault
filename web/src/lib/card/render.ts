@@ -66,6 +66,10 @@ export function drawCard(ctx: CanvasRenderingContext2D, input: CardInput) {
   ctx.fillRect(0, 0, W, H);
 
   const fullBleed = design.frame === "full";
+  // "full" art placement: the cover pattern becomes the whole card's backdrop
+  // instead of being confined inside the frame — meaningless for frame "full",
+  // which is already a full-bleed photo/scrim.
+  const fullArt = design.artPlacement === "full" && !fullBleed;
   let hero = heroRect(design, W, H);
 
   // "match": shrink the frame to the photo's own aspect so the whole photo
@@ -79,7 +83,24 @@ export function drawCard(ctx: CanvasRenderingContext2D, input: CardInput) {
     hero = fitRectToAspect(hero, input.assets.photo);
   }
 
+  // Paint the pattern across the whole card before anything else, so it shows
+  // through the margins around the frame (and, for "circle", beside it) rather
+  // than being clipped to the frame's own shape. drawHero skips redrawing it
+  // inside the frame's clip once this is done.
+  if (fullArt && input.assets.art) {
+    drawArtFrieze(ctx, input.assets.art, W, H);
+  }
+
   drawHero(ctx, input, hero, W, H);
+
+  // A solid panel under the text (and the footer below it) keeps the pattern
+  // from fighting with reading contrast: it stays visible around the frame,
+  // the words sit on a clean card body — a deco band at the top, the way a
+  // lot of real invitations are laid out.
+  if (fullArt) {
+    ctx.fillStyle = palette.bg;
+    ctx.fillRect(0, hero.y + hero.h, W, H - (hero.y + hero.h));
+  }
 
   // Text sits below the hero, or over the lower half of a full-bleed photo.
   // The footer measures itself first so the stack is centred in what is
@@ -130,6 +151,39 @@ export function heroArtSize(design: CardDesign): { width: number; height: number
   return { width: Math.round(r.w), height: Math.round(r.h) };
 }
 
+// The cover artwork's own viewBox (lib/coverArt.tsx: `viewBox="0 0 800 300"`,
+// fixed across every motif). "full" placement rasterises one band at this
+// aspect, full card width, and repeats it down the card — see drawArtFrieze.
+const ART_VIEWBOX_RATIO = 300 / 800;
+
+/**
+ * The size to rasterise the cover artwork at for the current design: the
+ * hero's own box normally (see heroArtSize), or one full-width band at the
+ * artwork's own aspect when `artPlacement` is "full".
+ *
+ * Rasterising a single band and tiling it (drawArtFrieze), rather than
+ * stretching the same 800×300 banner to cover the whole portrait card, is
+ * the point: `preserveAspectRatio="slice"` on a 1080×1350 card scales the
+ * banner up by ~4.5× to cover the height, so a one-off composition (a ring
+ * motif, a turkey, a Bauhaus block — most of these aren't seamless tiles)
+ * rendered as a tiny, unrecognisably zoomed-in sliver instead of the design.
+ */
+export function artRasterSize(design: CardDesign): { width: number; height: number } {
+  if (design.artPlacement === "full" && design.frame !== "full") {
+    const { width: W } = CARD_SIZES[design.ratio];
+    return { width: W, height: Math.round(W * ART_VIEWBOX_RATIO) };
+  }
+  return heroArtSize(design);
+}
+
+/** Repeats a full-width art band down the card as a continuous frieze. */
+function drawArtFrieze(ctx: CanvasRenderingContext2D, img: CanvasImageSource, W: number, H: number) {
+  const bandH = Math.round(W * ART_VIEWBOX_RATIO);
+  for (let y = 0; y < H; y += bandH) {
+    ctx.drawImage(img, 0, y, W, bandH);
+  }
+}
+
 function heroRect(design: CardDesign, W: number, H: number): Rect {
   if (design.frame === "full") return { x: 0, y: 0, w: W, h: H };
 
@@ -159,6 +213,7 @@ const HERO_HEIGHT: Record<CardRatio, number> = {
 
 function drawHero(ctx: CanvasRenderingContext2D, input: CardInput, r: Rect, W: number, H: number) {
   const { design, palette, assets } = input;
+  const fullArt = design.artPlacement === "full" && design.frame !== "full";
 
   ctx.save();
   heroPath(ctx, design, r);
@@ -169,6 +224,10 @@ function drawHero(ctx: CanvasRenderingContext2D, input: CardInput, r: Rect, W: n
     // caller, so cover fills it exactly — no crop, no bands. For "cover" it
     // fills and crops as before.
     drawCovered(ctx, assets.photo, r, design.photo);
+  } else if (fullArt) {
+    // The full-card backdrop drawn in drawCard already shows through this
+    // clip at the right scale and position — drawing the art again here,
+    // from a differently-sized bitmap, would double it up misaligned.
   } else if (assets.art) {
     drawCovered(ctx, assets.art, r, { zoom: 1, offsetX: 0, offsetY: 0 });
   } else {

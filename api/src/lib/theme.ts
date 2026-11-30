@@ -132,6 +132,13 @@ export const cardSchema = z.object({
   // Darkening laid over the photo so text stays readable on a bright one.
   // Only meaningful for frame "full"; harmless elsewhere.
   overlay: z.number().min(0).max(0.85).default(0.35),
+  // Where the cover artwork's pattern lives. "hero" (default) confines it to
+  // the arch/circle/rounded frame, the rest of the card a flat palette.bg —
+  // the original look. "full" extends the same pattern across the whole
+  // card as a continuous backdrop, the frame becoming just an outline on top
+  // of it (an uploaded photo still wins inside the frame either way).
+  // Meaningless for frame "full", which is already a full-bleed photo/scrim.
+  artPlacement: z.enum(["hero", "full"]).default("hero"),
   // The one string that lives here rather than on the event: a decorative
   // label ("You're invited", "Save the date") with no meaning off the card.
   eyebrow: z.string().max(40).default("You're invited"),
@@ -190,6 +197,7 @@ export const DEFAULT_CARD: CardDesign = {
   align: "center",
   photo: { zoom: 1, offsetX: 0, offsetY: 0 },
   overlay: 0.35,
+  artPlacement: "hero",
   eyebrow: "You're invited",
   showMessage: true,
   showQr: true,

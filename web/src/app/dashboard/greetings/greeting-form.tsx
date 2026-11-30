@@ -50,6 +50,9 @@ export type GreetingFormValues = {
   accent: string | null;
   /** Card shape (frame) override; null keeps the design's own shape. */
   frame: string | null;
+  /** Where the cover pattern sits: inside the frame, or across the whole
+   *  card. null keeps the design's own choice. */
+  artPlacement: "hero" | "full" | null;
 };
 
 // The card shapes a host can pick, mapped to the renderer's frames.
@@ -115,6 +118,7 @@ export function GreetingForm({
   const [art, setArt] = useState<string | null>(initial?.art ?? null);
   const [accent, setAccent] = useState<string | null>(initial?.accent ?? null);
   const [frame, setFrame] = useState<string | null>(initial?.frame ?? null);
+  const [artPlacement, setArtPlacement] = useState<"hero" | "full" | null>(initial?.artPlacement ?? null);
   // Concrete fonts the card uses. Defaults to the chosen design's pairing and
   // follows it when the design changes, until the host overrides it here.
   const [fonts, setFonts] = useState<{ heading: string; body: string }>({
@@ -163,6 +167,14 @@ export function GreetingForm({
     setPhotoBusy(true);
     try {
       await uploadGreetingPhoto(greetingId, file);
+      // The photo has its own save path (it's already in R2 by the time this
+      // resolves) — it never touches the text-field snapshot that `dirty`
+      // tracks, so without this the Save button kept reading "Save changes"
+      // (disabled) with no sign anything had happened. Flipping justSaved
+      // here is what turns it into "Saved" and surfaces the green banner,
+      // as long as no text field is independently still unsaved (dirty wins
+      // over justSaved in the banner below).
+      setJustSaved(true);
     } catch {
       setPhotoError("The photo couldn't be saved. Try again.");
     } finally {
@@ -181,6 +193,7 @@ export function GreetingForm({
     setPhotoBusy(true);
     try {
       await updateGreeting(greetingId, { photoKey: null });
+      setJustSaved(true);
     } catch {
       setPhotoError("The photo couldn't be removed. Try again.");
     } finally {
@@ -222,6 +235,7 @@ export function GreetingForm({
     art,
     accent,
     frame,
+    artPlacement,
     fonts,
   });
   const [savedSnapshot, setSavedSnapshot] = useState(currentSnapshot);
@@ -246,7 +260,14 @@ export function GreetingForm({
         themeOverrides: {
           ...(art ? { art } : {}),
           ...(accent ? { palette: { accent } } : {}),
-          ...(frame ? { card: { frame: frame as CardFrame } } : {}),
+          ...(frame || artPlacement
+            ? {
+                card: {
+                  ...(frame ? { frame: frame as CardFrame } : {}),
+                  ...(artPlacement ? { artPlacement } : {}),
+                },
+              }
+            : {}),
           fonts: { heading: fonts.heading, body: fonts.body },
         },
       });
@@ -276,6 +297,7 @@ export function GreetingForm({
           showQr: false,
           eyebrow: "",
           ...(frame ? { frame: frame as CardFrame } : {}),
+          ...(artPlacement ? { artPlacement } : {}),
         }),
         // A greeting photo is shown whole: the frame takes the photo's own
         // aspect ratio — no crop, no bands. See photoFit in card/spec.
@@ -463,6 +485,23 @@ export function GreetingForm({
                       />
                     ))}
                   </div>
+                  {frame !== "full" ? (
+                    <label className="flex items-start gap-2 pt-1 text-sm text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={artPlacement === "full"}
+                        onChange={(e) => setArtPlacement(e.target.checked ? "full" : "hero")}
+                        className="mt-0.5 size-4 rounded border-slate-300"
+                      />
+                      <span>
+                        Extend the pattern across the whole card
+                        <span className="block text-xs font-normal text-slate-500">
+                          Off: the pattern fills just the frame. On: it becomes the card&apos;s
+                          background, with the frame as an outline on top.
+                        </span>
+                      </span>
+                    </label>
+                  ) : null}
                 </div>
               ) : null}
 
@@ -626,6 +665,7 @@ export function GreetingForm({
                 photoSrc={photoSrc}
                 greetingId={greetingId}
                 initialRecipients={initialRecipients}
+                unsaved={dirty}
               />
               <p className="text-center text-xs text-slate-500">
                 Save the greeting to keep it — download or share the image to send it.
