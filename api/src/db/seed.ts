@@ -46,6 +46,7 @@ const TEMPLATES: SeedTemplate[] = [
     name: "Classic Cream",
     description: "Traditional formal stationery — weddings, engagements, anniversaries.",
     category: "wedding",
+    animated: true,
     sortOrder: 100,
     theme: {
       palette: {
@@ -168,6 +169,7 @@ const TEMPLATES: SeedTemplate[] = [
     name: "Little One",
     description: "Soft mint and peach — baby showers and welcome-home afternoons.",
     category: "baby",
+    animated: true,
     sortOrder: 200,
     theme: {
       palette: {
@@ -230,6 +232,7 @@ const TEMPLATES: SeedTemplate[] = [
     name: "Confetti",
     description: "Bright and playful — birthdays and kids' parties.",
     category: "birthday",
+    animated: true,
     sortOrder: 300,
     theme: {
       palette: {
@@ -332,6 +335,7 @@ const TEMPLATES: SeedTemplate[] = [
     name: "Diwali Diyas",
     description: "Indigo night and lamplight gold — Diwali dinners and card parties.",
     category: "festival",
+    animated: true,
     sortOrder: 400,
     theme: {
       palette: {
@@ -394,6 +398,7 @@ const TEMPLATES: SeedTemplate[] = [
     name: "Griha Pravesh",
     description: "Terracotta and cream for a new house and its first guests.",
     category: "housewarming",
+    animated: true,
     sortOrder: 500,
     theme: {
       palette: {
@@ -436,6 +441,7 @@ const TEMPLATES: SeedTemplate[] = [
     name: "Garden Party",
     description: "Warm and botanical — daytime gatherings, brunches and lunches.",
     category: "party",
+    animated: true,
     sortOrder: 600,
     theme: {
       palette: {
@@ -518,6 +524,7 @@ const TEMPLATES: SeedTemplate[] = [
     name: "Minimal Slate",
     description: "Understated and typographic — dinners, meetups and work events.",
     category: "business",
+    animated: true,
     sortOrder: 700,
     theme: {
       palette: {
@@ -560,6 +567,7 @@ const TEMPLATES: SeedTemplate[] = [
     name: "Harvest Table",
     description: "Amber and cream with fallen leaves — Thanksgiving dinners and autumn gatherings.",
     category: "thanksgiving",
+    animated: true,
     sortOrder: 800,
     theme: {
       palette: {
@@ -602,6 +610,7 @@ const TEMPLATES: SeedTemplate[] = [
     name: "Noël",
     description: "Cream, pine and christmas red — the traditional holiday card.",
     category: "christmas",
+    animated: true,
     sortOrder: 820,
     theme: {
       palette: {
@@ -664,6 +673,7 @@ const TEMPLATES: SeedTemplate[] = [
     name: "Midnight Gold",
     description: "Black and gold with fireworks — ring in the new year.",
     category: "newyear",
+    animated: true,
     sortOrder: 850,
     theme: {
       palette: {
