@@ -47,7 +47,7 @@ export function MiniCover({
       <div className={cn("relative flex h-full min-h-[inherit] flex-col justify-end p-3", size === "lg" && "pt-14 sm:p-5 sm:pt-16")}>
         <div
           className={cn(
-            "max-w-[92%] self-start rounded-xl border-2 border-zinc-900 px-3 py-2 shadow-[3px_3px_0_0_rgb(24_24_27)]",
+            "max-w-[92%] self-start rounded-xl border border-zinc-200 px-3 py-2 shadow-sm",
             size === "lg" && "sm:px-5 sm:py-4",
           )}
           style={{ backgroundColor: p.surface, color: p.text }}

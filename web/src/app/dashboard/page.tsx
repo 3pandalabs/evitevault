@@ -166,8 +166,8 @@ function Hero({
     <section className={cn("relative overflow-hidden rounded-[2rem] px-5 py-7 sm:px-10 sm:py-10", HERO_BG, INK.border, INK.shadowLg)}>
       <HeroDecor className="pointer-events-none absolute -right-12 -bottom-4 h-28 w-auto opacity-90 sm:right-0 sm:bottom-0 sm:h-56 md:h-64" />
       <div className="relative max-w-xl">
-        <p className={cn(STICKER_CHIP, "-rotate-2 bg-amber-300 text-zinc-900")}>Your party studio</p>
-        <h1 className="mt-3 text-4xl font-black tracking-tight sm:text-5xl">
+        <p className={cn(STICKER_CHIP, "bg-white/15 text-white")}>Your party studio</p>
+        <h1 className="mt-3 text-4xl font-bold tracking-tight sm:text-5xl">
           {firstName ? `Hi, ${firstName}!` : "Hello!"}
         </h1>
         <p className="mt-2 text-base font-medium text-white sm:text-lg">{h.line}</p>
@@ -290,7 +290,7 @@ function EventsSection({
             }}
             placeholder="Search invitations"
             aria-label="Search invitations"
-            className="rounded-full border-2 border-zinc-900 bg-white pl-9"
+            className="rounded-full border border-zinc-200 bg-white pl-9"
           />
         </div>
       </div>
@@ -359,8 +359,8 @@ function EventCard({ ev, now, onDeleted }: { ev: EventSummary; now: number; onDe
     // up top, the RSVP donut and who's coming below. Deliberately NOT one big
     // <Link>: edit and delete are buttons, and a button inside an anchor is
     // invalid markup that swallows clicks.
-    <article className={cn(STICKER, "flex h-full flex-col overflow-hidden transition-transform duration-200 hover:-translate-y-1 motion-reduce:transition-none motion-reduce:hover:translate-y-0")}>
-      <Link href={`/dashboard/events/${ev.id}`} aria-label={`Open ${ev.title}`} className="block border-b-2 border-zinc-900">
+    <article className={cn(STICKER, "flex h-full flex-col overflow-hidden transition-transform duration-200 motion-reduce:transition-none motion-reduce:hover:translate-y-0")}>
+      <Link href={`/dashboard/events/${ev.id}`} aria-label={`Open ${ev.title}`} className="block border-b border-zinc-200">
         <MiniCover look={look} coverUrl={coverUrl} title={ev.title} className="h-40">
           <div className="absolute top-3 right-3 left-3 flex flex-wrap items-start justify-between gap-2">
             {phase === "past" ? <StatusPill status="past" /> : <CountdownChip ev={ev} now={now} />}
@@ -368,7 +368,7 @@ function EventCard({ ev, now, onDeleted }: { ev: EventSummary; now: number; onDe
               {ev.status !== "published" || phase === "past" ? null : <StatusPill status="published" />}
               {ev.status === "draft" ? <StatusPill status="draft" /> : null}
               {ev.newResponses > 0 ? (
-                <span className={cn(STICKER_CHIP, HUES.rose.solid, "rotate-3")}>{ev.newResponses} new!</span>
+                <span className={cn(STICKER_CHIP, HUES.rose.solid)}>{ev.newResponses} new!</span>
               ) : null}
               {ev.myRole === "cohost" ? <span className={cn(STICKER_CHIP, HUES.teal.sticker)}>Co-host</span> : null}
             </span>
@@ -378,7 +378,7 @@ function EventCard({ ev, now, onDeleted }: { ev: EventSummary; now: number; onDe
 
       <div className="flex flex-1 items-center gap-4 p-4">
         {ev.status === "draft" ? (
-          <span className={cn("flex size-[76px] shrink-0 -rotate-6 items-center justify-center rounded-2xl border-2 border-dashed border-zinc-900 text-center text-xs font-bold", HUES.amber.sticker)}>
+          <span className={cn("flex size-[76px] shrink-0 items-center justify-center rounded-2xl border border-dashed border-zinc-300 text-center text-xs font-bold", HUES.amber.sticker)}>
             Not sent yet
           </span>
         ) : (
@@ -416,7 +416,7 @@ function EventCard({ ev, now, onDeleted }: { ev: EventSummary; now: number; onDe
           </Button>
         </Link>
         <Link href={`/dashboard/events/${ev.id}/edit`}>
-          <Button variant="outline" size="sm" className="min-h-11 rounded-full border-2 border-zinc-900 font-semibold" aria-label={`Edit ${ev.title}`}>
+          <Button variant="outline" size="sm" className="min-h-11 rounded-full border border-zinc-200 font-semibold" aria-label={`Edit ${ev.title}`}>
             <Pencil className="size-4" />
             <span className="hidden sm:inline">Edit</span>
           </Button>
@@ -433,8 +433,8 @@ function EventCard({ ev, now, onDeleted }: { ev: EventSummary; now: number; onDe
 /** A list heading as a white sticker label with its kind's colour (violet invitations, rose greetings). */
 function SectionTitle({ icon: Icon, hue, children }: { icon: LucideIcon; hue: Hue; children: React.ReactNode }) {
   return (
-    <h2 className={cn("inline-flex min-h-11 -rotate-1 items-center gap-2.5 rounded-full bg-white py-1 pr-4 pl-1.5 text-lg font-black text-zinc-900", INK.border, INK.shadowSm)}>
-      <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full border-2 border-zinc-900", HUES[hue].tile)}>
+    <h2 className={cn("inline-flex min-h-11 items-center gap-2.5 rounded-full bg-white py-1 pr-4 pl-1.5 text-lg font-bold text-zinc-900", INK.border, INK.shadowSm)}>
+      <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full border border-zinc-200", HUES[hue].tile)}>
         <Icon className="size-4" aria-hidden />
       </span>
       {children}
