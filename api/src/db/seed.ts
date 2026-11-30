@@ -88,6 +88,7 @@ const TEMPLATES: SeedTemplate[] = [
     name: "Sangeet Night",
     description: "Magenta and gold, made loud — sangeet, cocktail hour, the reception.",
     category: "wedding",
+    animated: true,
     sortOrder: 120,
     theme: {
       palette: {
@@ -212,6 +213,7 @@ const TEMPLATES: SeedTemplate[] = [
     name: "Naming Day",
     description: "Pale blue and cream, calm and formal — namkaran and christenings.",
     category: "baby",
+    animated: true,
     sortOrder: 220,
     theme: {
       palette: {
@@ -296,6 +298,7 @@ const TEMPLATES: SeedTemplate[] = [
     name: "Milestone",
     description: "Black and gold for a birthday with a nought in it.",
     category: "birthday",
+    animated: true,
     sortOrder: 330,
     theme: {
       palette: {
@@ -508,6 +511,7 @@ const TEMPLATES: SeedTemplate[] = [
     name: "Cocktail Noir",
     description: "Charcoal and amber, grown-up and spare — dinners and drinks.",
     category: "party",
+    animated: true,
     sortOrder: 630,
     theme: {
       palette: {
@@ -701,6 +705,7 @@ const TEMPLATES: SeedTemplate[] = [
     name: "Champagne Toast",
     description: "Deep plum and champagne gold — New Year's Eve drinks and dinners.",
     category: "newyear",
+    animated: true,
     sortOrder: 860,
     theme: {
       palette: {
@@ -790,6 +795,7 @@ const TEMPLATES: SeedTemplate[] = [
     name: "Velvet Hour",
     description: "Moody plum and orchid, grown-up and sophisticated — cocktail evenings.",
     category: "party",
+    animated: true,
     sortOrder: 640,
     theme: {
       palette: { bg: "#1c1420", surface: "#2a1f30", text: "#f5eee8", muted: "#a795a8", accent: "#c86dd7", accentText: "#ffffff" },
@@ -829,6 +835,7 @@ const TEMPLATES: SeedTemplate[] = [
     name: "Evergreen Noël",
     description: "Pine and cranberry, classic but fresh — Christmas and winter holidays.",
     category: "christmas",
+    animated: true,
     sortOrder: 845,
     theme: {
       palette: { bg: "#f7f5ef", surface: "#ffffff", text: "#1e2b23", muted: "#71806f", accent: "#a62b25", accentText: "#ffffff" },
@@ -842,6 +849,7 @@ const TEMPLATES: SeedTemplate[] = [
     name: "Midnight Toast",
     description: "Ink and gold, luxe and dramatic — New Year, galas and milestone nights.",
     category: "newyear",
+    animated: true,
     sortOrder: 870,
     theme: {
       palette: { bg: "#10131a", surface: "#1b1f2a", text: "#f2ede3", muted: "#9aa0ae", accent: "#d4af37", accentText: "#10131a" },
@@ -870,6 +878,7 @@ const TEMPLATES: SeedTemplate[] = [
     name: "Gilded Fan",
     description: "Art-deco navy and gold, 1920s glamour — weddings and anniversaries.",
     category: "wedding",
+    animated: true,
     sortOrder: 170,
     theme: {
       palette: { bg: "#0f1e2e", surface: "#17304a", text: "#f3e9d2", muted: "#8fa3b5", accent: "#c9a227", accentText: "#0f1e2e" },
@@ -935,6 +944,7 @@ const TEMPLATES: SeedTemplate[] = [
     name: "Mono Noire",
     description: "One colour, all restraint — minimalist corporate and modern weddings.",
     category: "business",
+    animated: true,
     sortOrder: 730,
     theme: {
       palette: { bg: "#ffffff", surface: "#f4f4f4", text: "#111111", muted: "#8c8c8c", accent: "#111111", accentText: "#ffffff" },
@@ -977,33 +987,33 @@ const TEMPLATES: SeedTemplate[] = [
   { key: "pearl-rings", name: "Pearl Rings", description: "Ultra-minimal, two interlocking rings — modern weddings.", category: "wedding", sortOrder: 168, theme: { palette: { bg: "#f7f4ef", surface: "#ffffff", text: "#2b2620", muted: "#a79e90", accent: "#6e6259", accentText: "#ffffff" }, fonts: { heading: "playfair", body: "inter" }, layout: "minimal", art: "rings" } },
   { key: "sky-crib", name: "Sky Crib", description: "Soft sky blue with clouds — baby showers.", category: "baby", animated: true, sortOrder: 232, theme: { palette: { bg: "#eff6fb", surface: "#ffffff", text: "#2c3e50", muted: "#93aec2", accent: "#5b8def", accentText: "#ffffff" }, fonts: { heading: "space-grotesk", body: "dm-sans" }, layout: "classic", art: "stars" } },
   { key: "honey-cub", name: "Honey Cub", description: "Warm honey, gender-neutral — baby showers.", category: "baby", sortOrder: 234, theme: { palette: { bg: "#fff7e6", surface: "#ffffff", text: "#4a3419", muted: "#b99b5f", accent: "#e8a020", accentText: "#ffffff" }, fonts: { heading: "cormorant", body: "dm-sans" }, layout: "classic", art: "balloon-cluster" } },
-  { key: "lilac-lullaby", name: "Lilac Lullaby", description: "Dreamy lilac evening — baby showers.", category: "baby", sortOrder: 236, theme: { palette: { bg: "#f5f1fa", surface: "#ffffff", text: "#372b47", muted: "#a493c4", accent: "#8b6cc9", accentText: "#ffffff" }, fonts: { heading: "cormorant", body: "lora" }, layout: "classic", art: "stars" } },
+  { key: "lilac-lullaby", name: "Lilac Lullaby", description: "Dreamy lilac evening — baby showers.", category: "baby", animated: true, sortOrder: 236, theme: { palette: { bg: "#f5f1fa", surface: "#ffffff", text: "#372b47", muted: "#a493c4", accent: "#8b6cc9", accentText: "#ffffff" }, fonts: { heading: "cormorant", body: "lora" }, layout: "classic", art: "stars" } },
   { key: "sage-sprout", name: "Sage Sprout", description: "Botanical sage neutral — baby showers.", category: "baby", sortOrder: 238, theme: { palette: { bg: "#f4f7ee", surface: "#ffffff", text: "#2f3b26", muted: "#93a583", accent: "#6e9153", accentText: "#ffffff" }, fonts: { heading: "cormorant", body: "inter" }, layout: "classic", art: "single-stem" } },
-  { key: "neon-arcade", name: "Neon Arcade", description: "Dark neon, teen/gamer — birthdays.", category: "birthday", sortOrder: 352, theme: { palette: { bg: "#0d0d17", surface: "#171726", text: "#f2f2fa", muted: "#8b8ba7", accent: "#00e5ff", accentText: "#0d0d17" }, fonts: { heading: "space-grotesk", body: "space-grotesk" }, layout: "poster", art: "confetti" } },
+  { key: "neon-arcade", name: "Neon Arcade", description: "Dark neon, teen/gamer — birthdays.", category: "birthday", animated: true, sortOrder: 352, theme: { palette: { bg: "#0d0d17", surface: "#171726", text: "#f2f2fa", muted: "#8b8ba7", accent: "#00e5ff", accentText: "#0d0d17" }, fonts: { heading: "space-grotesk", body: "space-grotesk" }, layout: "poster", art: "confetti" } },
   { key: "pastel-sorbet", name: "Pastel Sorbet", description: "Soft ice-cream pastels — birthdays.", category: "birthday", sortOrder: 354, theme: { palette: { bg: "#fff6f1", surface: "#ffffff", text: "#4a3038", muted: "#c09aa4", accent: "#ff8fa3", accentText: "#ffffff" }, fonts: { heading: "space-grotesk", body: "dm-sans" }, layout: "poster", art: "tiered-cake" } },
   { key: "copper-milestone", name: "Copper Milestone", description: "Copper luxe for a milestone — 30th/40th/50th.", category: "birthday", sortOrder: 356, theme: { palette: { bg: "#fbf3ee", surface: "#ffffff", text: "#3a2a26", muted: "#b08d7e", accent: "#b76e58", accentText: "#ffffff" }, fonts: { heading: "playfair", body: "inter" }, layout: "poster", art: "sunburst" } },
   { key: "jungle-roar", name: "Jungle Roar", description: "Kids' safari greens — birthdays.", category: "birthday", sortOrder: 358, theme: { palette: { bg: "#f3f8ec", surface: "#ffffff", text: "#2e4023", muted: "#8ca87e", accent: "#e07b39", accentText: "#ffffff" }, fonts: { heading: "space-grotesk", body: "dm-sans" }, layout: "poster", art: "palms" } },
   { key: "holi-splash", name: "Holi Splash", description: "Powder-splash colour joy — Holi.", category: "festival", sortOrder: 432, theme: { palette: { bg: "#fff9f5", surface: "#ffffff", text: "#33202e", muted: "#b08ca0", accent: "#e63e8e", accentText: "#ffffff" }, fonts: { heading: "space-grotesk", body: "dm-sans" }, layout: "poster", art: "confetti" } },
   { key: "lotus-puja", name: "Lotus Puja", description: "Serene lotus and water rings — pujas.", category: "festival", sortOrder: 434, theme: { palette: { bg: "#fbf4ea", surface: "#ffffff", text: "#3a2a1a", muted: "#b09468", accent: "#9c3d54", accentText: "#ffffff" }, fonts: { heading: "cormorant", body: "lora" }, layout: "classic", art: "mandala" } },
-  { key: "peacock-pride", name: "Peacock Pride", description: "Rich teal and peacock — festive pujas.", category: "festival", sortOrder: 436, theme: { palette: { bg: "#0e2a30", surface: "#16404a", text: "#f2ecdc", muted: "#7fa3a8", accent: "#2fbf9b", accentText: "#0e2a30" }, fonts: { heading: "cormorant", body: "lora" }, layout: "poster", art: "mandala" } },
-  { key: "lantern-night", name: "Lantern Night", description: "Diwali night with lanterns — festivals.", category: "festival", sortOrder: 438, theme: { palette: { bg: "#191430", surface: "#241d47", text: "#f4edda", muted: "#9a90c2", accent: "#ffb93e", accentText: "#191430" }, fonts: { heading: "cormorant", body: "lora" }, layout: "poster", art: "diyas" } },
-  { key: "brick-ivy", name: "Brick & Ivy", description: "Warm traditional brick and ivy — housewarmings.", category: "housewarming", sortOrder: 522, theme: { palette: { bg: "#faf1ea", surface: "#ffffff", text: "#3b2620", muted: "#b08a76", accent: "#b5502f", accentText: "#ffffff" }, fonts: { heading: "cormorant", body: "inter" }, layout: "classic", art: "house-key" } },
+  { key: "peacock-pride", name: "Peacock Pride", description: "Rich teal and peacock — festive pujas.", category: "festival", animated: true, sortOrder: 436, theme: { palette: { bg: "#0e2a30", surface: "#16404a", text: "#f2ecdc", muted: "#7fa3a8", accent: "#2fbf9b", accentText: "#0e2a30" }, fonts: { heading: "cormorant", body: "lora" }, layout: "poster", art: "mandala" } },
+  { key: "lantern-night", name: "Lantern Night", description: "Diwali night with lanterns — festivals.", category: "festival", animated: true, sortOrder: 438, theme: { palette: { bg: "#191430", surface: "#241d47", text: "#f4edda", muted: "#9a90c2", accent: "#ffb93e", accentText: "#191430" }, fonts: { heading: "cormorant", body: "lora" }, layout: "poster", art: "diyas" } },
+  { key: "brick-ivy", name: "Brick & Ivy", description: "Warm traditional brick and ivy — housewarmings.", category: "housewarming", animated: true, sortOrder: 522, theme: { palette: { bg: "#faf1ea", surface: "#ffffff", text: "#3b2620", muted: "#b08a76", accent: "#b5502f", accentText: "#ffffff" }, fonts: { heading: "cormorant", body: "inter" }, layout: "classic", art: "house-key" } },
   { key: "hygge-hearth", name: "Hygge Hearth", description: "Scandinavian calm — housewarmings.", category: "housewarming", sortOrder: 524, theme: { palette: { bg: "#f5f3ef", surface: "#ffffff", text: "#2e2c29", muted: "#a8a29a", accent: "#7a8b99", accentText: "#ffffff" }, fonts: { heading: "inter", body: "inter" }, layout: "minimal", art: "home" } },
-  { key: "sunroom-brunch", name: "Sunroom Brunch", description: "Sunny daytime welcome — housewarmings.", category: "housewarming", sortOrder: 526, theme: { palette: { bg: "#fff9e8", surface: "#ffffff", text: "#3d3418", muted: "#b3a05e", accent: "#e3a008", accentText: "#ffffff" }, fonts: { heading: "cormorant", body: "inter" }, layout: "classic", art: "sunburst" } },
+  { key: "sunroom-brunch", name: "Sunroom Brunch", description: "Sunny daytime welcome — housewarmings.", category: "housewarming", animated: true, sortOrder: 526, theme: { palette: { bg: "#fff9e8", surface: "#ffffff", text: "#3d3418", muted: "#b3a05e", accent: "#e3a008", accentText: "#ffffff" }, fonts: { heading: "cormorant", body: "inter" }, layout: "classic", art: "sunburst" } },
   { key: "midnight-move-in", name: "Midnight Move-In", description: "Evening housewarming party — lit windows.", category: "housewarming", animated: true, sortOrder: 528, theme: { palette: { bg: "#141c2a", surface: "#1f2a3d", text: "#f0ede4", muted: "#8e9bb0", accent: "#e8b54d", accentText: "#141c2a" }, fonts: { heading: "playfair", body: "dm-sans" }, layout: "poster", art: "home" } },
   { key: "disco-fever", name: "Disco Fever", description: "Retro dance neon — parties.", category: "party", animated: true, sortOrder: 642, theme: { palette: { bg: "#160e24", surface: "#221538", text: "#f7f1ff", muted: "#9e8fc4", accent: "#ff4fd8", accentText: "#ffffff" }, fonts: { heading: "space-grotesk", body: "dm-sans" }, layout: "poster", art: "confetti" } },
   { key: "aperitivo", name: "Aperitivo", description: "Italian summer spritz — parties.", category: "party", sortOrder: 644, theme: { palette: { bg: "#fff4e8", surface: "#ffffff", text: "#40260f", muted: "#c09368", accent: "#f06423", accentText: "#ffffff" }, fonts: { heading: "cormorant", body: "inter" }, layout: "classic", art: "cocktail-coupe" } },
   { key: "garden-soiree", name: "Garden Soirée", description: "Outdoor evening with string lights — parties.", category: "party", sortOrder: 646, theme: { palette: { bg: "#f3f6ec", surface: "#ffffff", text: "#2c3a24", muted: "#8a9b7c", accent: "#5c7a3e", accentText: "#ffffff" }, fonts: { heading: "cormorant", body: "inter" }, layout: "classic", art: "petals" } },
   { key: "martini-mono", name: "Martini Mono", description: "Black-and-white chic — cocktail parties.", category: "party", sortOrder: 648, theme: { palette: { bg: "#101010", surface: "#1c1c1c", text: "#f5f5f2", muted: "#8f8f8f", accent: "#e8e4d8", accentText: "#101010" }, fonts: { heading: "inter", body: "inter" }, layout: "minimal", art: "cocktail-coupe" } },
-  { key: "forest-boardroom", name: "Forest Boardroom", description: "Deep-green professional — corporate events.", category: "business", sortOrder: 722, theme: { palette: { bg: "#f2f5f1", surface: "#ffffff", text: "#1d2a20", muted: "#7c8b7e", accent: "#1f5c3d", accentText: "#ffffff" }, fonts: { heading: "dm-sans", body: "inter" }, layout: "minimal", art: "stripes" } },
+  { key: "forest-boardroom", name: "Forest Boardroom", description: "Deep-green professional — corporate events.", category: "business", animated: true, sortOrder: 722, theme: { palette: { bg: "#f2f5f1", surface: "#ffffff", text: "#1d2a20", muted: "#7c8b7e", accent: "#1f5c3d", accentText: "#ffffff" }, fonts: { heading: "dm-sans", body: "inter" }, layout: "minimal", art: "stripes" } },
   { key: "coral-launch", name: "Coral Launch", description: "Startup energy — launches.", category: "business", animated: true, sortOrder: 724, theme: { palette: { bg: "#fff5f0", surface: "#ffffff", text: "#33231d", muted: "#b08d7f", accent: "#ff5a3c", accentText: "#ffffff" }, fonts: { heading: "dm-sans", body: "inter" }, layout: "minimal", art: "sunburst" } },
   { key: "violet-circuit", name: "Violet Circuit", description: "Tech enterprise violet — conferences.", category: "business", animated: true, sortOrder: 726, theme: { palette: { bg: "#f1effa", surface: "#ffffff", text: "#1b2140", muted: "#8e86b8", accent: "#6c3fd4", accentText: "#ffffff" }, fonts: { heading: "dm-sans", body: "inter" }, layout: "minimal", art: "stripes" } },
   { key: "sandstone-studio", name: "Sandstone Studio", description: "Creative agency warmth — studio events.", category: "business", sortOrder: 728, theme: { palette: { bg: "#f8f2e9", surface: "#ffffff", text: "#2e2822", muted: "#a99b87", accent: "#c77b3f", accentText: "#ffffff" }, fonts: { heading: "dm-sans", body: "inter" }, layout: "minimal", art: "arched-florals" } },
   { key: "cranberry-table", name: "Cranberry Table", description: "Classic cranberry dinner — Thanksgiving.", category: "thanksgiving", animated: true, sortOrder: 802, theme: { palette: { bg: "#fbf2ee", surface: "#ffffff", text: "#3e2126", muted: "#b0838a", accent: "#9e2b3b", accentText: "#ffffff" }, fonts: { heading: "cormorant", body: "lora" }, layout: "classic", art: "autumn-harvest" } },
   { key: "forest-gathering", name: "Forest Gathering", description: "Dark woodland harvest — Thanksgiving.", category: "thanksgiving", animated: true, sortOrder: 804, theme: { palette: { bg: "#1e2b22", surface: "#2a3a2e", text: "#f3eddd", muted: "#97a892", accent: "#d9a441", accentText: "#1e2b22" }, fonts: { heading: "cormorant", body: "lora" }, layout: "classic", art: "autumn-harvest" } },
-  { key: "plaid-hearth", name: "Plaid Hearth", description: "Rustic cosy plaid — Thanksgiving.", category: "thanksgiving", sortOrder: 806, theme: { palette: { bg: "#fdf6ec", surface: "#ffffff", text: "#2f2a20", muted: "#9c8f74", accent: "#8c5a2b", accentText: "#ffffff" }, fonts: { heading: "cormorant", body: "inter" }, layout: "classic", art: "pumpkins" } },
-  { key: "golden-wheat", name: "Golden Wheat", description: "Harvest minimal — Thanksgiving.", category: "thanksgiving", sortOrder: 808, theme: { palette: { bg: "#fbf6e9", surface: "#ffffff", text: "#3a2f16", muted: "#b3a06b", accent: "#c9920e", accentText: "#ffffff" }, fonts: { heading: "cormorant", body: "lora" }, layout: "classic", art: "autumn-harvest" } },
-  { key: "nordic-jul", name: "Nordic Jul", description: "Scandinavian Christmas — holidays.", category: "christmas", sortOrder: 822, theme: { palette: { bg: "#fbf7f0", surface: "#ffffff", text: "#2e2a26", muted: "#a79b8c", accent: "#c8102e", accentText: "#ffffff" }, fonts: { heading: "cormorant", body: "lora" }, layout: "classic", art: "snowflakes" } },
+  { key: "plaid-hearth", name: "Plaid Hearth", description: "Rustic cosy plaid — Thanksgiving.", category: "thanksgiving", animated: true, sortOrder: 806, theme: { palette: { bg: "#fdf6ec", surface: "#ffffff", text: "#2f2a20", muted: "#9c8f74", accent: "#8c5a2b", accentText: "#ffffff" }, fonts: { heading: "cormorant", body: "inter" }, layout: "classic", art: "pumpkins" } },
+  { key: "golden-wheat", name: "Golden Wheat", description: "Harvest minimal — Thanksgiving.", category: "thanksgiving", animated: true, sortOrder: 808, theme: { palette: { bg: "#fbf6e9", surface: "#ffffff", text: "#3a2f16", muted: "#b3a06b", accent: "#c9920e", accentText: "#ffffff" }, fonts: { heading: "cormorant", body: "lora" }, layout: "classic", art: "autumn-harvest" } },
+  { key: "nordic-jul", name: "Nordic Jul", description: "Scandinavian Christmas — holidays.", category: "christmas", animated: true, sortOrder: 822, theme: { palette: { bg: "#fbf7f0", surface: "#ffffff", text: "#2e2a26", muted: "#a79b8c", accent: "#c8102e", accentText: "#ffffff" }, fonts: { heading: "cormorant", body: "lora" }, layout: "classic", art: "snowflakes" } },
   { key: "midnight-mass", name: "Midnight Mass", description: "Navy and gold luxe — Christmas.", category: "christmas", animated: true, sortOrder: 824, theme: { palette: { bg: "#10182b", surface: "#1a2440", text: "#f4eedd", muted: "#8e9bb8", accent: "#d4af37", accentText: "#10182b" }, fonts: { heading: "playfair", body: "lora" }, layout: "poster", art: "pine-berry" } },
   { key: "peppermint-lane", name: "Peppermint Lane", description: "Playful candy-cane family — Christmas.", category: "christmas", sortOrder: 826, theme: { palette: { bg: "#fff7f7", surface: "#ffffff", text: "#3a2226", muted: "#c09aa0", accent: "#e0344a", accentText: "#ffffff" }, fonts: { heading: "space-grotesk", body: "dm-sans" }, layout: "poster", art: "snowflakes" } },
   { key: "frosted-sage", name: "Frosted Sage", description: "Modern muted eucalyptus — Christmas.", category: "christmas", sortOrder: 828, theme: { palette: { bg: "#f2f5f1", surface: "#ffffff", text: "#26332b", muted: "#93a695", accent: "#5f7d63", accentText: "#ffffff" }, fonts: { heading: "cormorant", body: "inter" }, layout: "classic", art: "sketch-wreath" } },
