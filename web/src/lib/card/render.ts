@@ -105,15 +105,14 @@ export function drawCard(
 
   drawHero(ctx, input, hero, W, H);
 
-  // A solid panel under the text (and the footer below it) keeps whatever is
-  // behind it — the frieze pattern, or the animated backdrop showing through
-  // a transparent background — from fighting with reading contrast: it stays
-  // visible around the frame, the words sit on a clean card body. Without
-  // this, text over a busy, bright video reads as pale, nearly invisible
-  // type — not a cosmetic nicety, legibility actually breaks. "Full photo"
-  // is the one frame that doesn't need it: it already draws its own scrim
-  // over the whole card for exactly this reason.
-  if ((fullArt || opts?.transparentBg) && !fullBleed) {
+  // A solid panel under the text (and the footer below it) keeps the frieze
+  // pattern from fighting with reading contrast: it stays visible around the
+  // frame, the words sit on a clean card body. The animated backdrop is
+  // deliberately NOT included here — it should show as the card's full
+  // background, top to bottom, not just behind the hero — so a transparent
+  // background instead gets light-coloured text with a shadow (below), the
+  // same treatment "Full photo" already uses for text over a busy image.
+  if (fullArt && !fullBleed) {
     ctx.fillStyle = palette.bg;
     ctx.fillRect(0, hero.y + hero.h, W, H - (hero.y + hero.h));
   }
@@ -123,8 +122,9 @@ export function drawCard(
   // actually left, not in the space a card without a QR code would have had.
   const footerH = footerHeight(input, W, H);
   const top = fullBleed ? H * 0.44 : hero.y + hero.h + H * 0.045;
-  drawTextStack(ctx, input, { top, bottom: H - footerH, W, H });
-  drawFooter(ctx, input, W, H);
+  const lightInk = Boolean(opts?.transparentBg);
+  drawTextStack(ctx, input, { top, bottom: H - footerH, W, H }, lightInk);
+  drawFooter(ctx, input, W, H, lightInk);
 }
 
 // ---------------------------------------------------------------------------
@@ -418,10 +418,14 @@ function buildBlocks(
   box: { W: number; H: number },
   scale: number,
   includeMessage: boolean,
+  lightInk: boolean,
 ): Block[] {
   const { design, palette, fonts, content } = input;
   const { W, H } = box;
-  const onPhoto = design.frame === "full";
+  // Light-coloured ink is needed wherever text sits directly over an image or
+  // video with no opaque panel behind it: the "Full photo" frame, and the
+  // animated backdrop (see drawCard's lightInk).
+  const onPhoto = design.frame === "full" || lightInk;
 
   const pad = W * 0.1;
   const contentW = W - pad * 2;
@@ -564,10 +568,11 @@ function drawTextStack(
   ctx: CanvasRenderingContext2D,
   input: CardInput,
   box: { top: number; bottom: number; W: number; H: number },
+  lightInk: boolean,
 ) {
   const { design } = input;
   const { W, H } = box;
-  const onPhoto = design.frame === "full";
+  const onPhoto = design.frame === "full" || lightInk;
   const pad = W * 0.1;
   const available = box.bottom - box.top;
 
@@ -581,7 +586,7 @@ function drawTextStack(
   // of the QR code. Nothing is dropped silently now; it is scaled until it fits.
   let scale = 1;
   let includeMessage = true;
-  let blocks = buildBlocks(ctx, input, box, scale, includeMessage);
+  let blocks = buildBlocks(ctx, input, box, scale, includeMessage, lightInk);
 
   for (let i = 0; i < 8; i++) {
     const total = stackHeight(blocks);
@@ -600,7 +605,7 @@ function drawTextStack(
     } else {
       break;
     }
-    blocks = buildBlocks(ctx, input, box, scale, includeMessage);
+    blocks = buildBlocks(ctx, input, box, scale, includeMessage, lightInk);
   }
 
   const total = stackHeight(blocks);
@@ -620,8 +625,9 @@ function drawTextStack(
 
   ctx.textAlign = design.align === "center" ? "center" : design.align;
   ctx.textBaseline = "alphabetic";
-  // Text over a photograph needs its own separation from the image; the scrim
-  // handles the average case and this handles the bright patch.
+  // Text over a photograph or video needs its own separation from the image;
+  // the scrim (where there is one) handles the average case and this handles
+  // the bright patch.
   if (onPhoto) {
     ctx.shadowColor = "rgba(0,0,0,0.45)";
     ctx.shadowBlur = H * 0.012;
@@ -674,9 +680,15 @@ function footerHeight(input: CardInput, W: number, H: number): number {
   return base + qr;
 }
 
-function drawFooter(ctx: CanvasRenderingContext2D, input: CardInput, W: number, H: number) {
+function drawFooter(
+  ctx: CanvasRenderingContext2D,
+  input: CardInput,
+  W: number,
+  H: number,
+  lightInk: boolean,
+) {
   const { design, palette, fonts, content, assets } = input;
-  const onPhoto = design.frame === "full";
+  const onPhoto = design.frame === "full" || lightInk;
   const pad = W * 0.1;
   const urlSize = H * URL_SIZE;
   const urlBaseline = H - H * BOTTOM_GAP;
