@@ -3,7 +3,6 @@
 import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { AnimatedBackdrop } from "../animated-backdrop";
 import {
   listTemplates,
   updateGreeting,
@@ -660,13 +659,7 @@ export function GreetingForm({
             pinned. This is the image the greeting becomes. */}
         <div className="lg:sticky lg:top-20 lg:self-start">
           {previewDesign && previewPalette && previewFonts ? (
-            <div className="relative space-y-3">
-              {selectedTemplate?.animated ? (
-                <AnimatedBackdrop
-                  category={selectedTemplate.category}
-                  seed={greetingId ?? selectedTemplate.id}
-                />
-              ) : null}
+            <div className="space-y-3">
               <p className="text-sm font-medium text-slate-700">Card preview</p>
               <GreetingCard
                 design={previewDesign}
@@ -678,7 +671,7 @@ export function GreetingForm({
                 greetingId={greetingId}
                 initialRecipients={initialRecipients}
                 unsaved={dirty}
-                animated={selectedTemplate?.animated}
+                category={selectedTemplate?.animated ? selectedTemplate.category : null}
               />
               <p className="text-center text-xs text-slate-500">
                 Save the greeting to keep it — download or share the image to send it.

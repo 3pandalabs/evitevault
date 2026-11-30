@@ -105,11 +105,15 @@ export function drawCard(
 
   drawHero(ctx, input, hero, W, H);
 
-  // A solid panel under the text (and the footer below it) keeps the pattern
-  // from fighting with reading contrast: it stays visible around the frame,
-  // the words sit on a clean card body — a deco band at the top, the way a
-  // lot of real invitations are laid out.
-  if (fullArt) {
+  // A solid panel under the text (and the footer below it) keeps whatever is
+  // behind it — the frieze pattern, or the animated backdrop showing through
+  // a transparent background — from fighting with reading contrast: it stays
+  // visible around the frame, the words sit on a clean card body. Without
+  // this, text over a busy, bright video reads as pale, nearly invisible
+  // type — not a cosmetic nicety, legibility actually breaks. "Full photo"
+  // is the one frame that doesn't need it: it already draws its own scrim
+  // over the whole card for exactly this reason.
+  if ((fullArt || opts?.transparentBg) && !fullBleed) {
     ctx.fillStyle = palette.bg;
     ctx.fillRect(0, hero.y + hero.h, W, H - (hero.y + hero.h));
   }
