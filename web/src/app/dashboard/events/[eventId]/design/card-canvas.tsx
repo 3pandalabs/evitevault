@@ -36,6 +36,7 @@ export function CardCanvas({
   qrUrl,
   onPhotoPan,
   className,
+  animated,
 }: {
   design: CardDesign;
   palette: CardPalette;
@@ -47,6 +48,13 @@ export function CardCanvas({
   qrUrl: string;
   onPhotoPan?: (offset: { offsetX: number; offsetY: number }) => void;
   className?: string;
+  /**
+   * True when the chosen template is curated "animated" — the caller is also
+   * rendering an <AnimatedBackdrop> behind this component. The live preview
+   * then skips the card's own flat background so that backdrop shows through;
+   * the exported/saved card image never does this (see render.ts drawCard).
+   */
+  animated?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const artHostRef = useRef<HTMLDivElement>(null);
@@ -154,10 +162,15 @@ export function CardCanvas({
     // Cap at 2× device pixels: past that the preview costs real time to redraw
     // on every drag frame and nobody can see the difference.
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    drawCardToCanvas(canvas, { design, palette, fonts, content, assets }, (cssWidth * dpr) / W);
+    drawCardToCanvas(
+      canvas,
+      { design, palette, fonts, content, assets },
+      (cssWidth * dpr) / W,
+      { transparentBg: animated },
+    );
     canvas.style.width = "100%";
     canvas.style.height = "auto";
-  }, [design, palette, fonts, content, assets]);
+  }, [design, palette, fonts, content, assets, animated]);
 
   useEffect(() => {
     redraw();

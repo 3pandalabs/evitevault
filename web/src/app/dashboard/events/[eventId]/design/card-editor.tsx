@@ -331,6 +331,7 @@ export function CardEditor({
             photoSrc={photoSrc}
             qrUrl={qrUrl}
             onPhotoPan={(offset) => patch({ photo: { ...design.photo, ...offset } })}
+            animated={template?.animated}
           />
           <p className="mt-3 text-center text-sm text-slate-500">
             {hasPhoto
