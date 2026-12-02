@@ -41,6 +41,8 @@ type CountsRow = {
   greetings: number;
   greeting_hosts: number;
   greetings_last_7_days: number;
+  panda_videos: number;
+  panda_videos_last_7_days: number;
   real_hosts: number;
   admins: number;
   test_hosts: number;
@@ -92,6 +94,8 @@ export async function metricsRoutes(app: FastifyInstance) {
         (select count(*) from greetings)::int as greetings,
         (select count(distinct host_id) from greetings)::int as greeting_hosts,
         (select count(*) from greetings where created_at > now() - interval '7 days')::int as greetings_last_7_days,
+        (select count(*) from panda_videos)::int as panda_videos,
+        (select count(*) from panda_videos where created_at > now() - interval '7 days')::int as panda_videos_last_7_days,
         -- Admin tools (lib/testMode): admins, test hosts, internal and
         -- marked-test accounts are ours, not customers. \`hosts\` above still
         -- counts every users row, as before.
@@ -143,6 +147,8 @@ export async function metricsRoutes(app: FastifyInstance) {
         greetings: c.greetings,
         greetingHosts: c.greeting_hosts,
         greetingsLast7Days: c.greetings_last_7_days,
+        pandaVideos: c.panda_videos,
+        pandaVideosLast7Days: c.panda_videos_last_7_days,
         realHosts: c.real_hosts,
         admins: c.admins,
         testHosts: c.test_hosts,

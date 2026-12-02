@@ -199,6 +199,19 @@ export async function fetchPublicGreeting(greetingId: string): Promise<PublicGre
   return res.json();
 }
 
+// A saved panda video export (routes/pandaVoice.ts publicPandaVideoRoutes).
+// The id is the whole credential; the response never names the host.
+export type PublicPandaVideo = { videoUrl: string; category: string };
+
+export async function fetchPublicPandaVideo(id: string): Promise<PublicPandaVideo | null> {
+  const res = await fetch(`${API_URL}/public/panda-videos/${encodeURIComponent(id)}`, {
+    cache: "no-store",
+  });
+  if (res.status === 404 || res.status === 400) return null;
+  if (!res.ok) throw new Error(`panda video fetch failed: ${res.status}`);
+  return res.json();
+}
+
 export async function fetchGuestbook(slug: string): Promise<GuestbookPost[]> {
   const res = await fetch(`${API_URL}/public/events/${encodeURIComponent(slug)}/guestbook`, {
     cache: "no-store",

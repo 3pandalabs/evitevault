@@ -16,4 +16,6 @@ in a comment in the commit message for attribution checks).
 
 The current ten tracks are the soundtracks of our own Muse-generated panda
 clips (each category's `panda-1` original, loudnorm I=-18), so they match the
-occasion's mood and carry no third-party license.
+occasion's mood and carry no third-party license. Each is four passes of the
+10 s source crossfaded 1 s into each other (~37 s), so the loop seam the
+mixer's `-stream_loop` produces comes round a quarter as often.

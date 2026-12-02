@@ -88,8 +88,12 @@ export async function hostFetch<T>(path: string, init: RequestInit = {}): Promis
 
 // Like hostFetch, but for endpoints that answer with bytes (the panda
 // voiceover preview MP3 / export MP4) rather than JSON. Same token refresh;
-// errors still arrive as JSON { error } and surface as ApiError.
-export async function hostFetchBlob(path: string, init: RequestInit = {}): Promise<Blob> {
+// errors still arrive as JSON { error } and surface as ApiError. Headers come
+// back too: /make-video carries the saved video's id in x-panda-video-id.
+export async function hostFetchBlob(
+  path: string,
+  init: RequestInit = {},
+): Promise<{ blob: Blob; headers: Headers }> {
   const send = (token: string | null) =>
     fetch(`${API_URL}${path}`, {
       ...init,
@@ -110,7 +114,7 @@ export async function hostFetchBlob(path: string, init: RequestInit = {}): Promi
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
     throw new ApiError(res.status, body?.error ?? "request_failed");
   }
-  return res.blob();
+  return { blob: await res.blob(), headers: res.headers };
 }
 
 export type EventSummary = {
@@ -442,6 +446,35 @@ export const scheduleGreeting = (
 
 export const listScheduledSends = (id: string) =>
   hostFetch<{ scheduled: ScheduledSend[] }>(`/greetings/${id}/scheduled`);
+
+// --- Panda video emails: the greeting send/schedule flow, minus the card ----
+// image (the video sits behind its public /p/<id> page, the email is a watch
+// button). routes/pandaVoice.ts.
+
+export type PandaSendResult = Omit<GreetingSendResult, "sentRecipients">;
+
+export const sendPandaVideo = (
+  id: string,
+  body: { recipients: { email: string; name?: string | null }[]; subject?: string | null; message?: string | null },
+) =>
+  hostFetch<PandaSendResult>(`/panda-videos/${id}/send`, { method: "POST", body: JSON.stringify(body) });
+
+export const schedulePandaVideo = (
+  id: string,
+  body: {
+    recipients: { email: string; name?: string | null }[];
+    subject?: string | null;
+    message?: string | null;
+    scheduledAt: string;
+  },
+) =>
+  hostFetch<ScheduledSend>(`/panda-videos/${id}/schedule`, { method: "POST", body: JSON.stringify(body) });
+
+export const listPandaScheduledSends = (id: string) =>
+  hostFetch<{ scheduled: ScheduledSend[] }>(`/panda-videos/${id}/scheduled`);
+
+export const cancelPandaScheduledSend = (id: string, sendId: string) =>
+  hostFetch<void>(`/panda-videos/${id}/scheduled/${sendId}`, { method: "DELETE" });
 
 export const cancelScheduledSend = (greetingId: string, sendId: string) =>
   hostFetch<void>(`/greetings/${greetingId}/scheduled/${sendId}`, { method: "DELETE" });

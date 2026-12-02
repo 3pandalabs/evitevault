@@ -69,6 +69,7 @@ import { VideoInviteCard } from "./video-invite";
 import { CashGiftsCard } from "./cash-gifts";
 import { AlbumManager } from "./album-manager";
 import { CohostsPanel } from "./cohosts-panel";
+import { PandaVideoPanel } from "./panda-video-panel";
 import { DatePollEditor } from "./date-poll-editor";
 import { ExtrasSettings } from "./extras-settings";
 import { GuestImport } from "./guest-import";
@@ -1229,6 +1230,8 @@ export default function EventDetailPage() {
           event={event}
           onSaved={(e) => setEvent((prev) => (prev ? { ...prev, ...e } : e))}
         />
+
+        <PandaVideoPanel eventId={eventId} />
 
         <CohostsPanel eventId={eventId} isOwner={isOwner} />
 

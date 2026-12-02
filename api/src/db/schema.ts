@@ -566,9 +566,10 @@ export const scheduledSends = pgTable(
     hostId: uuid("host_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    greetingId: uuid("greeting_id")
-      .notNull()
-      .references(() => greetings.id, { onDelete: "cascade" }),
+    // Exactly one of these two is set (the routes only ever insert one):
+    // a greeting card send, or a panda video send (migration 0021).
+    greetingId: uuid("greeting_id").references(() => greetings.id, { onDelete: "cascade" }),
+    pandaVideoId: uuid("panda_video_id").references(() => pandaVideos.id, { onDelete: "cascade" }),
 
     recipients: jsonb("recipients").$type<{ email: string; name: string | null }[]>().notNull(),
     // Overrides for the email; null falls back to the greeting's own title/message
@@ -857,6 +858,29 @@ export const albumPhotos = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("idx_album_photos_event").on(t.eventId, t.createdAt)],
+);
+
+// Panda video greetings (migration 0020, lib/pandaVoice/*): one row per
+// exported MP4, written after the export succeeds. The row is what makes the
+// public /p/<id> link work (the id is the only credential — random uuid, same
+// boundary as event slugs), counts the free daily cap, and lets account
+// deletion find the host's objects (video_key = panda-videos/<hostId>/<id>.mp4).
+export const pandaVideos = pgTable(
+  "panda_videos",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    hostId: uuid("host_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    videoKey: text("video_key").notNull().unique(),
+    category: text("category").notNull(),
+    clip: text("clip").notNull(),
+    voice: text("voice").notNull(),
+    speakText: text("speak_text").notNull(),
+    cardText: text("card_text"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("idx_panda_videos_host").on(t.hostId, t.createdAt)],
 );
 
 export type EventCohost = typeof eventCohosts.$inferSelect;

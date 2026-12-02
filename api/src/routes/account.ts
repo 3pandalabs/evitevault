@@ -6,7 +6,7 @@ import { verifySecret } from "../auth/password.js";
 import { db } from "../db/index.js";
 import { eventTemplates, events, gifts, greetings, passwordResetTokens, sessions, users } from "../db/schema.js";
 import { rateLimiter } from "../lib/rateLimit.js";
-import { deleteEventObjects, deleteGreetingObjects } from "../plugins/r2.js";
+import { deleteEventObjects, deleteGreetingObjects, deletePandaVideoObjects } from "../plugins/r2.js";
 
 // Self-serve account deletion (the web's /delete-account page).
 //
@@ -116,6 +116,13 @@ export async function accountRoutes(app: FastifyInstance) {
           } catch (err) {
             req.log.warn({ greetingId: id, err: String(err) }, "R2 cleanup failed after account deletion");
           }
+        }
+        // Panda video exports live under the host's own prefix (rows cascade
+        // with the user; the bucket needs this sweep).
+        try {
+          objects += await deletePandaVideoObjects(me);
+        } catch (err) {
+          req.log.warn({ err: String(err) }, "R2 panda video cleanup failed after account deletion");
         }
         req.log.info({ userId: me, objects }, "R2 cleanup after account deletion finished");
       })();
