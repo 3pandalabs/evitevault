@@ -60,7 +60,7 @@ type Rect = { x: number; y: number; w: number; h: number };
 export function drawCard(
   ctx: CanvasRenderingContext2D,
   input: CardInput,
-  opts?: { transparentBg?: boolean },
+  opts?: { transparentBg?: boolean; heroArt?: boolean },
 ) {
   const { design, palette } = input;
   const { width: W, height: H } = CARD_SIZES[design.ratio];
@@ -78,17 +78,23 @@ export function drawCard(
   }
 
   const fullBleed = design.frame === "full";
-  // "full" art placement: the cover pattern becomes the whole card's backdrop
-  // instead of being confined inside the frame — meaningless for frame "full",
-  // which is already a full-bleed photo/scrim.
-  const fullArt = design.artPlacement === "full" && !fullBleed;
   // On an animated backdrop the video IS the artwork: painting the template's
   // art banner (or the frieze) on top just covers the thing the host picked an
   // animated design for. The hero is skipped entirely — no frame, no art — and
   // the text centres over the whole card instead, unless the host uploaded a
-  // photo, which is their own content and keeps its frame. The export never
-  // passes transparentBg, so the flattened file keeps the normal banner.
-  const heroless = Boolean(opts?.transparentBg) && !input.assets.photo;
+  // photo, which is their own content and keeps its frame — or explicitly
+  // picked a cover artwork (opts.heroArt), which is equally their own choice:
+  // it draws inside the frame over the video rather than silently not
+  // appearing. The export never passes transparentBg, so the flattened file
+  // keeps the normal banner.
+  const heroless = Boolean(opts?.transparentBg) && !input.assets.photo && !opts?.heroArt;
+  // Chosen artwork over a live video keeps to its frame: the frieze across the
+  // whole card (and the opaque text panel it needs) would bury the animation.
+  const artOverVideo = Boolean(opts?.transparentBg) && Boolean(opts?.heroArt) && !input.assets.photo;
+  // "full" art placement: the cover pattern becomes the whole card's backdrop
+  // instead of being confined inside the frame — meaningless for frame "full",
+  // which is already a full-bleed photo/scrim.
+  const fullArt = design.artPlacement === "full" && !fullBleed && !artOverVideo;
   let hero = heroRect(design, W, H);
 
   // "match": shrink the frame to the photo's own aspect so the whole photo
@@ -110,7 +116,7 @@ export function drawCard(
     drawArtFrieze(ctx, input.assets.art, W, H);
   }
 
-  if (!heroless) drawHero(ctx, input, hero, W, H);
+  if (!heroless) drawHero(ctx, input, hero, W, H, artOverVideo);
 
   // A solid panel under the text (and the footer below it) keeps the frieze
   // pattern from fighting with reading contrast: it stays visible around the
@@ -243,9 +249,18 @@ const HERO_HEIGHT: Record<CardRatio, number> = {
   "9:16": 0.38,
 };
 
-function drawHero(ctx: CanvasRenderingContext2D, input: CardInput, r: Rect, W: number, H: number) {
+function drawHero(
+  ctx: CanvasRenderingContext2D,
+  input: CardInput,
+  r: Rect,
+  W: number,
+  H: number,
+  // Over an animated backdrop the frieze never runs (see artOverVideo in
+  // drawCard), so the art must draw inside the frame even on "full" placement.
+  forceHeroArt = false,
+) {
   const { design, palette, assets } = input;
-  const fullArt = design.artPlacement === "full" && design.frame !== "full";
+  const fullArt = design.artPlacement === "full" && design.frame !== "full" && !forceHeroArt;
 
   ctx.save();
   heroPath(ctx, design, r);
@@ -876,7 +891,7 @@ export function drawCardToCanvas(
   canvas: HTMLCanvasElement,
   input: CardInput,
   scale: number,
-  opts?: { transparentBg?: boolean },
+  opts?: { transparentBg?: boolean; heroArt?: boolean },
 ): void {
   const { width: W, height: H } = CARD_SIZES[input.design.ratio];
   canvas.width = Math.round(W * scale);

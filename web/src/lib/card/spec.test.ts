@@ -83,7 +83,9 @@ describe("qrInkFor", () => {
 
 describe("resolveCardDesign", () => {
   it("fills in the defaults when nothing is stored", () => {
-    expect(resolveCardDesign(undefined, undefined)).toEqual(DEFAULT_CARD);
+    // `inks: {}` on top of the defaults: the resolver always builds the inks
+    // object so per-line colour lookups never have to null-check it.
+    expect(resolveCardDesign(undefined, undefined)).toEqual({ ...DEFAULT_CARD, inks: {} });
   });
 
   // The nested-partial case: a saved offsetX must not wipe out the zoom beside

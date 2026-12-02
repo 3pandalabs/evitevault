@@ -53,6 +53,10 @@ export type GreetingFormValues = {
   /** Where the cover pattern sits: inside the frame, or across the whole
    *  card. null keeps the design's own choice. */
   artPlacement: "hero" | "full" | null;
+  /** Where a cover-fit photo sits inside its shape (themeOverrides.card.photo),
+   *  dragged on the preview. 0 = centred. */
+  photoOffsetX?: number;
+  photoOffsetY?: number;
   /** Per-line text colours (stored as themeOverrides.card.inks). null keeps
    *  the design's own ink for that line. */
   titleColor: string | null;
@@ -140,6 +144,12 @@ export function GreetingForm({
   const [accent, setAccent] = useState<string | null>(initial?.accent ?? null);
   const [frame, setFrame] = useState<string | null>(initial?.frame ?? null);
   const [artPlacement, setArtPlacement] = useState<"hero" | "full" | null>(initial?.artPlacement ?? null);
+  // Where a cover-fit photo sits inside the card shape, dragged on the
+  // preview. Frame-relative ±1 offsets, same as the invitation designer.
+  const [photoPan, setPhotoPan] = useState<{ offsetX: number; offsetY: number }>({
+    offsetX: initial?.photoOffsetX ?? 0,
+    offsetY: initial?.photoOffsetY ?? 0,
+  });
   const [titleColor, setTitleColor] = useState<string | null>(initial?.titleColor ?? null);
   const [fromColor, setFromColor] = useState<string | null>(initial?.fromColor ?? null);
   const [messageColor, setMessageColor] = useState<string | null>(initial?.messageColor ?? null);
@@ -260,6 +270,7 @@ export function GreetingForm({
     accent,
     frame,
     artPlacement,
+    photoPan,
     titleColor,
     fromColor,
     messageColor,
@@ -292,11 +303,22 @@ export function GreetingForm({
         themeOverrides: {
           ...(art ? { art } : {}),
           ...(accent ? { palette: { accent, text: accent } } : {}),
-          ...(frame || artPlacement || titleColor || fromColor || messageColor
+          ...(frame ||
+          artPlacement ||
+          titleColor ||
+          fromColor ||
+          messageColor ||
+          photoPan.offsetX ||
+          photoPan.offsetY
             ? {
                 card: {
                   ...(frame ? { frame: frame as CardFrame } : {}),
                   ...(artPlacement ? { artPlacement } : {}),
+                  // Always both offsets once either is set, so dragging back
+                  // to one axis's centre still overwrites the stored value.
+                  ...(photoPan.offsetX || photoPan.offsetY
+                    ? { photo: { offsetX: photoPan.offsetX, offsetY: photoPan.offsetY } }
+                    : {}),
                   ...(titleColor || fromColor || messageColor
                     ? {
                         inks: {
@@ -343,16 +365,15 @@ export function GreetingForm({
           eyebrow: "",
           ...(frame ? { frame: frame as CardFrame } : {}),
           ...(artPlacement ? { artPlacement } : {}),
+          // Cover-fit, not "match": the photo fills whatever shape the host
+          // chose and they drag it on the preview to frame it (photoPan).
+          photo: photoPan,
           inks: {
             ...(titleColor ? { title: titleColor } : {}),
             ...(fromColor ? { host: fromColor } : {}),
             ...(messageColor ? { message: messageColor } : {}),
           },
         }),
-        // A greeting photo is shown whole: the frame takes the photo's own
-        // aspect ratio — no crop, no bands. See photoFit in card/spec.
-        // Render-only; never stored in the greeting.
-        photoFit: "match" as const,
       }
     : null;
   const previewArt = art ?? selectedTemplate?.theme.art ?? "plain";
@@ -740,6 +761,8 @@ export function GreetingForm({
                 unsaved={dirty}
                 category={selectedTemplate?.animated ? selectedTemplate.category : null}
                 templateId={selectedTemplate?.id}
+                artChosen={Boolean(art)}
+                onPhotoPan={setPhotoPan}
               />
               <p className="text-center text-xs text-slate-500">
                 Save the greeting to keep it — download or share the image to send it.

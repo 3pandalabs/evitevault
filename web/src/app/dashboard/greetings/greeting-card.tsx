@@ -14,7 +14,8 @@ import {
   type SentRecipient,
 } from "@/lib/api/host";
 import { ensureCardFonts, loadImage, rasterizeSvg } from "@/lib/card/assets";
-import { artRasterSize, drawCardToCanvas, renderCardToBlob, type CardFonts } from "@/lib/card/render";
+import { artRasterSize, drawCardToCanvas, photoOverflow, renderCardToBlob, type CardFonts } from "@/lib/card/render";
+import { cn } from "@/lib/utils";
 import { drawMotion, makeParticles, motionForArt, MOTIONS, motionLabel, type MotionKind } from "@/lib/card/motion";
 import { CARD_SIZES, type CardContent, type CardDesign, type CardPalette } from "@/lib/card/spec";
 import { CoverArt } from "@/lib/coverArt";
@@ -64,6 +65,8 @@ export function GreetingCard({
   unsaved,
   category,
   templateId,
+  artChosen,
+  onPhotoPan,
 }: {
   design: CardDesign;
   palette: CardPalette;
@@ -100,6 +103,13 @@ export function GreetingCard({
   /** The chosen template's id — part of the backdrop-variant seed
    *  (animatedBgSeed), so switching designs changes which clip shows. */
   templateId?: string | null;
+  /** True when the host explicitly picked a cover artwork. Over an animated
+   *  backdrop the hero is normally skipped (the video is the artwork), but an
+   *  explicit pick must still appear — see heroArt in card/render. */
+  artChosen?: boolean;
+  /** Lets the host drag a cover-fit photo around inside the card shape.
+   *  Same contract as the invitation designer's CardCanvas. */
+  onPhotoPan?: (offset: { offsetX: number; offsetY: number }) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const artHostRef = useRef<HTMLDivElement>(null);
@@ -235,11 +245,11 @@ export function GreetingCard({
       canvas,
       { design, palette, fonts, content, assets },
       (cssWidth * dpr) / W,
-      { transparentBg: Boolean(category) },
+      { transparentBg: Boolean(category), heroArt: artChosen },
     );
     canvas.style.width = "100%";
     canvas.style.height = "auto";
-  }, [design, palette, fonts, content, assets, category]);
+  }, [design, palette, fonts, content, assets, category, artChosen]);
 
   useEffect(() => {
     redraw();
@@ -252,6 +262,48 @@ export function GreetingCard({
     ro.observe(parent);
     return () => ro.disconnect();
   }, [redraw]);
+
+  // --- dragging the photo (same mechanics as the invitation's CardCanvas) ---
+
+  const drag = useRef<{ x: number; y: number; offsetX: number; offsetY: number } | null>(null);
+  const canPan = Boolean(photoImg && onPhotoPan);
+
+  function onPointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (!canPan) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = {
+      x: e.clientX,
+      y: e.clientY,
+      offsetX: design.photo.offsetX,
+      offsetY: design.photo.offsetY,
+    };
+  }
+
+  function onPointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
+    const start = drag.current;
+    if (!start || !photoImg || !onPhotoPan) return;
+
+    // CSS pixels → card units → a fraction of the overflow, which is the unit
+    // the offsets are stored in. Halved because ±1 spans the whole overflow.
+    const rect = e.currentTarget.getBoundingClientRect();
+    const perCardUnit = rect.width / CARD_SIZES[design.ratio].width;
+    const over = photoOverflow(design, {
+      width: photoImg.naturalWidth,
+      height: photoImg.naturalHeight,
+    });
+
+    const dx = over.x ? ((e.clientX - start.x) / perCardUnit / over.x) * 2 : 0;
+    const dy = over.y ? ((e.clientY - start.y) / perCardUnit / over.y) * 2 : 0;
+
+    onPhotoPan({
+      offsetX: Math.min(1, Math.max(-1, start.offsetX + dx)),
+      offsetY: Math.min(1, Math.max(-1, start.offsetY + dy)),
+    });
+  }
+
+  function endDrag() {
+    drag.current = null;
+  }
 
   async function buildBlob() {
     // Fonts must be in before the export draws, or the flattened image falls
@@ -567,7 +619,14 @@ export function GreetingCard({
           ref={canvasRef}
           role="img"
           aria-label={content.title || "Greeting card preview"}
-          className="relative block w-full rounded-xl shadow-lg ring-1 ring-black/5"
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+          className={cn(
+            "relative block w-full rounded-xl shadow-lg ring-1 ring-black/5",
+            canPan && "cursor-grab touch-none active:cursor-grabbing",
+          )}
         />
         <AnimatedOverlay kind={motion} color={palette.accent} />
       </div>
