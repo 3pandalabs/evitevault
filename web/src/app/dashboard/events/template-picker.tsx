@@ -29,6 +29,7 @@ export function TemplatePicker({
   sampleTitle,
   animatedBg,
   onAnimatedBgChange,
+  variant = "invitation",
 }: {
   templates: Template[];
   value: string | null;
@@ -43,6 +44,11 @@ export function TemplatePicker({
   animatedBg?: { category: string; slug: string } | null;
   /** Present = show the clip cards. undefined = back to design's own. */
   onAnimatedBgChange?: (next: { category: string; slug: string } | undefined) => void;
+  /** What the mini-card previews pretend to be. A greeting has no date, no
+   *  RSVP and no "animated design" notion (backgrounds are picked as clips),
+   *  so that variant drops the date line, the RSVP chip and the Animated
+   *  badge the invitation preview shows. */
+  variant?: "invitation" | "greeting";
 }) {
   const categories = useMemo(
     () => sortCategories(templates.map((t) => t.category)),
@@ -136,7 +142,7 @@ export function TemplatePicker({
   const shownBgs = showBgs && !favOnly ? bgsInView : [];
   const animatedCount = showBgs ? bgsInView.length : animatedInView;
 
-  const headline = sampleTitle.trim() || "Your event";
+  const headline = sampleTitle.trim() || (variant === "greeting" ? "Your greeting" : "Your event");
   const selectedName = templates.find((t) => t.id === value)?.name;
   const selectedElsewhere =
     !filtering && value !== null && selectedCategory !== active;
@@ -300,7 +306,7 @@ export function TemplatePicker({
                 >
                   <div className="relative mb-2 h-28 overflow-hidden rounded-lg">
                     <CoverArt art={art ?? "plain"} palette={palette} className="absolute inset-0" />
-                    {t.animated ? (
+                    {t.animated && variant === "invitation" ? (
                       <span
                         title="Curated to be shown off animated"
                         className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-white/85 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700 shadow-sm backdrop-blur-sm"
@@ -324,14 +330,16 @@ export function TemplatePicker({
                           className="mt-0.5 text-[9px]"
                           style={{ color: palette.muted, fontFamily: fontStack(fonts.body) }}
                         >
-                          Saturday 7:00 PM
+                          {variant === "greeting" ? "With love, from you" : "Saturday 7:00 PM"}
                         </p>
-                        <span
-                          className="mt-1.5 inline-block rounded px-2 py-0.5 text-[9px] font-semibold"
-                          style={{ backgroundColor: palette.accent, color: palette.accentText }}
-                        >
-                          RSVP
-                        </span>
+                        {variant === "invitation" ? (
+                          <span
+                            className="mt-1.5 inline-block rounded px-2 py-0.5 text-[9px] font-semibold"
+                            style={{ backgroundColor: palette.accent, color: palette.accentText }}
+                          >
+                            RSVP
+                          </span>
+                        ) : null}
                       </div>
                     </div>
                   </div>

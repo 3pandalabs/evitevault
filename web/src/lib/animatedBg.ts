@@ -13,6 +13,10 @@ export const PANDA_BG_SLUGS = ["panda-1", "panda-2", "panda-3", "panda-4", "pand
 
 export type AnimatedBg = { slug: string; name: string };
 
+/** A host's background choice: object = that clip, null = no animation.
+ *  (undefined, where allowed, means "the design's own behaviour".) */
+export type AnimatedBgChoice = { category: string; slug: string } | null;
+
 // Every curated background clip, with the name the picker shows. All plain
 // scenic loops, no pandas. Each has a poster thumbnail at
 // web/public/animated-bg/<category>/<slug>.jpg (regenerated alongside uploads
