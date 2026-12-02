@@ -11,6 +11,7 @@ import { browserTimeZone, timeZones, zonedWallTimeToUtc } from "@/lib/datetime";
 import { ART_CHOICES, ART_LABELS, CoverArt, type ArtPalette } from "@/lib/coverArt";
 import { cn } from "@/lib/utils";
 import { TemplatePicker } from "./template-picker";
+import type { AnimatedBgChoice } from "@/lib/animatedBg";
 
 // Wall-clock strings, not instants: every date field here is what a
 // `datetime-local` input holds, read in `timezone`. The conversion to absolute
@@ -36,6 +37,9 @@ export type EventFormValues = {
   capacity: string;
   /** Cover artwork override; null keeps whatever the design ships with. */
   art: string | null;
+  /** Explicit background clip (themeOverrides.animatedBg): undefined =
+   *  design's own, null = no animation, object = that clip. */
+  animatedBg?: AnimatedBgChoice;
   photoAlbumUrl: string;
 };
 
@@ -96,6 +100,9 @@ export function EventForm({
   const [capacity, setCapacity] = useState(initial?.capacity ?? "");
   const [photoAlbumUrl, setPhotoAlbumUrl] = useState(initial?.photoAlbumUrl ?? "");
   const [art, setArt] = useState<string | null>(initial?.art ?? null);
+  // The explicit background clip, picked from the clip cards in the design
+  // browser. undefined = design's own, null = none, object = that clip.
+  const [animatedBg, setAnimatedBg] = useState<AnimatedBgChoice | undefined>(initial?.animatedBg);
 
   const selectedTemplate = templates.find((t) => t.id === templateId) ?? null;
 
@@ -149,7 +156,10 @@ export function EventForm({
         photoAlbumUrl: photoAlbumUrl.trim() || null,
         // An empty object rather than null: null would also be the way to clear
         // every other per-event override, and this form only owns the artwork.
-        themeOverrides: art ? { art } : {},
+        themeOverrides: {
+          ...(art ? { art } : {}),
+          ...(animatedBg !== undefined ? { animatedBg } : {}),
+        },
       });
     } catch {
       setError(failureMessage);

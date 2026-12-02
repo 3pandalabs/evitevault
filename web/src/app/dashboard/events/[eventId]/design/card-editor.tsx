@@ -331,6 +331,7 @@ export function CardEditor({
             category={template?.animated ? template.category : null}
             eventId={event.id}
             templateId={template?.id}
+            animatedBg={storedOverrides.animatedBg}
           />
           <p className="mt-3 text-center text-sm text-slate-500">
             {hasPhoto
