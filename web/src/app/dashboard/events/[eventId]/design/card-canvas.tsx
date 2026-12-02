@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CoverArt } from "@/lib/coverArt";
 import { AnimatedBackdrop } from "../../../animated-backdrop";
+import { animatedBgSeed } from "@/lib/animatedBg";
 import { ensureCardFonts, loadImage, loadQrCode, rasterizeSvg } from "@/lib/card/assets";
 import { artRasterSize, drawCardToCanvas, photoOverflow, type CardAssets, type CardFonts } from "@/lib/card/render";
 import {
@@ -39,6 +40,7 @@ export function CardCanvas({
   className,
   category,
   eventId,
+  templateId,
 }: {
   design: CardDesign;
   palette: CardPalette;
@@ -58,10 +60,11 @@ export function CardCanvas({
    * exported/saved card image never does (see render.ts drawCard).
    */
   category?: string | null;
-  /** Seed for picking which of the category's five clips shows — must match
-   *  the public invitation page's own choice (pickAnimatedBgVariant), which
-   *  is keyed off the event's id. */
+  /** Seed parts for picking which of the category's five clips shows — must
+   *  match the public invitation page's own choice (pickAnimatedBgVariant),
+   *  which is keyed off the event's id + its template (animatedBgSeed). */
   eventId?: string;
+  templateId?: string | null;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const artHostRef = useRef<HTMLDivElement>(null);
@@ -243,7 +246,9 @@ export function CardCanvas({
         <CoverArt art={art} palette={palette} />
       </div>
 
-      {category ? <AnimatedBackdrop category={category} seed={eventId ?? category} /> : null}
+      {category ? (
+        <AnimatedBackdrop category={category} seed={animatedBgSeed(eventId, templateId) || category} />
+      ) : null}
 
       <canvas
         ref={canvasRef}

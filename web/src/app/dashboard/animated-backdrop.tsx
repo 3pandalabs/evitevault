@@ -22,8 +22,9 @@ export function AnimatedBackdrop({
   seed,
 }: {
   category: string;
-  /** The event/greeting's own id — picks one of five clips deterministically,
-   *  so it matches the public page and doesn't change on a refresh. */
+  /** The event/greeting's own id + template id (animatedBgSeed) — picks one
+   *  of five clips deterministically, so it matches the public page, changes
+   *  when the design does, and doesn't change on a refresh. */
   seed: string;
 }) {
   const [url, setUrl] = useState<string | null>(null);
