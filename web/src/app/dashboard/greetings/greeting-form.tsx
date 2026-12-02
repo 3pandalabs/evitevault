@@ -53,6 +53,11 @@ export type GreetingFormValues = {
   /** Where the cover pattern sits: inside the frame, or across the whole
    *  card. null keeps the design's own choice. */
   artPlacement: "hero" | "full" | null;
+  /** Per-line text colours (stored as themeOverrides.card.inks). null keeps
+   *  the design's own ink for that line. */
+  titleColor: string | null;
+  fromColor: string | null;
+  messageColor: string | null;
 };
 
 // The card shapes a host can pick, mapped to the renderer's frames.
@@ -65,6 +70,22 @@ const SHAPES: { frame: CardFrame; label: string }[] = [
 
 // Preset accent swatches — a curated row so a host recolours a design in one
 // tap, the way Evite offers colourways per card.
+// Named colours for the per-line text dropdowns. White and near-black first:
+// on an animated backdrop they're the two a host actually reaches for.
+const TEXT_COLORS: { value: string; label: string }[] = [
+  { value: "#ffffff", label: "White" },
+  { value: "#1f2937", label: "Black" },
+  { value: "#6b7280", label: "Grey" },
+  { value: "#a62b25", label: "Red" },
+  { value: "#c05621", label: "Orange" },
+  { value: "#d4af37", label: "Gold" },
+  { value: "#4e7a51", label: "Green" },
+  { value: "#0f766e", label: "Teal" },
+  { value: "#2456e6", label: "Blue" },
+  { value: "#e58aa5", label: "Pink" },
+  { value: "#c86dd7", label: "Purple" },
+];
+
 const ACCENTS = [
   "#b45309",
   "#c05621",
@@ -119,6 +140,9 @@ export function GreetingForm({
   const [accent, setAccent] = useState<string | null>(initial?.accent ?? null);
   const [frame, setFrame] = useState<string | null>(initial?.frame ?? null);
   const [artPlacement, setArtPlacement] = useState<"hero" | "full" | null>(initial?.artPlacement ?? null);
+  const [titleColor, setTitleColor] = useState<string | null>(initial?.titleColor ?? null);
+  const [fromColor, setFromColor] = useState<string | null>(initial?.fromColor ?? null);
+  const [messageColor, setMessageColor] = useState<string | null>(initial?.messageColor ?? null);
   // Concrete fonts the card uses. Defaults to the chosen design's pairing and
   // follows it when the design changes, until the host overrides it here.
   const [fonts, setFonts] = useState<{ heading: string; body: string }>({
@@ -236,6 +260,9 @@ export function GreetingForm({
     accent,
     frame,
     artPlacement,
+    titleColor,
+    fromColor,
+    messageColor,
     // Until the host actually picks a font, `fonts` just follows whichever
     // template is selected (the effect above) — that auto-sync fires after
     // this snapshot's first capture (templates load async), and including
@@ -265,11 +292,20 @@ export function GreetingForm({
         themeOverrides: {
           ...(art ? { art } : {}),
           ...(accent ? { palette: { accent, text: accent } } : {}),
-          ...(frame || artPlacement
+          ...(frame || artPlacement || titleColor || fromColor || messageColor
             ? {
                 card: {
                   ...(frame ? { frame: frame as CardFrame } : {}),
                   ...(artPlacement ? { artPlacement } : {}),
+                  ...(titleColor || fromColor || messageColor
+                    ? {
+                        inks: {
+                          ...(titleColor ? { title: titleColor } : {}),
+                          ...(fromColor ? { host: fromColor } : {}),
+                          ...(messageColor ? { message: messageColor } : {}),
+                        },
+                      }
+                    : {}),
                 },
               }
             : {}),
@@ -307,6 +343,11 @@ export function GreetingForm({
           eyebrow: "",
           ...(frame ? { frame: frame as CardFrame } : {}),
           ...(artPlacement ? { artPlacement } : {}),
+          inks: {
+            ...(titleColor ? { title: titleColor } : {}),
+            ...(fromColor ? { host: fromColor } : {}),
+            ...(messageColor ? { message: messageColor } : {}),
+          },
         }),
         // A greeting photo is shown whole: the frame takes the photo's own
         // aspect ratio — no crop, no bands. See photoFit in card/spec.
@@ -352,7 +393,14 @@ export function GreetingForm({
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-1.5">
-                <Label htmlFor="title">Greeting title</Label>
+                <div className="flex items-center justify-between gap-3">
+                  <Label htmlFor="title">Greeting title</Label>
+                  <TextColorSelect
+                    label="Title colour"
+                    value={titleColor}
+                    onChange={setTitleColor}
+                  />
+                </div>
                 <Input
                   id="title"
                   required
@@ -381,7 +429,14 @@ export function GreetingForm({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="host">From</Label>
+                <div className="flex items-center justify-between gap-3">
+                  <Label htmlFor="host">From</Label>
+                  <TextColorSelect
+                    label="From colour"
+                    value={fromColor}
+                    onChange={setFromColor}
+                  />
+                </div>
                 <Input
                   id="host"
                   maxLength={120}
@@ -395,7 +450,14 @@ export function GreetingForm({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="message">Message</Label>
+                <div className="flex items-center justify-between gap-3">
+                  <Label htmlFor="message">Message</Label>
+                  <TextColorSelect
+                    label="Message colour"
+                    value={messageColor}
+                    onChange={setMessageColor}
+                  />
+                </div>
                 <Textarea
                   id="message"
                   rows={5}
@@ -686,6 +748,45 @@ export function GreetingForm({
         </div>
       </div>
     </form>
+  );
+}
+
+/**
+ * A compact colour dropdown for one line of card text, sitting in the field's
+ * label row. A swatch dot shows the current pick; "Design's own" (null) keeps
+ * the template's ink, which is also what the white-over-video treatment
+ * falls back to — an explicit pick here wins over both (card/render.ts).
+ */
+function TextColorSelect({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string | null;
+  onChange: (v: string | null) => void;
+}) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <span
+        aria-hidden
+        className="size-3.5 shrink-0 rounded-full border border-slate-300"
+        style={value ? { background: value } : undefined}
+      />
+      <select
+        aria-label={label}
+        value={value ?? ""}
+        onChange={(e) => onChange(e.target.value || null)}
+        className="h-7 rounded-lg border border-slate-300 bg-white px-1.5 text-xs text-slate-600"
+      >
+        <option value="">Design&apos;s own</option>
+        {TEXT_COLORS.map((c) => (
+          <option key={c.value} value={c.value}>
+            {c.label}
+          </option>
+        ))}
+      </select>
+    </span>
   );
 }
 

@@ -25,6 +25,7 @@ import { guestRoutes } from "./routes/guests.js";
 import { metricsRoutes } from "./routes/metrics.js";
 import { publicEventRoutes, publicGiftRoutes } from "./routes/publicEvents.js";
 import { publicExtrasRoutes } from "./routes/publicExtras.js";
+import { publicGreetingRoutes } from "./routes/publicGreetings.js";
 import { storageRoutes } from "./routes/storage.js";
 import { templateRoutes } from "./routes/templates.js";
 import { testHostRoutes } from "./routes/testHosts.js";
@@ -158,6 +159,9 @@ await app.register(publicEventRoutes);
 await app.register(publicGiftRoutes);
 // Guest side of the free host features (slug + invite token only).
 await app.register(publicExtrasRoutes);
+// Anonymous by design, same as publicEventRoutes — a greeting's own id
+// (random UUID, the same entropy as an event's slug) is the whole credential.
+await app.register(publicGreetingRoutes);
 await app.register(contactRoutes);
 await app.register(metricsRoutes);
 

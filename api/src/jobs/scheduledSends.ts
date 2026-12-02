@@ -3,6 +3,7 @@ import { db } from "../db/index.js";
 import { greetings, scheduledSends } from "../db/schema.js";
 import { buildGreetingEmail } from "../lib/emails/greeting.js";
 import { mergeSentRecipients } from "../lib/greetingRecipients.js";
+import { greetingViewUrl } from "../lib/greetingViewLink.js";
 import { mailerConfigured } from "../lib/mailer.js";
 import { sendGuestMail } from "../lib/testMode/index.js";
 import { deleteObject, getObjectBytes } from "../plugins/r2.js";
@@ -86,6 +87,7 @@ export async function dispatchScheduledSends(log: (msg: string) => void): Promis
 
       const subject = row.subject?.trim() || greeting.title;
       const message = row.message?.trim() ?? greeting.message ?? null;
+      const viewUrl = await greetingViewUrl(row.greetingId, greeting.templateId);
       const messages = row.recipients.map((r) =>
         buildGreetingEmail({
           to: r.email,
@@ -93,6 +95,7 @@ export async function dispatchScheduledSends(log: (msg: string) => void): Promis
           message,
           fromName: greeting.hostDisplayName,
           image,
+          viewUrl,
         }),
       );
 

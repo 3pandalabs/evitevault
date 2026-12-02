@@ -35,6 +35,13 @@ export type CardDesign = {
   showMessage: boolean;
   showQr: boolean;
   /**
+   * Per-line text colours, each optional. Unset falls back to the palette
+   * (title → text, host and message lines → muted, white over a full-bleed
+   * photo or an animated backdrop). Mirrors cardInksSchema in
+   * api/src/lib/theme.ts.
+   */
+  inks?: { title?: string; host?: string; message?: string };
+  /**
    * How an uploaded photo sits in its frame. "cover" (the default, and what the
    * invitation designer uses) fills the frame and crops the overflow — paired
    * with drag-to-pan there. "match" shrinks the frame itself to the photo's own
@@ -143,6 +150,10 @@ export function resolveCardDesign(
     ...base,
     ...(overrides ?? {}),
     photo: { ...base.photo, ...(overrides?.photo ?? {}) },
+    // Same reason as photo: a nested object, so a shallow spread of the
+    // override layer would drop the title colour the moment the host saved
+    // only the message colour.
+    inks: { ...(base.inks ?? {}), ...(overrides?.inks ?? {}) },
   };
 }
 
