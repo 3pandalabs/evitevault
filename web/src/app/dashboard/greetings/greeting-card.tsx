@@ -65,6 +65,7 @@ export function GreetingCard({
   unsaved,
   category,
   templateId,
+  animatedBg,
   artChosen,
   onPhotoPan,
 }: {
@@ -103,6 +104,10 @@ export function GreetingCard({
   /** The chosen template's id — part of the backdrop-variant seed
    *  (animatedBgSeed), so switching designs changes which clip shows. */
   templateId?: string | null;
+  /** The host's explicit background choice (Animated background picker):
+   *  undefined = design's own (auto clip on an animated design), null = no
+   *  animation, object = exactly that clip from any occasion. */
+  animatedBg?: { category: string; slug: string } | null;
   /** True when the host explicitly picked a cover artwork. Over an animated
    *  backdrop the hero is normally skipped (the video is the artwork), but an
    *  explicit pick must still appear — see heroArt in card/render. */
@@ -234,6 +239,14 @@ export function GreetingCard({
     [photoImg, readyArt],
   );
 
+  // What backdrop (if any) plays behind the card: an explicit pick beats the
+  // design's own behaviour; explicit null means none at all.
+  const backdrop =
+    animatedBg === null
+      ? null
+      : (animatedBg ?? (category ? { category, slug: undefined as string | undefined } : null));
+  const hasBackdrop = Boolean(backdrop);
+
   const redraw = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -245,11 +258,11 @@ export function GreetingCard({
       canvas,
       { design, palette, fonts, content, assets },
       (cssWidth * dpr) / W,
-      { transparentBg: Boolean(category), heroArt: artChosen },
+      { transparentBg: hasBackdrop, heroArt: artChosen },
     );
     canvas.style.width = "100%";
     canvas.style.height = "auto";
-  }, [design, palette, fonts, content, assets, category, artChosen]);
+  }, [design, palette, fonts, content, assets, hasBackdrop, artChosen]);
 
   useEffect(() => {
     redraw();
@@ -612,8 +625,12 @@ export function GreetingCard({
             is load-bearing: the backdrop's -z-10 must resolve against THIS
             wrapper, not the dashboard layout's own `isolate` root — there it
             lands under the page wash and the video never shows at all. */}
-        {category ? (
-          <AnimatedBackdrop category={category} seed={animatedBgSeed(greetingId, templateId) || category} />
+        {backdrop ? (
+          <AnimatedBackdrop
+            category={backdrop.category}
+            slug={backdrop.slug}
+            seed={animatedBgSeed(greetingId, templateId) || backdrop.category}
+          />
         ) : null}
         <canvas
           ref={canvasRef}

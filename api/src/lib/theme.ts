@@ -195,6 +195,12 @@ export const themeOverridesSchema = z
     layout: z.enum(LAYOUTS),
     art: z.enum(COVER_ART),
     card: cardSchema.partial().extend({ photo: cardPhotoSchema.partial().optional() }),
+    // An explicitly chosen animated background clip (the picker's "Animated
+    // background" section). Validated against ANIMATED_BG_VARIANTS at use
+    // time, not here — the catalog lives in plugins/r2.ts and an unknown
+    // slug just means no video, never an error. null = no animation even if
+    // the template is curated animated.
+    animatedBg: z.object({ category: z.string().max(40), slug: z.string().max(60) }).nullable(),
   })
   .partial();
 

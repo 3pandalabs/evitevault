@@ -87,7 +87,7 @@ export async function dispatchScheduledSends(log: (msg: string) => void): Promis
 
       const subject = row.subject?.trim() || greeting.title;
       const message = row.message?.trim() ?? greeting.message ?? null;
-      const viewUrl = await greetingViewUrl(row.greetingId, greeting.templateId);
+      const viewUrl = await greetingViewUrl(row.greetingId, greeting.templateId, greeting.themeOverrides);
       const messages = row.recipients.map((r) =>
         buildGreetingEmail({
           to: r.email,

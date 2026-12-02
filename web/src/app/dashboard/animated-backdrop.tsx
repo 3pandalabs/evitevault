@@ -20,18 +20,22 @@ import { animatedBgKey, pickAnimatedBgVariant } from "@/lib/animatedBg";
 export function AnimatedBackdrop({
   category,
   seed,
+  slug,
 }: {
   category: string;
   /** The event/greeting's own id + template id (animatedBgSeed) — picks one
-   *  of five clips deterministically, so it matches the public page, changes
+   *  of the clips deterministically, so it matches the public page, changes
    *  when the design does, and doesn't change on a refresh. */
   seed: string;
+  /** An explicitly chosen clip (the Animated background picker). When set,
+   *  the deterministic pick is skipped and this exact clip plays. */
+  slug?: string;
 }) {
   const [url, setUrl] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    const variant = pickAnimatedBgVariant(category, seed);
+    const variant = slug ?? pickAnimatedBgVariant(category, seed);
     presignDownload(animatedBgKey(category, variant))
       .then((d) => {
         if (!cancelled) setUrl(d.url);
@@ -42,7 +46,7 @@ export function AnimatedBackdrop({
     return () => {
       cancelled = true;
     };
-  }, [category, seed]);
+  }, [category, seed, slug]);
 
   if (!url) return null;
 
