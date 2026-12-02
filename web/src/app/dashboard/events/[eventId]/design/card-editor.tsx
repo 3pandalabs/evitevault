@@ -328,7 +328,6 @@ export function CardEditor({
             photoSrc={photoSrc}
             qrUrl={qrUrl}
             onPhotoPan={(offset) => patch({ photo: { ...design.photo, ...offset } })}
-            category={template?.animated ? template.category : null}
             eventId={event.id}
             templateId={template?.id}
             animatedBg={storedOverrides.animatedBg}

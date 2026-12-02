@@ -19,7 +19,7 @@ import { ART_CHOICES, ART_LABELS, CoverArt, type ArtPalette } from "@/lib/coverA
 import { ALL_FONTS } from "@/lib/fontStacks";
 import { cn } from "@/lib/utils";
 import { TemplatePicker } from "../events/template-picker";
-import { clipAccentInk, findAnimatedBg, type AnimatedBgChoice } from "@/lib/animatedBg";
+import { clipAccentInk, clipAccentSoft, findAnimatedBg, type AnimatedBgChoice } from "@/lib/animatedBg";
 import { GreetingCard } from "./greeting-card";
 
 // Offered in the form; stored as free text so a host is never stuck when their
@@ -330,7 +330,13 @@ export function GreetingForm({
           // The clip-derived accent persists too, so the public page and emails
           // recolour the same way the preview did.
           ...(accent || clipAccent
-            ? { palette: { accent: accent ?? clipAccent!, text: accent ?? clipAccent! } }
+            ? {
+                palette: {
+                  accent: accent ?? clipAccent!,
+                  text: accent ?? clipAccent!,
+                  ...(!accent && clipMuted ? { muted: clipMuted } : {}),
+                },
+              }
             : {}),
           ...(frame ||
           artPlacement ||
@@ -379,15 +385,19 @@ export function GreetingForm({
   // With a video clip chosen, the artwork and accents recolour to the clip's
   // own colour (its poster average, darkened for ink) so they sit naturally
   // on the video — unless the host picked an accent themselves, which wins.
-  const clipAccent = (() => {
-    const clip = findAnimatedBg(animatedBg);
-    return clip ? clipAccentInk(clip.accent) : null;
-  })();
+  const chosenClip = findAnimatedBg(animatedBg);
+  const clipAccent = chosenClip ? clipAccentInk(chosenClip.accent) : null;
+  // The artwork draws with accent AND muted, so both recolour to the clip —
+  // accent alone left most of a motif in the template's old neutrals.
+  const clipMuted = chosenClip ? clipAccentSoft(chosenClip.accent) : null;
   const previewPalette: CardPalette | null = selectedTemplate
     ? {
         ...selectedTemplate.theme.palette,
         accent: accent ?? clipAccent ?? selectedTemplate.theme.palette.accent,
         text: accent ?? clipAccent ?? selectedTemplate.theme.palette.text,
+        muted: accent
+          ? selectedTemplate.theme.palette.muted
+          : (clipMuted ?? selectedTemplate.theme.palette.muted),
       }
     : null;
   const previewFonts = fonts;
@@ -623,7 +633,7 @@ export function GreetingForm({
                     <ArtTile
                       label="Design's own"
                       art={selectedTemplate.theme.art ?? "plain"}
-                      palette={selectedTemplate.theme.palette}
+                      palette={previewPalette ?? selectedTemplate.theme.palette}
                       selected={art === null}
                       onClick={() => setArt(null)}
                     />
@@ -632,7 +642,7 @@ export function GreetingForm({
                         key={a}
                         label={ART_LABELS[a]}
                         art={a}
-                        palette={selectedTemplate.theme.palette}
+                        palette={previewPalette ?? selectedTemplate.theme.palette}
                         selected={art === a}
                         onClick={() => setArt(a)}
                       />
@@ -829,7 +839,6 @@ export function GreetingForm({
                 greetingId={greetingId}
                 initialRecipients={initialRecipients}
                 unsaved={dirty}
-                category={selectedTemplate?.animated ? selectedTemplate.category : null}
                 templateId={selectedTemplate?.id}
                 animatedBg={animatedBg}
                 artChosen={Boolean(art)}

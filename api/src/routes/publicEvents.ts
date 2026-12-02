@@ -213,17 +213,9 @@ async function toPublicEvent(row: EventWithTemplate, guest: Guest | null) {
     // NEVER who gave or how much: amounts are host-only.
     gifts: await publicGifts(event),
     theme: resolveTheme(row.templateTheme, event.themeOverrides),
-    // A looping background video, only for templates curated as "animated"
-    // (api/src/db/seed.ts) — one of five clips per occasion category,
-    // uploaded separately (see animatedBgKey), picked deterministically by
-    // the event's own id + template so it never changes between loads or between the
-    // host's preview and a guest's view. Not checked for existence: a
-    // category without one just 404s client-side, same as "no video".
-    animatedBackgroundUrl: await resolveAnimatedBgUrl(
-      event.themeOverrides,
-      row.templateAnimated && row.templateCategory ? row.templateCategory : null,
-      animatedBgSeed(event.id, event.templateId),
-    ),
+    // A looping background video, only when the host explicitly picked a
+    // clip (themeOverrides.animatedBg) — designs themselves are static.
+    animatedBackgroundUrl: await resolveAnimatedBgUrl(event.themeOverrides),
     rsvp: {
       deadline: event.rsvpDeadline,
       closed: rsvpClosed,

@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { db } from "../db/index.js";
 import { eventTemplates, greetings } from "../db/schema.js";
-import { animatedBgSeed, presignDownload, resolveAnimatedBgUrl } from "../plugins/r2.js";
+import { presignDownload, resolveAnimatedBgUrl } from "../plugins/r2.js";
 
 // ---------------------------------------------------------------------------
 // The one public page a greeting has: a link the host can send instead of (or
@@ -54,11 +54,7 @@ export async function publicGreetingRoutes(app: FastifyInstance) {
         template: row.templateTheme ? { theme: row.templateTheme } : null,
         themeOverrides: greeting.themeOverrides,
         photoUrl: greeting.photoKey ? await presignDownload(greeting.photoKey) : null,
-        animatedBackgroundUrl: await resolveAnimatedBgUrl(
-          greeting.themeOverrides,
-          row.templateAnimated && row.templateCategory ? row.templateCategory : null,
-          animatedBgSeed(greeting.id, greeting.templateId),
-        ),
+        animatedBackgroundUrl: await resolveAnimatedBgUrl(greeting.themeOverrides),
       };
     },
   );

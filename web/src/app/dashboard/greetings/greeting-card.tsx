@@ -63,7 +63,6 @@ export function GreetingCard({
   greetingId,
   initialRecipients,
   unsaved,
-  category,
   templateId,
   animatedBg,
   artChosen,
@@ -89,24 +88,11 @@ export function GreetingCard({
    * with a clear reason beats a card whose image and subject line disagree.
    */
   unsaved?: boolean;
-  /**
-   * The chosen template's occasion category, only when it's curated
-   * "animated" — its presence is what turns the backdrop on. Rendered here,
-   * inside this component's own clipped canvas wrapper, rather than passed
-   * down as a plain boolean and left to the caller: that kept the backdrop
-   * bleeding past the card into the toolbar below it, since the caller's
-   * wrapper included the Download/GIF/Share buttons too. The live preview
-   * also skips painting the card's own flat background so the backdrop shows
-   * through its empty areas; the export/email never does — a flattened file
-   * always gets the normal opaque background.
-   */
-  category?: string | null;
   /** The chosen template's id — part of the backdrop-variant seed
    *  (animatedBgSeed), so switching designs changes which clip shows. */
   templateId?: string | null;
-  /** The host's explicit background choice (Animated background picker):
-   *  undefined = design's own (auto clip on an animated design), null = no
-   *  animation, object = exactly that clip from any occasion. */
+  /** The host's explicit background clip (the clip cards in the design
+   *  browser). Absent or null = no video; designs themselves are static. */
   animatedBg?: { category: string; slug: string } | null;
   /** True when the host explicitly picked a cover artwork. Over an animated
    *  backdrop the hero is normally skipped (the video is the artwork), but an
@@ -239,12 +225,11 @@ export function GreetingCard({
     [photoImg, readyArt],
   );
 
-  // What backdrop (if any) plays behind the card: an explicit pick beats the
-  // design's own behaviour; explicit null means none at all.
-  const backdrop =
-    animatedBg === null
-      ? null
-      : (animatedBg ?? (category ? { category, slug: undefined as string | undefined } : null));
+  // A backdrop plays ONLY when the host explicitly picked a clip. Designs are
+  // static — the old "curated animated" template flag no longer auto-starts a
+  // video (that era's panda surprise is exactly what the explicit picker
+  // replaced).
+  const backdrop = animatedBg ?? null;
   const hasBackdrop = Boolean(backdrop);
 
   const redraw = useCallback(() => {

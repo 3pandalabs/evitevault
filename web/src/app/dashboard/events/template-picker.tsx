@@ -306,15 +306,9 @@ export function TemplatePicker({
                 >
                   <div className="relative mb-2 h-28 overflow-hidden rounded-lg">
                     <CoverArt art={art ?? "plain"} palette={palette} className="absolute inset-0" />
-                    {t.animated && variant === "invitation" ? (
-                      <span
-                        title="Curated to be shown off animated"
-                        className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-white/85 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700 shadow-sm backdrop-blur-sm"
-                      >
-                        <Sparkles className="size-3" />
-                        Animated
-                      </span>
-                    ) : null}
+                    {/* No "Animated" badge: designs are static — a video
+                        background is its own explicit choice (the clip cards),
+                        so the old curation flag would only mislead. */}
                     <div className="absolute inset-0 flex items-center justify-center p-3">
                       <div
                         className="w-full rounded-md px-2 py-2.5 text-center shadow-sm"
