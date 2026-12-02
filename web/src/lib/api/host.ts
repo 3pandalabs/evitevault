@@ -468,6 +468,11 @@ export type PandaVideoSummary = {
 
 export const listPandaVideos = () => hostFetch<{ videos: PandaVideoSummary[] }>("/panda-videos");
 
+// Deletes the saved export, its MP4 and any pending scheduled emails for it;
+// the public /p/<id> link stops working.
+export const deletePandaVideo = (id: string) =>
+  hostFetch<void>(`/panda-videos/${id}`, { method: "DELETE" });
+
 export const sendPandaVideo = (
   id: string,
   body: { recipients: { email: string; name?: string | null }[]; subject?: string | null; message?: string | null },
