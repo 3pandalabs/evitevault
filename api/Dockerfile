@@ -21,11 +21,20 @@ COPY --from=build /app/drizzle ./drizzle
 # The font Simple video invites are drawn with (lib/videoInvites/compose.ts
 # resolves assets/ against the working directory, /app).
 COPY --from=build /app/assets ./assets
+# Background music for the panda voiceover maker, one MP3 per category
+# (lib/pandaVoice/compose.ts musicPath). Missing file = voice-only export.
+COPY --from=build /app/music ./music
 
 # ffmpeg draws the host's text onto the Simple video invite template clips
-# (lib/videoInvites/compose.ts). Without it Simple reports itself unavailable;
-# nothing else in the API needs it.
+# (lib/videoInvites/compose.ts) and mixes the panda voiceover exports
+# (lib/pandaVoice/compose.ts). Without it both report themselves unavailable.
 RUN apk add --no-cache ffmpeg
+
+# edge-tts: the free Microsoft neural voices the panda voiceover maker speaks
+# with (lib/pandaVoice/tts.ts spawns the CLI). Python only exists in this
+# image for that CLI; nothing else may import it. --break-system-packages is
+# Alpine's PEP 668 guard — fine here, this image has no other Python.
+RUN apk add --no-cache python3 py3-pip && pip3 install --break-system-packages --no-cache-dir edge-tts
 
 # Coolify/Traefik terminates TLS in front of this container; it only ever needs
 # to listen on plain HTTP inside the private Docker network.

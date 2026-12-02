@@ -97,6 +97,18 @@ credentials. See `CLAUDE.md` for the rules those routes must follow.
 | H | POST | `/events/:eventId/video-invite/checkout` | Simple: `{tier:"simple", occasion, lines:{kicker, headline, when, where}, variant?: 1-5, narration?: string}` (narration: same rules as a Pro script, 400 `narration_too_short/too_long/has_link`; empty = music only); Pro: `{tier:"pro", occasion, script, photoKey, attested:true}`. Paid → `{checkoutUrl}` (order `pending_payment`, nothing generated until the webhook). Free Simple (price 0) → `{queued:true}` (order `paid` at once; 429 `free_daily_limit` after 5 per host per UTC day). 400 `headline_required` / `line_too_long` / `line_has_link` / `script_*` / `photo_required` / `attestation_required`, 409 `video_invite_in_progress`, 503 `video_invites_unavailable` |
 | P | POST | `/webhooks/stripe` | Signature over the raw body. Ignores anything not `metadata.app=rsvpvault, kind=video_invite`. Paid session → order `paid` (amount checked); expired → `cancelled` |
 
+## Panda video greeting (free; `routes/pandaVoice.ts`)
+
+Wishes read aloud by a free edge-tts voice over one of the category's panda
+clips, music ducked underneath (`lib/pandaVoice/*`). Endpoint names and fields
+match the agreed reference `app.py` — do not rename them.
+
+| | Method | Path | Notes |
+|---|---|---|---|
+| H | GET | `/voices` | `{voices, max_chars, available}` (`available` = the edge-tts CLI runs here) |
+| H | POST | `/preview-voice` | `{text (≤300), voice}` → the voice MP3, cached in R2 by sha256(voice\|text). 400 `unknown_voice`/`empty_text`, 503 `voiceover_unavailable` |
+| H | POST | `/make-video` | `{text, voice, category, video: "panda-1..5", music_volume?}` → the final MP4 (voice narrates over the looping clip + `api/music/<category>.mp3` sidechain-ducked; no music file = voice-only). Clip keys are allowlisted (`templates/panda-video/<category>/<slug>.mp4`), 404 `video_not_found` otherwise |
+
 ## Admin tools (requireRealAdmin: role re-read from the DB; 403 inside a test host)
 
 | | Method | Path | Notes |
