@@ -19,7 +19,7 @@ import { ART_CHOICES, ART_LABELS, CoverArt, type ArtPalette } from "@/lib/coverA
 import { ALL_FONTS } from "@/lib/fontStacks";
 import { cn } from "@/lib/utils";
 import { TemplatePicker } from "../events/template-picker";
-import type { AnimatedBgChoice } from "@/lib/animatedBg";
+import { clipAccentInk, findAnimatedBg, type AnimatedBgChoice } from "@/lib/animatedBg";
 import { GreetingCard } from "./greeting-card";
 
 // Offered in the form; stored as free text so a host is never stuck when their
@@ -68,12 +68,16 @@ export type GreetingFormValues = {
   messageColor: string | null;
 };
 
-// The card shapes a host can pick, mapped to the renderer's frames.
+// The card shapes a host can pick, mapped to the renderer's frames. "No
+// shape" drops the frame (and with it the artwork) entirely — just the words
+// on the card; a photo needs one of the real shapes, so it disables while a
+// photo is on the card and uploading while it's on flips to "Full photo".
 const SHAPES: { frame: CardFrame; label: string }[] = [
   { frame: "arch", label: "Arch" },
   { frame: "circle", label: "Oval" },
   { frame: "rounded", label: "Rounded" },
   { frame: "full", label: "Full photo" },
+  { frame: "none", label: "No shape" },
 ];
 
 // Preset accent swatches — a curated row so a host recolours a design in one
@@ -209,6 +213,9 @@ export function GreetingForm({
       return URL.createObjectURL(file);
     });
     setPhotoName(file.name);
+    // A photo can't show without a shape: uploading while "No shape" is on
+    // flips to the full-bleed card, where the photo IS the card.
+    if (frame === "none") setFrame("full");
 
     if (!greetingId) return; // create screen: preview only, saved on reopen
     setPhotoBusy(true);
@@ -320,7 +327,11 @@ export function GreetingForm({
           // undefined = design's own, so the key is simply absent; null is a
           // real choice ("no animation") and must be stored.
           ...(animatedBg !== undefined ? { animatedBg } : {}),
-          ...(accent ? { palette: { accent, text: accent } } : {}),
+          // The clip-derived accent persists too, so the public page and emails
+          // recolour the same way the preview did.
+          ...(accent || clipAccent
+            ? { palette: { accent: accent ?? clipAccent!, text: accent ?? clipAccent! } }
+            : {}),
           ...(frame ||
           artPlacement ||
           titleColor ||
@@ -365,11 +376,18 @@ export function GreetingForm({
 
   // The card preview reads the chosen template's look plus the live form
   // fields. showQr is forced off — a greeting has no link to encode.
+  // With a video clip chosen, the artwork and accents recolour to the clip's
+  // own colour (its poster average, darkened for ink) so they sit naturally
+  // on the video — unless the host picked an accent themselves, which wins.
+  const clipAccent = (() => {
+    const clip = findAnimatedBg(animatedBg);
+    return clip ? clipAccentInk(clip.accent) : null;
+  })();
   const previewPalette: CardPalette | null = selectedTemplate
     ? {
         ...selectedTemplate.theme.palette,
-        accent: accent ?? selectedTemplate.theme.palette.accent,
-        text: accent ?? selectedTemplate.theme.palette.text,
+        accent: accent ?? clipAccent ?? selectedTemplate.theme.palette.accent,
+        text: accent ?? clipAccent ?? selectedTemplate.theme.palette.text,
       }
     : null;
   const previewFonts = fonts;
@@ -569,14 +587,31 @@ export function GreetingForm({
               <TemplatePicker
                 templates={templates}
                 value={templateId}
-                onChange={setTemplateId}
+                onChange={(id) => {
+                  setTemplateId(id);
+                  // One background slot: picking a (static) design replaces a
+                  // previously chosen video clip rather than layering under it.
+                  setAnimatedBg(undefined);
+                }}
                 sampleTitle={title}
                 animatedBg={animatedBg}
                 onAnimatedBgChange={setAnimatedBg}
                 variant="greeting"
               />
 
-              {selectedTemplate ? (
+              {selectedTemplate && frame === "none" ? (
+                <div className="space-y-2 border-t border-slate-100 pt-5">
+                  <div>
+                    <Label>Cover artwork</Label>
+                    <p className="text-xs text-slate-500">
+                      Off while the card has no shape — the artwork lives inside the shape. Pick a
+                      shape below to use it.
+                    </p>
+                  </div>
+                </div>
+              ) : null}
+
+              {selectedTemplate && frame !== "none" ? (
                 <div className="space-y-2 border-t border-slate-100 pt-5">
                   <div>
                     <Label>Cover artwork</Label>
@@ -726,17 +761,26 @@ export function GreetingForm({
                   <div className="flex flex-wrap gap-2">
                     {SHAPES.map((s) => {
                       const on = previewDesign?.frame === s.frame;
+                      // A photo has to live in a shape — remove it first.
+                      const blocked = s.frame === "none" && Boolean(photoSrc);
                       return (
                         <button
                           key={s.frame}
                           type="button"
                           onClick={() => setFrame(s.frame)}
                           aria-pressed={on}
+                          disabled={blocked}
+                          title={
+                            blocked
+                              ? "Your photo needs a shape — remove the photo first, or use Full photo."
+                              : undefined
+                          }
                           className={cn(
                             "rounded-lg border px-3 py-1.5 text-sm transition",
                             on
                               ? "border-slate-900 font-medium text-slate-900"
                               : "border-slate-300 text-slate-600 hover:border-slate-400",
+                            blocked && "cursor-not-allowed opacity-40 hover:border-slate-300",
                           )}
                         >
                           {s.label}

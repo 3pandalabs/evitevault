@@ -11,7 +11,39 @@
 // a panda ("keep panda videos aside").
 export const PANDA_BG_SLUGS = ["panda-1", "panda-2", "panda-3", "panda-4", "panda-5"];
 
-export type AnimatedBg = { slug: string; name: string };
+export type AnimatedBg = {
+  slug: string;
+  name: string;
+  /** The clip's average colour (from its poster) — the card's artwork and
+   *  accents recolour to it so they sit naturally on the video. */
+  accent: string;
+};
+
+/**
+ * A clip accent usable as ink/accent on a light card: the raw poster average
+ * can be near-white (a snowy or pastel clip), which would vanish as text, so
+ * bright values are pulled down. Dark values pass through — dark ink is fine.
+ */
+export function clipAccentInk(hex: string): string {
+  const n = parseInt(hex.slice(1), 16);
+  let r = (n >> 16) & 255;
+  let g = (n >> 8) & 255;
+  let b = n & 255;
+  const luma = (r * 0.299 + g * 0.587 + b * 0.114) / 255;
+  const scale = luma > 0.72 ? 0.45 : luma > 0.55 ? 0.65 : 1;
+  r = Math.round(r * scale);
+  g = Math.round(g * scale);
+  b = Math.round(b * scale);
+  return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
+}
+
+/** The clip for a stored choice, or null for an unknown category/slug. */
+export function findAnimatedBg(
+  choice: { category: string; slug: string } | null | undefined,
+): AnimatedBg | null {
+  if (!choice) return null;
+  return ANIMATED_BACKGROUNDS[choice.category]?.find((c) => c.slug === choice.slug) ?? null;
+}
 
 /** A host's background choice: object = that clip, null = no animation.
  *  (undefined, where allowed, means "the design's own behaviour".) */
@@ -24,74 +56,74 @@ export type AnimatedBgChoice = { category: string; slug: string } | null;
 // `background` clip is parked in R2, referenced by nothing.
 export const ANIMATED_BACKGROUNDS: Record<string, AnimatedBg[]> = {
   baby: [
-    { slug: "balloon", name: "Balloons" },
-    { slug: "bunting-flowe", name: "Bunting & Flowers" },
-    { slug: "nursery-sky", name: "Nursery Sky" },
-    { slug: "pastel-rainbo", name: "Pastel Rainbow" },
-    { slug: "watercolor-an", name: "Watercolour Animals" },
+    { slug: "balloon", name: "Balloons", accent: "#bee3e5" },
+    { slug: "bunting-flowe", name: "Bunting & Flowers", accent: "#dbe8d4" },
+    { slug: "nursery-sky", name: "Nursery Sky", accent: "#d3bde6" },
+    { slug: "pastel-rainbo", name: "Pastel Rainbow", accent: "#f1c9c2" },
+    { slug: "watercolor-an", name: "Watercolour Animals", accent: "#e2d9d0" },
   ],
   birthday: [
-    { slug: "balloons-clouds", name: "Balloons & Clouds" },
-    { slug: "cake-sprinkles", name: "Cake & Sprinkles" },
-    { slug: "candle-sparkle", name: "Candle Sparkle" },
-    { slug: "confetti", name: "Confetti" },
-    { slug: "streamers-light", name: "Streamers & Lights" },
+    { slug: "balloons-clouds", name: "Balloons & Clouds", accent: "#65bae4" },
+    { slug: "cake-sprinkles", name: "Cake & Sprinkles", accent: "#f0c9d4" },
+    { slug: "candle-sparkle", name: "Candle Sparkle", accent: "#6c2733" },
+    { slug: "confetti", name: "Confetti", accent: "#fbefd6" },
+    { slug: "streamers-light", name: "Streamers & Lights", accent: "#672f66" },
   ],
   business: [
-    { slug: "blue-w", name: "Blue Waves" },
-    { slug: "geometric-minim", name: "Geometric Minimal" },
-    { slug: "navy-gold-wave", name: "Navy & Gold Wave" },
-    { slug: "network-dots", name: "Network Dots" },
-    { slug: "skyline-sunrise", name: "Skyline Sunrise" },
+    { slug: "blue-w", name: "Blue Waves", accent: "#6a7591" },
+    { slug: "geometric-minim", name: "Geometric Minimal", accent: "#f3f3f3" },
+    { slug: "navy-gold-wave", name: "Navy & Gold Wave", accent: "#2c313c" },
+    { slug: "network-dots", name: "Network Dots", accent: "#9dbcd6" },
+    { slug: "skyline-sunrise", name: "Skyline Sunrise", accent: "#a06877" },
   ],
   christmas: [
-    { slug: "fireplace-stocking", name: "Fireplace Stockings" },
-    { slug: "jingle-bells", name: "Jingle Bells" },
-    { slug: "lantern-snow", name: "Lanterns in Snow" },
-    { slug: "ornaments-ligh", name: "Ornaments & Lights" },
-    { slug: "snow-globe", name: "Snow Globe" },
+    { slug: "fireplace-stocking", name: "Fireplace Stockings", accent: "#53170d" },
+    { slug: "jingle-bells", name: "Jingle Bells", accent: "#512c33" },
+    { slug: "lantern-snow", name: "Lanterns in Snow", accent: "#40476b" },
+    { slug: "ornaments-ligh", name: "Ornaments & Lights", accent: "#3f3b23" },
+    { slug: "snow-globe", name: "Snow Globe", accent: "#8f9db0" },
   ],
   festival: [
-    { slug: "diyas", name: "Diyas" },
-    { slug: "holi-colors", name: "Holi Colours" },
-    { slug: "marigold-garlan", name: "Marigold Garland" },
-    { slug: "rangoli-bloom", name: "Rangoli Bloom" },
-    { slug: "temple-bells", name: "Temple Bells" },
+    { slug: "diyas", name: "Diyas", accent: "#a4240d" },
+    { slug: "holi-colors", name: "Holi Colours", accent: "#e5dcce" },
+    { slug: "marigold-garlan", name: "Marigold Garland", accent: "#7e1008" },
+    { slug: "rangoli-bloom", name: "Rangoli Bloom", accent: "#dd713c" },
+    { slug: "temple-bells", name: "Temple Bells", accent: "#c08d6a" },
   ],
   housewarming: [
-    { slug: "decorated-door", name: "Decorated Door" },
-    { slug: "fireplace", name: "Fireplace" },
-    { slug: "garden-path", name: "Garden Path" },
-    { slug: "gold-house", name: "Gold House" },
-    { slug: "griha-pravesh", name: "Griha Pravesh" },
+    { slug: "decorated-door", name: "Decorated Door", accent: "#7e523c" },
+    { slug: "fireplace", name: "Fireplace", accent: "#e4c8ab" },
+    { slug: "garden-path", name: "Garden Path", accent: "#868f76" },
+    { slug: "gold-house", name: "Gold House", accent: "#bdccb4" },
+    { slug: "griha-pravesh", name: "Griha Pravesh", accent: "#7f2d0c" },
   ],
   newyear: [
-    { slug: "champagne-bubble", name: "Champagne Bubbles" },
-    { slug: "confetti-skyline", name: "Confetti Skyline" },
-    { slug: "fireworks-bubbles", name: "Fireworks & Bubbles" },
-    { slug: "midnight-clock", name: "Midnight Clock" },
-    { slug: "sparklers-glitter", name: "Sparklers & Glitter" },
+    { slug: "champagne-bubble", name: "Champagne Bubbles", accent: "#1c1612" },
+    { slug: "confetti-skyline", name: "Confetti Skyline", accent: "#1e0a7d" },
+    { slug: "fireworks-bubbles", name: "Fireworks & Bubbles", accent: "#1a1a78" },
+    { slug: "midnight-clock", name: "Midnight Clock", accent: "#121831" },
+    { slug: "sparklers-glitter", name: "Sparklers & Glitter", accent: "#281e5e" },
   ],
   party: [
-    { slug: "balloons-fairy-lig", name: "Balloons & Fairy Lights" },
-    { slug: "bubbles", name: "Bubbles" },
-    { slug: "confetti-streamers", name: "Confetti & Streamers" },
-    { slug: "disco-neon", name: "Disco Neon" },
-    { slug: "spotlights-sangeet", name: "Sangeet Spotlights" },
+    { slug: "balloons-fairy-lig", name: "Balloons & Fairy Lights", accent: "#e3d3de" },
+    { slug: "bubbles", name: "Bubbles", accent: "#20130b" },
+    { slug: "confetti-streamers", name: "Confetti & Streamers", accent: "#efeaed" },
+    { slug: "disco-neon", name: "Disco Neon", accent: "#4c1c50" },
+    { slug: "spotlights-sangeet", name: "Sangeet Spotlights", accent: "#ab5067" },
   ],
   thanksgiving: [
-    { slug: "autumn-tree", name: "Autumn Tree" },
-    { slug: "harvest-wre", name: "Harvest Wreath" },
-    { slug: "leaves-falling", name: "Falling Leaves" },
-    { slug: "rustic-table", name: "Rustic Table" },
-    { slug: "wheat-candle", name: "Wheat & Candles" },
+    { slug: "autumn-tree", name: "Autumn Tree", accent: "#dba28a" },
+    { slug: "harvest-wre", name: "Harvest Wreath", accent: "#f0e1d2" },
+    { slug: "leaves-falling", name: "Falling Leaves", accent: "#8e3315" },
+    { slug: "rustic-table", name: "Rustic Table", accent: "#a2573b" },
+    { slug: "wheat-candle", name: "Wheat & Candles", accent: "#b76a34" },
   ],
   wedding: [
-    { slug: "flowers", name: "Flowers" },
-    { slug: "garden-dusk", name: "Garden at Dusk" },
-    { slug: "gold-arch", name: "Gold Arch" },
-    { slug: "mandap-florals", name: "Mandap Florals" },
-    { slug: "silk-drapes", name: "Silk Drapes" },
+    { slug: "flowers", name: "Flowers", accent: "#f6efec" },
+    { slug: "garden-dusk", name: "Garden at Dusk", accent: "#7a6557" },
+    { slug: "gold-arch", name: "Gold Arch", accent: "#f6d6d2" },
+    { slug: "mandap-florals", name: "Mandap Florals", accent: "#963f22" },
+    { slug: "silk-drapes", name: "Silk Drapes", accent: "#e5cdb9" },
   ],
 };
 
