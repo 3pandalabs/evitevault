@@ -20,6 +20,7 @@ import { CARD_SIZES, type CardContent, type CardDesign, type CardPalette } from 
 import { CoverArt } from "@/lib/coverArt";
 import { AnimatedOverlay } from "@/components/animated-overlay";
 import { AnimatedBackdrop } from "../animated-backdrop";
+import { animatedBgSeed } from "@/lib/animatedBg";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 
@@ -62,6 +63,7 @@ export function GreetingCard({
   initialRecipients,
   unsaved,
   category,
+  templateId,
 }: {
   design: CardDesign;
   palette: CardPalette;
@@ -95,6 +97,9 @@ export function GreetingCard({
    * always gets the normal opaque background.
    */
   category?: string | null;
+  /** The chosen template's id — part of the backdrop-variant seed
+   *  (animatedBgSeed), so switching designs changes which clip shows. */
+  templateId?: string | null;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const artHostRef = useRef<HTMLDivElement>(null);
@@ -555,7 +560,9 @@ export function GreetingCard({
             is load-bearing: the backdrop's -z-10 must resolve against THIS
             wrapper, not the dashboard layout's own `isolate` root — there it
             lands under the page wash and the video never shows at all. */}
-        {category ? <AnimatedBackdrop category={category} seed={greetingId ?? category} /> : null}
+        {category ? (
+          <AnimatedBackdrop category={category} seed={animatedBgSeed(greetingId, templateId) || category} />
+        ) : null}
         <canvas
           ref={canvasRef}
           role="img"

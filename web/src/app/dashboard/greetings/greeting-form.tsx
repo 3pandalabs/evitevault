@@ -739,6 +739,7 @@ export function GreetingForm({
                 initialRecipients={initialRecipients}
                 unsaved={dirty}
                 category={selectedTemplate?.animated ? selectedTemplate.category : null}
+                templateId={selectedTemplate?.id}
               />
               <p className="text-center text-xs text-slate-500">
                 Save the greeting to keep it — download or share the image to send it.

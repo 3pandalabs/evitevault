@@ -33,6 +33,7 @@ import { resolveTheme } from "../lib/theme.js";
 import { env } from "../env.js";
 import {
   animatedBgKey,
+  animatedBgSeed,
   extForType,
   guestbookImageKey,
   isAllowedImageType,
@@ -216,13 +217,16 @@ async function toPublicEvent(row: EventWithTemplate, guest: Guest | null) {
     // A looping background video, only for templates curated as "animated"
     // (api/src/db/seed.ts) — one of five clips per occasion category,
     // uploaded separately (see animatedBgKey), picked deterministically by
-    // the event's own id so it never changes between loads or between the
+    // the event's own id + template so it never changes between loads or between the
     // host's preview and a guest's view. Not checked for existence: a
     // category without one just 404s client-side, same as "no video".
     animatedBackgroundUrl:
       row.templateAnimated && row.templateCategory
         ? await presignDownload(
-            animatedBgKey(row.templateCategory, pickAnimatedBgVariant(row.templateCategory, event.id)),
+            animatedBgKey(
+              row.templateCategory,
+              pickAnimatedBgVariant(row.templateCategory, animatedBgSeed(event.id, event.templateId)),
+            ),
           ).catch(() => null)
         : null,
     rsvp: {

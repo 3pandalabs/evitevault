@@ -22,9 +22,21 @@ export function animatedBgKey(category: string, slug = "background"): string {
   return `templates/animated-bg/${category}/${slug}.mp4`;
 }
 
-// Deterministic per `seed` (the event/greeting's own id) — the dashboard
-// preview and the public page must agree on which of the five clips shows,
-// and it must not change on a refresh. Same hash as the API's copy.
+// The seed every caller hashes: the event/greeting's own id PLUS its chosen
+// template, so switching between animated designs visibly changes the clip
+// (id alone kept every template in a category on the same video). Either part
+// may be missing (unsaved greeting, no template row) — callers fall back to
+// the category when both are.
+export function animatedBgSeed(
+  id: string | null | undefined,
+  templateId: string | null | undefined,
+): string {
+  return [id, templateId].filter(Boolean).join(":");
+}
+
+// Deterministic per `seed` (see animatedBgSeed) — the dashboard preview and
+// the public page must agree on which of the five clips shows, and it must
+// not change on a refresh. Same hash as the API's copy.
 export function pickAnimatedBgVariant(category: string, seed: string): string {
   const variants = ANIMATED_BG_VARIANTS[category];
   if (!variants || variants.length === 0) return "background";

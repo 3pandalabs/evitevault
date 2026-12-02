@@ -141,8 +141,21 @@ export const ANIMATED_BG_VARIANTS: Record<string, string[]> = {
 };
 
 /**
+ * The seed every caller hashes: the event/greeting's own id PLUS its chosen
+ * template, so switching between animated designs visibly changes the clip
+ * (id alone kept every template in a category on the same video). Mirrored
+ * client-side in web/src/lib/animatedBg.ts — keep the two in step.
+ */
+export function animatedBgSeed(
+  id: string | null | undefined,
+  templateId: string | null | undefined,
+): string {
+  return [id, templateId].filter(Boolean).join(":");
+}
+
+/**
  * Which of a category's clips a given event/greeting shows — deterministic
- * per `seed` (its own id), not random per page load or per viewer, so the
+ * per `seed` (see animatedBgSeed), not random per page load or per viewer, so the
  * host's dashboard preview and every guest's view of the same invitation
  * agree, and the choice doesn't flicker on a refresh. A simple string hash is
  * enough: nothing here needs to be unpredictable, only stable and roughly
