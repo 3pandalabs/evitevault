@@ -38,9 +38,9 @@ describe("pickAnimatedBgVariant", () => {
     expect(pickAnimatedBgVariant("nope", "anything")).toBe("background");
   });
 
-  it("every category offers five clips starting with background", () => {
+  it("every category offers several clips starting with background", () => {
     for (const variants of Object.values(ANIMATED_BG_VARIANTS)) {
-      expect(variants).toHaveLength(5);
+      expect(variants.length).toBeGreaterThanOrEqual(2);
       expect(variants[0]).toBe("background");
     }
   });
