@@ -861,10 +861,13 @@ export default function EventDetailPage() {
                 rows={4}
                 value={bulkGuests}
                 onChange={(e) => setBulkGuests(e.target.value)}
-                placeholder={"One per line:\nMeera Iyer, meera@example.com\nSanjay Rao"}
+                placeholder={
+                  "One guest per line — name first, then a comma, then their email:\nMeera Iyer, meera@example.com\nSanjay Rao, sanjay@example.com\nName alone works too (no email is sent):\nAsha Patel"
+                }
               />
               <p className="text-xs text-zinc-500">
-                Guests with an email address are sent their invitation as soon as you add them.
+                Name, then a comma, then the email — one guest per line. Guests with an email
+                address are sent their invitation as soon as you add them.
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button className="rounded-full" disabled={addingGuests || !bulkGuests.trim()} onClick={onAddGuests}>
