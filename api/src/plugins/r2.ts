@@ -199,28 +199,19 @@ export function pickAnimatedBgVariant(category: string, seed: string): string {
 }
 
 /**
- * The clip a card actually shows. The host's explicit pick
- * (themeOverrides.animatedBg) wins: validated against the catalog — an
- * unknown slug means no video, never an error — and `null` means "no
- * animation" even on a curated-animated template. With no explicit pick, a
- * curated-animated template falls back to the deterministic hash choice.
- * Returns a presigned URL or null.
+ * The clip a card actually shows: ONLY the host's explicit pick
+ * (themeOverrides.animatedBg), validated against the catalog — an unknown
+ * slug means no video, never an error. Designs themselves are static: the
+ * old `templates.animated` curation flag no longer auto-starts a clip (that
+ * era's surprise backdrop is what the explicit picker replaced). Returns a
+ * presigned URL or null.
  */
-export async function resolveAnimatedBgUrl(
-  overrides: unknown,
-  fallbackCategory: string | null,
-  seed: string,
-): Promise<string | null> {
+export async function resolveAnimatedBgUrl(overrides: unknown): Promise<string | null> {
   const choice = (overrides as { animatedBg?: { category?: string; slug?: string } | null } | null)
     ?.animatedBg;
-  if (choice === null) return null;
-  if (choice?.category && choice.slug && ANIMATED_BG_VARIANTS[choice.category]?.includes(choice.slug)) {
-    return presignDownload(animatedBgKey(choice.category, choice.slug)).catch(() => null);
-  }
-  if (!fallbackCategory) return null;
-  return presignDownload(
-    animatedBgKey(fallbackCategory, pickAnimatedBgVariant(fallbackCategory, seed)),
-  ).catch(() => null);
+  if (!choice?.category || !choice.slug) return null;
+  if (!ANIMATED_BG_VARIANTS[choice.category]?.includes(choice.slug)) return null;
+  return presignDownload(animatedBgKey(choice.category, choice.slug)).catch(() => null);
 }
 
 // The rendered card for a scheduled "send later" greeting, frozen at schedule

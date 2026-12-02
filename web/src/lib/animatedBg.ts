@@ -37,6 +37,19 @@ export function clipAccentInk(hex: string): string {
   return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
 }
 
+/**
+ * The clip accent softened toward white — the muted strokes and fills the
+ * artwork draws beside its accent, so a recoloured motif reads as one
+ * palette instead of one loud colour on the template's old neutrals.
+ */
+export function clipAccentSoft(hex: string): string {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.round(((n >> 16) & 255) * 0.5 + 127);
+  const g = Math.round(((n >> 8) & 255) * 0.5 + 127);
+  const b = Math.round((n & 255) * 0.5 + 127);
+  return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
+}
+
 /** The clip for a stored choice, or null for an unknown category/slug. */
 export function findAnimatedBg(
   choice: { category: string; slug: string } | null | undefined,

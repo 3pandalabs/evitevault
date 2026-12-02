@@ -38,7 +38,6 @@ export function CardCanvas({
   qrUrl,
   onPhotoPan,
   className,
-  category,
   eventId,
   templateId,
   animatedBg,
@@ -53,21 +52,14 @@ export function CardCanvas({
   qrUrl: string;
   onPhotoPan?: (offset: { offsetX: number; offsetY: number }) => void;
   className?: string;
-  /**
-   * The chosen template's occasion category, only when it's curated
-   * "animated" — its presence turns the backdrop on, rendered here inside
-   * this component's own clipped canvas wrapper. The live preview also skips
-   * the card's own flat background so the backdrop shows through; the
-   * exported/saved card image never does (see render.ts drawCard).
-   */
-  category?: string | null;
-  /** Seed parts for picking which of the category's five clips shows — must
-   *  match the public invitation page's own choice (pickAnimatedBgVariant),
-   *  which is keyed off the event's id + its template (animatedBgSeed). */
+  /** Seed parts kept stable across preview and public page (animatedBgSeed). */
   eventId?: string;
   templateId?: string | null;
-  /** Explicit background choice: undefined = design's own (auto clip on an
-   *  animated design), null = no animation, object = that clip. */
+  /** The host's explicit background clip (the clip cards in the design
+   *  browser). Absent or null = no video; designs themselves are static.
+   *  When one plays, the live preview also skips the card's own flat
+   *  background so the video shows through; the exported/saved card image
+   *  never does (see render.ts drawCard). */
   animatedBg?: { category: string; slug: string } | null;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -163,13 +155,9 @@ export function CardCanvas({
     };
   }, [fonts.heading, fonts.body, fontKey]);
 
-  // What backdrop (if any) plays behind the card: an explicit pick beats the
-  // design's own behaviour; explicit null means none at all. Same rule as
-  // the greeting preview (greeting-card.tsx).
-  const backdrop =
-    animatedBg === null
-      ? null
-      : (animatedBg ?? (category ? { category, slug: undefined as string | undefined } : null));
+  // A backdrop plays ONLY when the host explicitly picked a clip — designs
+  // themselves are static. Same rule as the greeting preview.
+  const backdrop = animatedBg ?? null;
   const hasBackdrop = Boolean(backdrop);
 
   // --- drawing --------------------------------------------------------------
