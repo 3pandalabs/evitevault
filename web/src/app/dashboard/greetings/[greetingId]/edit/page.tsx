@@ -34,6 +34,8 @@ export default function EditGreetingPage() {
           accent: g.themeOverrides?.palette?.accent ?? null,
           frame: g.themeOverrides?.card?.frame ?? null,
           artPlacement: g.themeOverrides?.card?.artPlacement ?? null,
+          photoOffsetX: g.themeOverrides?.card?.photo?.offsetX ?? 0,
+          photoOffsetY: g.themeOverrides?.card?.photo?.offsetY ?? 0,
           titleColor: g.themeOverrides?.card?.inks?.title ?? null,
           fromColor: g.themeOverrides?.card?.inks?.host ?? null,
           messageColor: g.themeOverrides?.card?.inks?.message ?? null,

@@ -68,14 +68,13 @@ export function GreetingView({
     heading: themeOverrides?.fonts?.heading ?? templateTheme?.fonts.heading ?? "playfair",
     body: themeOverrides?.fonts?.body ?? templateTheme?.fonts.body ?? "inter",
   };
-  const design = {
-    ...resolveCardDesign(templateTheme?.card, {
-      ...(themeOverrides?.card ?? {}),
-      showQr: false,
-      eyebrow: "",
-    }),
-    photoFit: "match" as const,
-  };
+  // Cover-fit like the dashboard preview: the photo fills the chosen shape,
+  // positioned by the host's saved drag offsets (themeOverrides.card.photo).
+  const design = resolveCardDesign(templateTheme?.card, {
+    ...(themeOverrides?.card ?? {}),
+    showQr: false,
+    eyebrow: "",
+  });
   const art = themeOverrides?.art ?? templateTheme?.art ?? "plain";
   const content: CardContent = {
     title,
@@ -145,7 +144,7 @@ export function GreetingView({
       canvas,
       { design, palette, fonts, content, assets: { photo: photoImg, art: artImg, qr: null } },
       (cssWidth * dpr) / W,
-      { transparentBg: animated },
+      { transparentBg: animated, heroArt: Boolean(themeOverrides?.art) },
     );
     canvas.style.width = "100%";
     canvas.style.height = "auto";
