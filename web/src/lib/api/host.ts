@@ -86,6 +86,33 @@ export async function hostFetch<T>(path: string, init: RequestInit = {}): Promis
   return res.status === 204 ? (undefined as T) : res.json();
 }
 
+// Like hostFetch, but for endpoints that answer with bytes (the panda
+// voiceover preview MP3 / export MP4) rather than JSON. Same token refresh;
+// errors still arrive as JSON { error } and surface as ApiError.
+export async function hostFetchBlob(path: string, init: RequestInit = {}): Promise<Blob> {
+  const send = (token: string | null) =>
+    fetch(`${API_URL}${path}`, {
+      ...init,
+      headers: {
+        ...(init.body ? { "content-type": "application/json" } : {}),
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...(init.headers ?? {}),
+      },
+    });
+
+  let res = await send(getTokens().access);
+  if (res.status === 401) {
+    const fresh = await refreshTokens();
+    if (!fresh) throw new ApiError(401, "not_authenticated");
+    res = await send(fresh);
+  }
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { error?: string } | null;
+    throw new ApiError(res.status, body?.error ?? "request_failed");
+  }
+  return res.blob();
+}
+
 export type EventSummary = {
   id: string;
   slug: string;

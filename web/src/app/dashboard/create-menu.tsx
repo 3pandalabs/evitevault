@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, ChevronDown, Mail, Plus } from "lucide-react";
+import { CalendarDays, ChevronDown, Mail, Plus, Video } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
@@ -34,7 +34,36 @@ export const CREATE_OPTIONS: {
     hue: KIND_HUE.greeting,
     art: GreetingArt,
   },
+  {
+    href: "/dashboard/panda-video",
+    title: "Panda video",
+    body: "Your wishes read aloud over a panda clip.",
+    icon: Video,
+    hue: "amber",
+    art: PandaVideoArt,
+  },
 ];
+
+/** The create tile's little picture: a panda face with a play badge, in the
+ *  same ink-outlined style as the studio art in studio.tsx. */
+function PandaVideoArt({ className }: { className?: string }) {
+  return (
+    <svg aria-hidden viewBox="0 0 120 100" className={className}>
+      <circle cx="38" cy="28" r="12" className="fill-zinc-900" />
+      <circle cx="82" cy="28" r="12" className="fill-zinc-900" />
+      <circle cx="60" cy="54" r="32" className="fill-white stroke-zinc-900" strokeWidth="3" />
+      <ellipse cx="47" cy="48" rx="8" ry="10" className="fill-zinc-900" transform="rotate(-15 47 48)" />
+      <ellipse cx="73" cy="48" rx="8" ry="10" className="fill-zinc-900" transform="rotate(15 73 48)" />
+      <circle cx="49" cy="46" r="2.5" className="fill-white" />
+      <circle cx="71" cy="46" r="2.5" className="fill-white" />
+      <ellipse cx="60" cy="62" rx="5" ry="4" className="fill-zinc-900" />
+      <path d="M54 70 q6 5 12 0" className="fill-none stroke-zinc-900" strokeWidth="2.5" strokeLinecap="round" />
+      <circle cx="98" cy="78" r="14" className="fill-amber-400 stroke-zinc-900" strokeWidth="3" />
+      <path d="M94 71 L106 78 L94 85 Z" className="fill-zinc-900" />
+      <path d="M16 12 l2 6 l6 2 l-6 2 l-2 6 l-2 -6 l-6 -2 l6 -2 z" className="fill-emerald-400 rv-twinkle" />
+    </svg>
+  );
+}
 
 /** Header button: "Create" opens a two-item menu (invitation / greeting card). */
 export function CreateMenu() {

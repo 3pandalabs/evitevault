@@ -23,6 +23,7 @@ import { greetingRoutes } from "./routes/greetings.js";
 import { guestbookModerationRoutes } from "./routes/guestbook.js";
 import { guestRoutes } from "./routes/guests.js";
 import { metricsRoutes } from "./routes/metrics.js";
+import { pandaVoiceRoutes } from "./routes/pandaVoice.js";
 import { publicEventRoutes, publicGiftRoutes } from "./routes/publicEvents.js";
 import { publicExtrasRoutes } from "./routes/publicExtras.js";
 import { publicGreetingRoutes } from "./routes/publicGreetings.js";
@@ -152,6 +153,8 @@ await app.register(giftRoutes);
 // Paid video invites (off unless VIDEO_INVITES=on). Its host routes are behind
 // requireAuth inside the plugin; POST /webhooks/stripe is signature-checked.
 await app.register(videoInviteRoutes);
+// Panda voiceover maker (free edge-tts narration over the panda clips).
+await app.register(pandaVoiceRoutes);
 // Anonymous by design — registered last so it's obvious in this list that
 // everything above it is behind requireAuth.
 await app.register(publicEventRoutes);
