@@ -41,6 +41,7 @@ export function CardCanvas({
   category,
   eventId,
   templateId,
+  animatedBg,
 }: {
   design: CardDesign;
   palette: CardPalette;
@@ -65,6 +66,9 @@ export function CardCanvas({
    *  which is keyed off the event's id + its template (animatedBgSeed). */
   eventId?: string;
   templateId?: string | null;
+  /** Explicit background choice: undefined = design's own (auto clip on an
+   *  animated design), null = no animation, object = that clip. */
+  animatedBg?: { category: string; slug: string } | null;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const artHostRef = useRef<HTMLDivElement>(null);
@@ -159,6 +163,15 @@ export function CardCanvas({
     };
   }, [fonts.heading, fonts.body, fontKey]);
 
+  // What backdrop (if any) plays behind the card: an explicit pick beats the
+  // design's own behaviour; explicit null means none at all. Same rule as
+  // the greeting preview (greeting-card.tsx).
+  const backdrop =
+    animatedBg === null
+      ? null
+      : (animatedBg ?? (category ? { category, slug: undefined as string | undefined } : null));
+  const hasBackdrop = Boolean(backdrop);
+
   // --- drawing --------------------------------------------------------------
 
   const redraw = useCallback(() => {
@@ -176,11 +189,11 @@ export function CardCanvas({
       canvas,
       { design, palette, fonts, content, assets },
       (cssWidth * dpr) / W,
-      { transparentBg: Boolean(category) },
+      { transparentBg: hasBackdrop },
     );
     canvas.style.width = "100%";
     canvas.style.height = "auto";
-  }, [design, palette, fonts, content, assets, category]);
+  }, [design, palette, fonts, content, assets, hasBackdrop]);
 
   useEffect(() => {
     redraw();
@@ -246,8 +259,12 @@ export function CardCanvas({
         <CoverArt art={art} palette={palette} />
       </div>
 
-      {category ? (
-        <AnimatedBackdrop category={category} seed={animatedBgSeed(eventId, templateId) || category} />
+      {backdrop ? (
+        <AnimatedBackdrop
+          category={backdrop.category}
+          slug={backdrop.slug}
+          seed={animatedBgSeed(eventId, templateId) || backdrop.category}
+        />
       ) : null}
 
       <canvas

@@ -39,6 +39,10 @@ function toFormValues(ev: Record<string, unknown>): Partial<EventFormValues> {
     capacity: ev.capacity == null ? "" : String(ev.capacity),
     photoAlbumUrl: (ev.photoAlbumUrl as string | null) ?? "",
     art: (ev.themeOverrides as { art?: string } | null)?.art ?? null,
+    // Keep undefined (design's own) and null (no animation) apart.
+    animatedBg: (
+      ev.themeOverrides as { animatedBg?: { category: string; slug: string } | null } | null
+    )?.animatedBg,
   };
 }
 
