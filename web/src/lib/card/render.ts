@@ -88,6 +88,10 @@ export function drawCard(
   // appearing. The export never passes transparentBg, so the flattened file
   // keeps the normal banner.
   const heroless = Boolean(opts?.transparentBg) && !input.assets.photo && !opts?.heroArt;
+  // Frame "none" is the host's own version of heroless, on any background:
+  // no frame, no artwork, no photo — just the words. The form refuses a
+  // photo with it, so skipping the hero can never hide one.
+  const noHero = heroless || design.frame === "none";
   // Chosen artwork over a live video keeps to its frame: the frieze across the
   // whole card (and the opaque text panel it needs) would bury the animation.
   const artOverVideo = Boolean(opts?.transparentBg) && Boolean(opts?.heroArt) && !input.assets.photo;
@@ -112,11 +116,11 @@ export function drawCard(
   // through the margins around the frame (and, for "circle", beside it) rather
   // than being clipped to the frame's own shape. drawHero skips redrawing it
   // inside the frame's clip once this is done.
-  if (fullArt && input.assets.art && !heroless) {
+  if (fullArt && input.assets.art && !noHero) {
     drawArtFrieze(ctx, input.assets.art, W, H);
   }
 
-  if (!heroless) drawHero(ctx, input, hero, W, H, artOverVideo);
+  if (!noHero) drawHero(ctx, input, hero, W, H, artOverVideo);
 
   // A solid panel under the text (and the footer below it) keeps the frieze
   // pattern from fighting with reading contrast: it stays visible around the
@@ -125,7 +129,7 @@ export function drawCard(
   // background, top to bottom, not just behind the hero — so a transparent
   // background instead gets light-coloured text with a shadow (below), the
   // same treatment "Full photo" already uses for text over a busy image.
-  if (fullArt && !fullBleed && !heroless) {
+  if (fullArt && !fullBleed && !noHero) {
     ctx.fillStyle = palette.bg;
     ctx.fillRect(0, hero.y + hero.h, W, H - (hero.y + hero.h));
   }
@@ -136,7 +140,7 @@ export function drawCard(
   // The footer measures itself first so the stack is centred in what is
   // actually left, not in the space a card without a QR code would have had.
   const footerH = footerHeight(input, W, H);
-  const top = fullBleed ? H * 0.44 : heroless ? H * 0.1 : hero.y + hero.h + H * 0.045;
+  const top = fullBleed ? H * 0.44 : noHero ? H * 0.1 : hero.y + hero.h + H * 0.045;
   const lightInk = Boolean(opts?.transparentBg);
   drawTextStack(ctx, input, { top, bottom: H - footerH, W, H }, lightInk);
   drawFooter(ctx, input, W, H, lightInk);

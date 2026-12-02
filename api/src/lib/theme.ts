@@ -110,7 +110,7 @@ export const COVER_ART = [
 export const CARD_RATIOS = ["4:5", "1:1", "9:16"] as const;
 // How the photo is masked. "full" is the full-bleed variant: the photo becomes
 // the whole card and the text sits on a scrim over it.
-export const CARD_FRAMES = ["arch", "circle", "rounded", "full"] as const;
+export const CARD_FRAMES = ["arch", "circle", "rounded", "full", "none"] as const;
 export const TEXT_ALIGNMENTS = ["left", "center", "right"] as const;
 
 // Photo placement inside its frame, in frame-relative units, so the same

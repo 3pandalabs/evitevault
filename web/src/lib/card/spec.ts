@@ -12,7 +12,7 @@
 // knob the API would reject.
 
 export type CardRatio = "4:5" | "1:1" | "9:16";
-export type CardFrame = "arch" | "circle" | "rounded" | "full";
+export type CardFrame = "arch" | "circle" | "rounded" | "full" | "none";
 export type TextAlign = "left" | "center" | "right";
 
 export type CardDesign = {
@@ -127,6 +127,10 @@ export const FRAME_LABELS: Record<CardFrame, string> = {
   circle: "Circle",
   rounded: "Rounded",
   full: "Full bleed",
+  // No hero at all: no frame, no artwork, no photo — just the text on the
+  // card (or over the animated backdrop). A photo needs one of the shapes
+  // above; the form enforces that.
+  none: "No shape",
 };
 
 /**
