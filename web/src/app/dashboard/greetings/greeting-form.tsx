@@ -571,6 +571,8 @@ export function GreetingForm({
                 value={templateId}
                 onChange={setTemplateId}
                 sampleTitle={title}
+                animatedBg={animatedBg}
+                onAnimatedBgChange={setAnimatedBg}
               />
 
               {selectedTemplate ? (

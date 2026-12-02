@@ -6,6 +6,7 @@ import type { Template } from "@/lib/api/host";
 import { Input } from "@/components/ui/input";
 import { CoverArt } from "@/lib/coverArt";
 import { ALL_FONTS, fontStack, googleFontsHrefFor } from "@/lib/fontStacks";
+import { ANIMATED_BACKGROUNDS, animatedBgPoster } from "@/lib/animatedBg";
 import { categoryLabel, sortCategories } from "@/lib/templateCategories";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +27,8 @@ export function TemplatePicker({
   value,
   onChange,
   sampleTitle,
+  animatedBg,
+  onAnimatedBgChange,
 }: {
   templates: Template[];
   value: string | null;
@@ -33,6 +36,13 @@ export function TemplatePicker({
   /** Previewed as the invitation's headline, so the choice is made against the
    *  host's own event rather than lorem ipsum. */
   sampleTitle: string;
+  /** The chosen animated background clip, when the caller lets this picker
+   *  offer them (the greeting designer does). The clips browse alongside the
+   *  designs: each occasion tab lists its five after the designs, and the
+   *  "Animated only" toggle shows just them. */
+  animatedBg?: { category: string; slug: string } | null;
+  /** Present = show the clip cards. undefined = back to design's own. */
+  onAnimatedBgChange?: (next: { category: string; slug: string } | undefined) => void;
 }) {
   const categories = useMemo(
     () => sortCategories(templates.map((t) => t.category)),
@@ -97,8 +107,34 @@ export function TemplatePicker({
       : templates.filter((t) => t.category === active);
   }, [templates, active, filtering, favOnly, favorites, q]);
 
+  // The background clips browsing with the designs (greeting designer only —
+  // the caller passes onAnimatedBgChange). Favourites stay design-only; search
+  // matches a clip by its name or occasion.
+  const showBgs = Boolean(onAnimatedBgChange);
+  const bgsInView = useMemo(() => {
+    if (!showBgs || favOnly) return [];
+    const all = Object.entries(ANIMATED_BACKGROUNDS).flatMap(([c, clips]) =>
+      clips.map((clip) => ({ category: c, ...clip })),
+    );
+    if (filtering) {
+      return all.filter(
+        (b) =>
+          !q ||
+          b.name.toLowerCase().includes(q) ||
+          categoryLabel(b.category).toLowerCase().includes(q) ||
+          "animated".includes(q),
+      );
+    }
+    return all.filter((b) => b.category === active);
+  }, [showBgs, favOnly, filtering, q, active]);
+
   const animatedInView = inView.filter((t) => t.animated).length;
-  const shown = animatedOnly ? inView.filter((t) => t.animated) : inView;
+  // With clip cards available, "Animated only" means THEM — thumbnails with
+  // names — not the curated-animated designs; without (the event designer),
+  // it keeps its old meaning.
+  const shown = animatedOnly ? (showBgs ? [] : inView.filter((t) => t.animated)) : inView;
+  const shownBgs = showBgs && !favOnly ? bgsInView : [];
+  const animatedCount = showBgs ? bgsInView.length : animatedInView;
 
   const headline = sampleTitle.trim() || "Your event";
   const selectedName = templates.find((t) => t.id === value)?.name;
@@ -157,21 +193,23 @@ export function TemplatePicker({
         >
           <Sparkles className={cn("size-4", animatedOnly && "fill-violet-500 text-violet-500")} />
           Animated only
-          <span className="text-xs text-slate-400">{animatedInView}</span>
+          <span className="text-xs text-slate-400">{animatedCount}</span>
         </button>
       </div>
 
       {!filtering && animatedOnly ? (
         <p className="text-xs text-slate-500">
-          {shown.length} animated {shown.length === 1 ? "design" : "designs"} under{" "}
-          {categoryLabel(active!)}.
+          {showBgs
+            ? `${shownBgs.length} animated ${shownBgs.length === 1 ? "background" : "backgrounds"} under ${categoryLabel(active!)}.`
+            : `${shown.length} animated ${shown.length === 1 ? "design" : "designs"} under ${categoryLabel(active!)}.`}
         </p>
       ) : null}
 
       {filtering ? (
         <div className="flex items-center justify-between text-xs text-slate-500">
           <span>
-            {shown.length} {shown.length === 1 ? "design" : "designs"}
+            {shown.length + shownBgs.length}{" "}
+            {shown.length + shownBgs.length === 1 ? "match" : "matches"}
             {favOnly ? " in favourites" : ""}
             {animatedOnly ? " (animated only)" : ""}
             {q ? ` matching “${query.trim()}”` : ""}
@@ -212,7 +250,9 @@ export function TemplatePicker({
               >
                 {categoryLabel(c)}
                 <span className="ml-1.5 text-xs text-slate-400">
-                  {templates.filter((t) => t.category === c).length}
+                  {animatedOnly && showBgs
+                    ? (ANIMATED_BACKGROUNDS[c]?.length ?? 0)
+                    : templates.filter((t) => t.category === c).length}
                 </span>
               </button>
             );
@@ -228,7 +268,7 @@ export function TemplatePicker({
         </p>
       ) : null}
 
-      {shown.length === 0 ? (
+      {shown.length + shownBgs.length === 0 ? (
         <p className="py-6 text-center text-sm text-slate-500">
           {animatedOnly
             ? filtering
@@ -316,6 +356,53 @@ export function TemplatePicker({
                   />
                 </button>
               </div>
+            );
+          })}
+
+          {/* The animated background clips, browsing right beside the designs.
+              Picking one layers that video behind whichever design is chosen;
+              picking it again goes back to the design's own behaviour. */}
+          {shownBgs.map((b) => {
+            const selected =
+              !!animatedBg && animatedBg.category === b.category && animatedBg.slug === b.slug;
+            return (
+              <button
+                key={`bg:${b.category}:${b.slug}`}
+                type="button"
+                onClick={() =>
+                  onAnimatedBgChange?.(
+                    selected ? undefined : { category: b.category, slug: b.slug },
+                  )
+                }
+                aria-pressed={selected}
+                className={cn(
+                  "w-full rounded-xl border-2 p-3 text-left transition",
+                  selected ? "border-slate-900" : "border-slate-200 hover:border-slate-300",
+                )}
+              >
+                <div className="relative mb-2 h-28 overflow-hidden rounded-lg">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- small
+                      local poster thumbnail; next/image buys nothing here */}
+                  <img
+                    src={animatedBgPoster(b.category, b.slug)}
+                    alt=""
+                    loading="lazy"
+                    className="absolute inset-0 h-full w-full object-cover"
+                  />
+                  <span className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-white/85 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700 shadow-sm backdrop-blur-sm">
+                    <Sparkles className="size-3" />
+                    Animated
+                  </span>
+                </div>
+                <p className="flex items-center gap-1 text-sm font-medium">
+                  {selected ? <Check className="size-3.5 shrink-0" /> : null}
+                  {b.name}
+                </p>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {filtering ? `${categoryLabel(b.category)} — ` : ""}Video background behind your
+                  card.
+                </p>
+              </button>
             );
           })}
         </div>
