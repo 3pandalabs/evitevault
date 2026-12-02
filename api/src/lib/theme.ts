@@ -124,6 +124,16 @@ export const cardPhotoSchema = z.object({
   offsetY: z.number().min(-1).max(1).default(0),
 });
 
+// Per-line text colours on the card, each optional. Unset falls back to the
+// palette (title → text, host and message lines → muted, white over a
+// full-bleed photo or an animated backdrop). Picked per field on the greeting
+// form; harmless on an event, which simply never sets them.
+export const cardInksSchema = z.object({
+  title: hexColor.optional(),
+  host: hexColor.optional(),
+  message: hexColor.optional(),
+});
+
 export const cardSchema = z.object({
   ratio: z.enum(CARD_RATIOS).default("4:5"),
   frame: z.enum(CARD_FRAMES).default("arch"),
@@ -147,6 +157,7 @@ export const cardSchema = z.object({
   // The URL is printed either way; the QR is what makes it work when the card
   // is on paper or on someone else's phone screen.
   showQr: z.boolean().default(true),
+  inks: cardInksSchema.optional(),
 });
 
 export const paletteSchema = z.object({
@@ -250,5 +261,6 @@ function resolveCard(
     ...base,
     ...(overrides ?? {}),
     photo: { ...base.photo, ...(overrides?.photo ?? {}) },
+    inks: { ...(base.inks ?? {}), ...(overrides?.inks ?? {}) },
   };
 }

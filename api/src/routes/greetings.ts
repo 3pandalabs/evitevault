@@ -6,6 +6,7 @@ import { db } from "../db/index.js";
 import { eventTemplates, greetings, scheduledSends } from "../db/schema.js";
 import { buildGreetingEmail } from "../lib/emails/greeting.js";
 import { mergeSentRecipients } from "../lib/greetingRecipients.js";
+import { greetingViewUrl } from "../lib/greetingViewLink.js";
 import { mailerConfigured } from "../lib/mailer.js";
 import { sendGuestMail } from "../lib/testMode/index.js";
 import { loadOwnedGreeting } from "../lib/ownership.js";
@@ -203,6 +204,7 @@ export async function greetingRoutes(app: FastifyInstance) {
 
       const subject = body.subject?.trim() || greeting.title;
       const message = body.message?.trim() ?? greeting.message ?? null;
+      const viewUrl = await greetingViewUrl(greetingId, greeting.templateId);
 
       const messages = body.recipients.map((r) =>
         buildGreetingEmail({
@@ -211,6 +213,7 @@ export async function greetingRoutes(app: FastifyInstance) {
           message,
           fromName: greeting.hostDisplayName,
           image: body.image ?? undefined,
+          viewUrl,
         }),
       );
 

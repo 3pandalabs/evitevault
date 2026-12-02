@@ -548,10 +548,13 @@ export function GreetingCard({
         <CoverArt art={art} palette={palette} />
       </div>
 
-      <div className="relative mx-auto max-w-[340px] overflow-hidden rounded-xl">
+      <div className="relative isolate mx-auto max-w-[340px] overflow-hidden rounded-xl">
         {/* Clipped to this wrapper, not the whole component — the toolbar
             (Download/GIF/Share/Send) below used to sit inside the same glow
-            when this lived in the caller's outer wrapper instead. */}
+            when this lived in the caller's outer wrapper instead. `isolate`
+            is load-bearing: the backdrop's -z-10 must resolve against THIS
+            wrapper, not the dashboard layout's own `isolate` root — there it
+            lands under the page wash and the video never shows at all. */}
         {category ? <AnimatedBackdrop category={category} seed={greetingId ?? category} /> : null}
         <canvas
           ref={canvasRef}

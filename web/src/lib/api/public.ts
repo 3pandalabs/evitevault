@@ -1,5 +1,8 @@
 import "server-only";
 
+// Type-only, so the client-side module never actually loads here.
+import type { Template, ThemeOverrides } from "./host";
+
 // Server-side base URL. INTERNAL_API_URL points at the DNS-only hostname —
 // required because Cloudflare rejects a same-account Worker fetching a proxied
 // hostname ("orange-to-orange") before any WAF rule can allow it. It is not
@@ -167,6 +170,32 @@ export async function fetchPublicEvent(
   });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`invitation fetch failed: ${res.status}`);
+  return res.json();
+}
+
+/**
+ * A greeting's public page data (api/src/routes/publicGreetings.ts). The
+ * greeting's own id is the whole credential — same entropy as an event's
+ * slug. Theme comes back raw (template theme + the greeting's overrides,
+ * unmerged) so resolveCardDesign in lib/card/spec stays the one place the
+ * merge logic lives.
+ */
+export type PublicGreeting = {
+  title: string;
+  message: string | null;
+  hostDisplayName: string | null;
+  template: { theme: Template["theme"] } | null;
+  themeOverrides: ThemeOverrides | null;
+  photoUrl: string | null;
+  animatedBackgroundUrl: string | null;
+};
+
+export async function fetchPublicGreeting(greetingId: string): Promise<PublicGreeting | null> {
+  const res = await fetch(`${API_URL}/public/greetings/${encodeURIComponent(greetingId)}`, {
+    cache: "no-store",
+  });
+  if (res.status === 404 || res.status === 400) return null;
+  if (!res.ok) throw new Error(`greeting fetch failed: ${res.status}`);
   return res.json();
 }
 

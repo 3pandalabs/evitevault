@@ -82,6 +82,13 @@ export function drawCard(
   // instead of being confined inside the frame — meaningless for frame "full",
   // which is already a full-bleed photo/scrim.
   const fullArt = design.artPlacement === "full" && !fullBleed;
+  // On an animated backdrop the video IS the artwork: painting the template's
+  // art banner (or the frieze) on top just covers the thing the host picked an
+  // animated design for. The hero is skipped entirely — no frame, no art — and
+  // the text centres over the whole card instead, unless the host uploaded a
+  // photo, which is their own content and keeps its frame. The export never
+  // passes transparentBg, so the flattened file keeps the normal banner.
+  const heroless = Boolean(opts?.transparentBg) && !input.assets.photo;
   let hero = heroRect(design, W, H);
 
   // "match": shrink the frame to the photo's own aspect so the whole photo
@@ -99,11 +106,11 @@ export function drawCard(
   // through the margins around the frame (and, for "circle", beside it) rather
   // than being clipped to the frame's own shape. drawHero skips redrawing it
   // inside the frame's clip once this is done.
-  if (fullArt && input.assets.art) {
+  if (fullArt && input.assets.art && !heroless) {
     drawArtFrieze(ctx, input.assets.art, W, H);
   }
 
-  drawHero(ctx, input, hero, W, H);
+  if (!heroless) drawHero(ctx, input, hero, W, H);
 
   // A solid panel under the text (and the footer below it) keeps the frieze
   // pattern from fighting with reading contrast: it stays visible around the
@@ -112,16 +119,18 @@ export function drawCard(
   // background, top to bottom, not just behind the hero — so a transparent
   // background instead gets light-coloured text with a shadow (below), the
   // same treatment "Full photo" already uses for text over a busy image.
-  if (fullArt && !fullBleed) {
+  if (fullArt && !fullBleed && !heroless) {
     ctx.fillStyle = palette.bg;
     ctx.fillRect(0, hero.y + hero.h, W, H - (hero.y + hero.h));
   }
 
-  // Text sits below the hero, or over the lower half of a full-bleed photo.
+  // Text sits below the hero, or over the lower half of a full-bleed photo —
+  // or, with no hero at all (animated backdrop, no photo), centred over the
+  // whole card: the video is the composition, the words sit on it.
   // The footer measures itself first so the stack is centred in what is
   // actually left, not in the space a card without a QR code would have had.
   const footerH = footerHeight(input, W, H);
-  const top = fullBleed ? H * 0.44 : hero.y + hero.h + H * 0.045;
+  const top = fullBleed ? H * 0.44 : heroless ? H * 0.1 : hero.y + hero.h + H * 0.045;
   const lightInk = Boolean(opts?.transparentBg);
   drawTextStack(ctx, input, { top, bottom: H - footerH, W, H }, lightInk);
   drawFooter(ctx, input, W, H, lightInk);
@@ -468,7 +477,10 @@ function buildBlocks(
       minSize: s(0.03),
       weight: 600,
       family: heading,
-      color: ink,
+      // An explicit per-line colour (design.inks, host-picked on the greeting
+      // form) wins over everything, including the forced white used on a
+      // photo/video — the host picks it while looking at that exact preview.
+      color: design.inks?.title ?? ink,
       maxWidth: contentW,
       maxLines: 3,
       lineHeight: 1.15,
@@ -531,7 +543,7 @@ function buildBlocks(
         size: s(0.019),
         weight: 400,
         family: body,
-        color: inkMuted,
+        color: design.inks?.host ?? inkMuted,
         maxWidth: contentW,
         maxLines: 1,
         lineHeight: 1.3,
@@ -547,7 +559,7 @@ function buildBlocks(
         size: s(0.019),
         weight: 400,
         family: body,
-        color: inkMuted,
+        color: design.inks?.message ?? inkMuted,
         maxWidth: contentW * 0.92,
         maxLines: 4,
         lineHeight: 1.5,

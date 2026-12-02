@@ -231,7 +231,11 @@ export function CardCanvas({
   }
 
   return (
-    <div className={cn("relative overflow-hidden rounded-xl", className)}>
+    // `isolate` is load-bearing: AnimatedBackdrop sits at -z-10 and must
+    // resolve against this wrapper's stacking context, not the dashboard
+    // layout's `isolate` root — there it paints under the page wash and the
+    // video never shows.
+    <div className={cn("relative isolate overflow-hidden rounded-xl", className)}>
       {/* The template's artwork, rendered once so it can be serialised for the
           canvas. Hidden from view and from assistive tech — it is a source, not
           content. */}

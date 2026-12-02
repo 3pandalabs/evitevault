@@ -1,0 +1,185 @@
+"use client";
+
+// The recipient's view of a greeting card — the same canvas renderer the
+// dashboard preview uses (lib/card/render), so what the host designed is what
+// the recipient sees. Read-only on purpose: no download, no send, no motion
+// picker — this page exists to show the moving version of the card the
+// emailed attachment flattened, and nothing else.
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Template, ThemeOverrides } from "@/lib/api/host";
+import { ensureCardFonts, loadImage, rasterizeSvg } from "@/lib/card/assets";
+import { artRasterSize, drawCardToCanvas, type CardFonts } from "@/lib/card/render";
+import {
+  CARD_SIZES,
+  resolveCardDesign,
+  type CardContent,
+  type CardPalette,
+} from "@/lib/card/spec";
+import { CoverArt } from "@/lib/coverArt";
+
+// A greeting whose template row has since been deleted still has a card to
+// show — it falls back to the renderer's own quiet neutrals.
+const FALLBACK_PALETTE: CardPalette = {
+  bg: "#ffffff",
+  surface: "#ffffff",
+  text: "#1f2937",
+  muted: "#6b7280",
+  accent: "#b45309",
+  accentText: "#ffffff",
+};
+
+export function GreetingView({
+  title,
+  message,
+  hostDisplayName,
+  templateTheme,
+  themeOverrides,
+  photoUrl,
+  animated,
+}: {
+  title: string;
+  message: string | null;
+  hostDisplayName: string | null;
+  templateTheme: Template["theme"] | null;
+  themeOverrides: ThemeOverrides | null;
+  photoUrl: string | null;
+  /** True when the page shows the looping video backdrop behind this card —
+   *  the canvas then skips its opaque fill and hero banner (render.ts) so the
+   *  video reads as the card's own background, exactly like the dashboard
+   *  preview. */
+  animated: boolean;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const artHostRef = useRef<HTMLDivElement>(null);
+  const [artImg, setArtImg] = useState<HTMLImageElement | null>(null);
+  const [photoImg, setPhotoImg] = useState<HTMLImageElement | null>(null);
+  const [fontsReady, setFontsReady] = useState(false);
+
+  // The same merge the dashboard form does, in the same order: template theme
+  // first, the greeting's stored overrides on top, greeting-specific forcings
+  // (no QR — there is nothing to link to beyond this page — no eyebrow) last.
+  const palette: CardPalette = {
+    ...FALLBACK_PALETTE,
+    ...(templateTheme?.palette ?? {}),
+    ...(themeOverrides?.palette ?? {}),
+  };
+  const fonts: CardFonts = {
+    heading: themeOverrides?.fonts?.heading ?? templateTheme?.fonts.heading ?? "playfair",
+    body: themeOverrides?.fonts?.body ?? templateTheme?.fonts.body ?? "inter",
+  };
+  const design = {
+    ...resolveCardDesign(templateTheme?.card, {
+      ...(themeOverrides?.card ?? {}),
+      showQr: false,
+      eyebrow: "",
+    }),
+    photoFit: "match" as const,
+  };
+  const art = themeOverrides?.art ?? templateTheme?.art ?? "plain";
+  const content: CardContent = {
+    title,
+    hostName: hostDisplayName,
+    hostPrefix: "From",
+    dateLine: "",
+    timeLine: null,
+    locationName: null,
+    message,
+    url: "",
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    ensureCardFonts([fonts.heading, fonts.body]).finally(() => {
+      if (!cancelled) setFontsReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [fonts.heading, fonts.body]);
+
+  useEffect(() => {
+    if (!photoUrl) return;
+    let cancelled = false;
+    loadImage(photoUrl)
+      .then((img) => {
+        if (!cancelled) setPhotoImg(img);
+      })
+      .catch(() => {
+        /* an expired or blocked photo URL leaves the artwork in place */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [photoUrl]);
+
+  const { width: rasterW, height: rasterH } = artRasterSize(design);
+  useEffect(() => {
+    let cancelled = false;
+    const svg = artHostRef.current?.querySelector("svg");
+    if (!svg) return;
+    rasterizeSvg(svg as SVGSVGElement, rasterW, rasterH)
+      .then((img) => {
+        if (!cancelled) setArtImg(img);
+      })
+      .catch(() => {
+        /* falls back to the flat accent wash — not worth an error */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [art, rasterW, rasterH]);
+
+  // One stable key for everything the drawing reads — the objects above are
+  // rebuilt every render and would defeat the memo as deps.
+  const themeKey = JSON.stringify({ palette, fonts, design, art });
+
+  const redraw = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const cssWidth = canvas.parentElement?.clientWidth ?? 0;
+    if (!cssWidth) return;
+    const { width: W } = CARD_SIZES[design.ratio];
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    drawCardToCanvas(
+      canvas,
+      { design, palette, fonts, content, assets: { photo: photoImg, art: artImg, qr: null } },
+      (cssWidth * dpr) / W,
+      { transparentBg: animated },
+    );
+    canvas.style.width = "100%";
+    canvas.style.height = "auto";
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [title, message, hostDisplayName, animated, artImg, photoImg, themeKey]);
+
+  useEffect(() => {
+    redraw();
+  }, [redraw, fontsReady]);
+
+  useEffect(() => {
+    const parent = canvasRef.current?.parentElement;
+    if (!parent || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => redraw());
+    ro.observe(parent);
+    return () => ro.disconnect();
+  }, [redraw]);
+
+  return (
+    <div className="relative isolate mx-auto w-full max-w-[400px]">
+      {/* Source for the rasteriser — hidden from view and assistive tech. */}
+      <div
+        aria-hidden
+        ref={artHostRef}
+        className="pointer-events-none absolute h-0 w-0 overflow-hidden"
+      >
+        <CoverArt art={art} palette={palette} />
+      </div>
+      <canvas
+        ref={canvasRef}
+        role="img"
+        aria-label={title}
+        className="block w-full rounded-2xl shadow-2xl ring-1 ring-black/10"
+      />
+    </div>
+  );
+}
