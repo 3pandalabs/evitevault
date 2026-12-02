@@ -1,9 +1,9 @@
 import { spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { edgeTtsCacheKey, PANDA_RATES, type PandaRate } from "./voices.js";
 import { r2 } from "../../plugins/r2.js";
 
 // The panda voiceover narrator: edge-tts (free Microsoft neural voices, no
@@ -22,10 +22,7 @@ import { r2 } from "../../plugins/r2.js";
 const BUCKET = () => process.env.R2_BUCKET ?? "";
 const EDGE_TTS_TIMEOUT_MS = 60_000;
 
-export function edgeTtsCacheKey(voiceId: string, text: string): string {
-  const sha = createHash("sha256").update(`${voiceId}|${text.trim()}`).digest("hex");
-  return `tts/edge/${sha}.mp3`;
-}
+export { edgeTtsCacheKey, PANDA_RATES, type PandaRate } from "./voices.js";
 
 let edgeTtsOk: boolean | null = null;
 
@@ -53,9 +50,10 @@ async function store(key: string, bytes: Buffer): Promise<void> {
     .catch(() => undefined);
 }
 
-function runEdgeTts(text: string, voiceId: string, outFile: string, cwd: string): Promise<void> {
+function runEdgeTts(text: string, voiceId: string, rate: PandaRate, outFile: string, cwd: string): Promise<void> {
+  const rateArgs = PANDA_RATES[rate] ? [`--rate=${PANDA_RATES[rate]}`] : [];
   return new Promise((resolve, reject) => {
-    const child = spawn("edge-tts", ["--voice", voiceId, "--text", text, "--write-media", outFile], {
+    const child = spawn("edge-tts", ["--voice", voiceId, ...rateArgs, "--text", text, "--write-media", outFile], {
       cwd,
       stdio: ["ignore", "ignore", "pipe"],
     });
@@ -77,14 +75,14 @@ function runEdgeTts(text: string, voiceId: string, outFile: string, cwd: string)
 }
 
 /** `text` spoken by the edge-tts voice, from the cache or a fresh synthesis. */
-export async function pandaSpeak(voiceId: string, text: string): Promise<Buffer> {
-  const key = edgeTtsCacheKey(voiceId, text);
+export async function pandaSpeak(voiceId: string, text: string, rate: PandaRate = "normal"): Promise<Buffer> {
+  const key = edgeTtsCacheKey(voiceId, text, rate);
   const hit = await cached(key);
   if (hit) return hit;
 
   const dir = await mkdtemp(join(tmpdir(), "panda-tts-"));
   try {
-    await runEdgeTts(text.trim(), voiceId, "voice.mp3", dir);
+    await runEdgeTts(text.trim(), voiceId, rate, "voice.mp3", dir);
     const bytes = await readFile(join(dir, "voice.mp3"));
     if (bytes.length === 0) throw new Error("edge-tts produced an empty file");
     await store(key, bytes);

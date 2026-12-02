@@ -156,6 +156,18 @@ export function pandaVideoKey(category: string, slug: string): string {
   return `templates/panda-video/${category}/${slug}.mp4`;
 }
 
+// A host's finished panda video export. Under the host's id so account
+// deletion can sweep the prefix (deletePandaVideoObjects below), mirroring
+// how events/<id>/ and greetings/<id>/ work.
+export function pandaVideoResultKey(hostId: string, videoId: string): string {
+  return `panda-videos/${hostId}/${videoId}.mp4`;
+}
+
+/** Every panda video export one host made. Used by account deletion. */
+export async function deletePandaVideoObjects(hostId: string): Promise<number> {
+  return deleteByPrefix(`panda-videos/${hostId}/`);
+}
+
 /**
  * The seed every caller hashes: the event/greeting's own id PLUS its chosen
  * template, so switching between animated designs visibly changes the clip

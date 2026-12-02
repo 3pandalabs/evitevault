@@ -88,8 +88,12 @@ export async function hostFetch<T>(path: string, init: RequestInit = {}): Promis
 
 // Like hostFetch, but for endpoints that answer with bytes (the panda
 // voiceover preview MP3 / export MP4) rather than JSON. Same token refresh;
-// errors still arrive as JSON { error } and surface as ApiError.
-export async function hostFetchBlob(path: string, init: RequestInit = {}): Promise<Blob> {
+// errors still arrive as JSON { error } and surface as ApiError. Headers come
+// back too: /make-video carries the saved video's id in x-panda-video-id.
+export async function hostFetchBlob(
+  path: string,
+  init: RequestInit = {},
+): Promise<{ blob: Blob; headers: Headers }> {
   const send = (token: string | null) =>
     fetch(`${API_URL}${path}`, {
       ...init,
@@ -110,7 +114,7 @@ export async function hostFetchBlob(path: string, init: RequestInit = {}): Promi
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
     throw new ApiError(res.status, body?.error ?? "request_failed");
   }
-  return res.blob();
+  return { blob: await res.blob(), headers: res.headers };
 }
 
 export type EventSummary = {

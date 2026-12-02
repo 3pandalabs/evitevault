@@ -105,9 +105,11 @@ match the agreed reference `app.py` — do not rename them.
 
 | | Method | Path | Notes |
 |---|---|---|---|
-| H | GET | `/voices` | `{voices, max_chars, available}` (`available` = the edge-tts CLI runs here) |
-| H | POST | `/preview-voice` | `{text (≤300), voice}` → the voice MP3, cached in R2 by sha256(voice\|text). 400 `unknown_voice`/`empty_text`, 503 `voiceover_unavailable` |
-| H | POST | `/make-video` | `{text, voice, category, video: "panda-1..5", music_volume?}` → the final MP4 (voice narrates over the looping clip + `api/music/<category>.mp3` sidechain-ducked; no music file = voice-only). Clip keys are allowlisted (`templates/panda-video/<category>/<slug>.mp4`), 404 `video_not_found` otherwise |
+| H | GET | `/voices` | `{voices, max_chars, card_text_max, available}` (`available` = the edge-tts CLI runs here) |
+| H | GET | `/panda-videos` | The host's saved exports, newest first (≤24): `{videos: [{id, category, cardText, createdAt, videoUrl (presigned)}]}` |
+| H | POST | `/preview-voice` | `{text (≤300), voice, rate?: normal\|slow}` → the voice MP3, cached in R2 by sha256(voice\|text\|rate). 400 `unknown_voice`/`empty_text`, 503 `voiceover_unavailable` |
+| H | POST | `/make-video` | `{text, voice, rate?, category, video: "panda-1..5", card_text? (≤80, drawn onto the clip), music_volume?}` → the final MP4 (voice narrates over the looping clip + `api/music/<category>.mp3` sidechain-ducked; no music file = voice-only). Saved to R2 `panda-videos/<hostId>/<id>.mp4` + a `panda_videos` row (migration 0020); the saved id comes back in the `x-panda-video-id` header (exposed via CORS) and powers the public `/p/<id>` page. 10 per host per UTC day → 429 `free_daily_limit`. Clip keys are allowlisted, 404 `video_not_found` otherwise |
+| P | GET | `/public/panda-videos/:id` | The id (random UUID) is the whole credential, like event slugs. → `{videoUrl (presigned), category}` — never the host or the wishes text |
 
 ## Admin tools (requireRealAdmin: role re-read from the DB; 403 inside a test host)
 

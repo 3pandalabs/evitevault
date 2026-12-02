@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { voiceoverArgs, voiceoverPlan } from "./compose.js";
+import { layoutCardText, voiceoverArgs, voiceoverPlan } from "./compose.js";
+import { edgeTtsCacheKey } from "./voices.js";
 
 test("voiceoverPlan: output = voice + 700ms start delay + 1.5s tail", () => {
   const plan = voiceoverPlan(10, true, 0.15);
@@ -36,4 +37,37 @@ test("voiceoverArgs without music: voice only, padded to the full length", () =>
   assert.ok(!graph.includes("sidechaincompress"));
   assert.ok(graph.includes("apad,atrim=0:6.20"));
   assert.equal(args.filter((a) => a === "-stream_loop").length, 1);
+});
+
+test("voiceoverArgs without card text: video passes through untouched", () => {
+  const args = voiceoverArgs(voiceoverPlan(4, true, 0.15), []);
+  assert.equal(args[args.indexOf("-map") + 1], "0:v");
+  assert.ok(!args[args.indexOf("-filter_complex") + 1].includes("drawtext"));
+});
+
+test("voiceoverArgs with card text: scales to the shared frame and draws each line via textfile", () => {
+  const lines = layoutCardText("You're invited to our wedding");
+  assert.ok(lines.length >= 1);
+  const args = voiceoverArgs(voiceoverPlan(4, true, 0.15), lines);
+  const graph = args[args.indexOf("-filter_complex") + 1];
+  assert.ok(graph.includes("scale=1080:1920"));
+  // Host text never enters the graph — only trusted relative filenames do.
+  assert.ok(graph.includes("textfile=line0.txt"));
+  assert.ok(!graph.includes("wedding"));
+  assert.ok(graph.includes("drawbox")); // the scrim behind the text
+  assert.equal(args[args.indexOf("-map") + 1], "[vout]");
+});
+
+test("layoutCardText: empty or emoji-only text draws nothing", () => {
+  assert.equal(layoutCardText("").length, 0);
+  assert.equal(layoutCardText("🐼🎉").length, 0);
+  assert.equal(layoutCardText(null).length, 0);
+});
+
+test("edgeTtsCacheKey: slow speech is a different MP3; normal matches the pre-rate key", () => {
+  const normal = edgeTtsCacheKey("en-IN-NeerjaNeural", "hello", "normal");
+  const slow = edgeTtsCacheKey("en-IN-NeerjaNeural", "hello", "slow");
+  const legacy = edgeTtsCacheKey("en-IN-NeerjaNeural", "hello");
+  assert.notEqual(normal, slow);
+  assert.equal(normal, legacy);
 });

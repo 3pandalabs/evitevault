@@ -23,7 +23,7 @@ import { greetingRoutes } from "./routes/greetings.js";
 import { guestbookModerationRoutes } from "./routes/guestbook.js";
 import { guestRoutes } from "./routes/guests.js";
 import { metricsRoutes } from "./routes/metrics.js";
-import { pandaVoiceRoutes } from "./routes/pandaVoice.js";
+import { pandaVoiceRoutes, publicPandaVideoRoutes } from "./routes/pandaVoice.js";
 import { publicEventRoutes, publicGiftRoutes } from "./routes/publicEvents.js";
 import { publicExtrasRoutes } from "./routes/publicExtras.js";
 import { publicGreetingRoutes } from "./routes/publicGreetings.js";
@@ -64,7 +64,10 @@ app.addContentTypeParser("application/json", { parseAs: "string" }, (req, body: 
 });
 app.setSerializerCompiler(serializerCompiler);
 
-await app.register(cors, { origin: env.CORS_ORIGINS, credentials: true });
+// exposedHeaders: the panda video export returns MP4 bytes with its saved id
+// in a header; without exposing it the browser can read the body but not the
+// header, and the share link would be unreachable.
+await app.register(cors, { origin: env.CORS_ORIGINS, credentials: true, exposedHeaders: ["x-panda-video-id"] });
 await app.register(authPlugin);
 
 // `ok` is what the container health check reads and its shape must not change.
@@ -165,6 +168,9 @@ await app.register(publicExtrasRoutes);
 // Anonymous by design, same as publicEventRoutes — a greeting's own id
 // (random UUID, the same entropy as an event's slug) is the whole credential.
 await app.register(publicGreetingRoutes);
+// Anonymous by design — a panda video's own id (random UUID) is the whole
+// credential for its /p/<id> page.
+await app.register(publicPandaVideoRoutes);
 await app.register(contactRoutes);
 await app.register(metricsRoutes);
 

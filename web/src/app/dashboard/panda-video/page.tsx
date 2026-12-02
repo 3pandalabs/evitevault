@@ -1,10 +1,10 @@
 "use client";
 
-import { Download, Loader2, Play, Volume2 } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, Download, Link2, Loader2, Play, Share2, Volume2 } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
-import { hostFetchBlob, hostFetch, presignDownload } from "@/lib/api/host";
+import { getEvent, hostFetchBlob, hostFetch, presignDownload } from "@/lib/api/host";
 import { animatedBgKey, PANDA_BG_SLUGS } from "@/lib/animatedBg";
 import { CATEGORY_LABELS } from "@/lib/templateCategories";
 import { Button } from "@/components/ui/button";
@@ -35,8 +35,27 @@ const CATEGORIES = Object.keys(CATEGORY_LABELS).filter((c) => c !== "general");
 const TEXTAREA =
   "w-full rounded-2xl border border-zinc-200 bg-white p-3 text-sm text-zinc-900 shadow-sm focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:outline-none";
 
+type SavedPandaVideo = {
+  id: string;
+  category: string;
+  cardText: string | null;
+  createdAt: string;
+  videoUrl: string;
+};
+
+// useSearchParams needs a Suspense boundary in the app router; the page
+// itself is the tiny wrapper, the maker below is the real component.
 export default function PandaVideoPage() {
+  return (
+    <Suspense>
+      <PandaVideoMaker />
+    </Suspense>
+  );
+}
+
+function PandaVideoMaker() {
   const router = useRouter();
+  const search = useSearchParams();
   const [category, setCategory] = useState("wedding");
   const [clip, setClip] = useState(PANDA_BG_SLUGS[0]);
   const [clipUrls, setClipUrls] = useState<Record<string, string>>({});
@@ -45,27 +64,67 @@ export default function PandaVideoPage() {
   const [readCardText, setReadCardText] = useState(false);
   const [gender, setGender] = useState<(typeof GENDERS)[number]["id"]>("female");
   const [lang, setLang] = useState<(typeof LANGS)[number]["id"]>("en");
+  const [slow, setSlow] = useState(false);
   const [maxChars, setMaxChars] = useState(300);
+  const [cardMax, setCardMax] = useState(80);
   const [available, setAvailable] = useState(true);
   const [previewing, setPreviewing] = useState(false);
   const [making, setMaking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resultUrl, setResultUrl] = useState<string | null>(null);
+  const [resultId, setResultId] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [saved, setSaved] = useState<SavedPandaVideo[] | null>(null);
+  const resultBlob = useRef<Blob | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const voice = `${gender}_${lang}`;
+  const rate = slow ? "slow" : "normal";
   const text = readCardText ? cardText : speakText;
 
   useEffect(() => {
-    hostFetch<{ voices: string[]; max_chars: number; available: boolean }>("/voices")
+    hostFetch<{ voices: string[]; max_chars: number; card_text_max?: number; available: boolean }>("/voices")
       .then((v) => {
         setMaxChars(v.max_chars);
+        if (v.card_text_max) setCardMax(v.card_text_max);
         setAvailable(v.available);
       })
       .catch((err) => {
         if (err instanceof ApiError && err.status === 401) router.replace("/login");
       });
   }, [router]);
+
+  // The host's saved exports — every made video is kept, so nothing is lost
+  // by closing the tab without downloading. Reloaded after each new export.
+  useEffect(() => {
+    hostFetch<{ videos: SavedPandaVideo[] }>("/panda-videos")
+      .then((v) => setSaved(v.videos))
+      .catch(() => setSaved([]));
+  }, [resultId]);
+
+  // Arriving from an event page ("Panda video" in its Extras): prefill the
+  // wishes from the event, so the host starts from something sendable.
+  const eventId = search.get("eventId");
+  useEffect(() => {
+    if (!eventId) return;
+    getEvent(eventId)
+      .then((e) => {
+        const when = new Intl.DateTimeFormat("en-US", {
+          weekday: "long",
+          month: "long",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+          timeZone: e.timezone || undefined,
+        }).format(new Date(e.startsAt));
+        const parts = [`Dear friends, you're warmly invited to ${e.title} on ${when}`];
+        if (e.locationName) parts.push(`at ${e.locationName}`);
+        setCardText((prev) => prev || e.title);
+        setSpeakText((prev) => prev || `${parts.join(" ")}. We'd love to celebrate with you!`.slice(0, 300));
+      })
+      .catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [eventId]);
 
   // Presign the category's five clip previews (the muted animated-bg copies —
   // the export itself uses the full-size originals server-side).
@@ -89,17 +148,18 @@ export default function PandaVideoPage() {
   const problem = useMemo(() => {
     if (!text.trim()) return "Type the message to read aloud first.";
     if (text.length > maxChars) return `Please keep it under ${maxChars} characters — it's ${text.length} now.`;
+    if (cardText.length > cardMax) return `The card text goes on the video — keep it under ${cardMax} characters.`;
     return null;
-  }, [text, maxChars]);
+  }, [text, maxChars, cardText, cardMax]);
 
   async function previewVoice() {
     if (problem) return setError(problem);
     setError(null);
     setPreviewing(true);
     try {
-      const blob = await hostFetchBlob("/preview-voice", {
+      const { blob } = await hostFetchBlob("/preview-voice", {
         method: "POST",
-        body: JSON.stringify({ text, voice }),
+        body: JSON.stringify({ text, voice, rate }),
       });
       audioRef.current?.pause();
       const audio = new Audio(URL.createObjectURL(blob));
@@ -117,21 +177,56 @@ export default function PandaVideoPage() {
     setError(null);
     setMaking(true);
     try {
-      const blob = await hostFetchBlob("/make-video", {
+      const { blob, headers } = await hostFetchBlob("/make-video", {
         method: "POST",
-        body: JSON.stringify({ text, voice, category, video: clip }),
+        body: JSON.stringify({ text, voice, rate, category, video: clip, card_text: cardText || undefined }),
       });
       if (resultUrl) URL.revokeObjectURL(resultUrl);
+      resultBlob.current = blob;
       setResultUrl(URL.createObjectURL(blob));
+      setResultId(headers.get("x-panda-video-id"));
+      setCopied(false);
     } catch (err) {
       setError(
         err instanceof ApiError && err.status === 503
           ? "The voiceover service isn't available right now."
-          : "Couldn't make the video. Please try again.",
+          : err instanceof ApiError && err.status === 429
+            ? "You've made today's 10 free videos — more tomorrow!"
+            : "Couldn't make the video. Please try again.",
       );
     } finally {
       setMaking(false);
     }
+  }
+
+  const shareUrl = resultId ? `${typeof window === "undefined" ? "" : window.location.origin}/p/${resultId}` : null;
+
+  async function shareVideo() {
+    // The file itself where the OS supports it (WhatsApp et al.), the watch
+    // link otherwise, the clipboard as the last resort.
+    const file = resultBlob.current
+      ? new File([resultBlob.current], "panda-invitation.mp4", { type: "video/mp4" })
+      : null;
+    try {
+      if (file && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file] });
+        return;
+      }
+      if (shareUrl && navigator.share) {
+        await navigator.share({ url: shareUrl });
+        return;
+      }
+    } catch {
+      return; // the user closed the share sheet
+    }
+    await copyLink();
+  }
+
+  async function copyLink() {
+    if (!shareUrl) return;
+    await navigator.clipboard.writeText(shareUrl).catch(() => undefined);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   }
 
   return (
@@ -208,16 +303,19 @@ export default function PandaVideoPage() {
           <section className={cn(STICKER, "p-4")}>
             <h2 className="text-sm font-bold text-zinc-900">2. Your wishes</h2>
             <label className="mt-3 block text-sm font-medium text-zinc-800">
-              Text on the card
+              Text on the card <span className="font-normal text-zinc-500">(written onto the video — optional)</span>
               <textarea
                 value={cardText}
                 onChange={(e) => setCardText(e.target.value)}
-                rows={3}
-                maxLength={maxChars * 2}
+                rows={2}
+                maxLength={cardMax * 2}
                 placeholder="You're invited to our wedding…"
                 className={cn(TEXTAREA, "mt-1")}
               />
             </label>
+            <p className={cn("mt-1 text-xs", cardText.length > cardMax ? "font-semibold text-red-600" : "text-zinc-600")}>
+              {cardText.length}/{cardMax} characters
+            </p>
             <label className="mt-3 flex items-center gap-2 text-sm text-zinc-800">
               <input
                 type="checkbox"
@@ -290,6 +388,15 @@ export default function PandaVideoPage() {
                 Preview voice
               </Button>
             </div>
+            <label className="mt-3 flex items-center gap-2 text-sm text-zinc-800">
+              <input
+                type="checkbox"
+                checked={slow}
+                onChange={(e) => setSlow(e.target.checked)}
+                className="size-4 accent-violet-600"
+              />
+              Slower narration — easier to follow for elderly relatives
+            </label>
           </section>
 
           {error ? <p className="text-sm font-medium text-red-600">{error}</p> : null}
@@ -317,12 +424,33 @@ export default function PandaVideoPage() {
                     <Volume2 className="size-3" /> Sound on
                   </span>
                 </div>
-                <a href={resultUrl} download="panda-invitation.mp4" className="mt-3 block">
-                  <Button variant="outline" className={cn("w-full min-h-11 rounded-full font-bold", PRESS)}>
-                    <Download className="size-4" />
-                    Download MP4
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <Button
+                    type="button"
+                    onClick={shareVideo}
+                    className={cn("min-h-11 rounded-full font-bold", INK.border, PRESS, HUES.emerald.solid)}
+                  >
+                    <Share2 className="size-4" />
+                    Share
                   </Button>
-                </a>
+                  <a href={resultUrl} download="panda-invitation.mp4" className="block">
+                    <Button variant="outline" className={cn("w-full min-h-11 rounded-full font-bold", PRESS)}>
+                      <Download className="size-4" />
+                      Download
+                    </Button>
+                  </a>
+                </div>
+                {shareUrl ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={copyLink}
+                    className={cn("mt-2 w-full min-h-9 rounded-full text-sm font-semibold", PRESS)}
+                  >
+                    {copied ? <Check className="size-4 text-emerald-600" /> : <Link2 className="size-4" />}
+                    {copied ? "Link copied!" : "Copy watch link"}
+                  </Button>
+                ) : null}
               </div>
             ) : (
               <p className="mt-2 text-sm text-zinc-600">
@@ -330,6 +458,36 @@ export default function PandaVideoPage() {
               </p>
             )}
           </section>
+
+          {saved && saved.length ? (
+            <section className={cn(STICKER, "mt-4 p-4")}>
+              <h2 className="text-sm font-bold text-zinc-900">Your videos</h2>
+              <p className="mt-1 text-xs text-zinc-500">Every video you make is saved here with its watch link.</p>
+              <ul className="mt-3 space-y-2">
+                {saved.map((v) => (
+                  <li key={v.id} className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-zinc-900">
+                        {v.cardText || CATEGORY_LABELS[v.category] || v.category}
+                      </p>
+                      <p className="text-xs text-zinc-500">
+                        {CATEGORY_LABELS[v.category] ?? v.category} ·{" "}
+                        {new Date(v.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                      </p>
+                    </div>
+                    <a
+                      href={`/p/${v.id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="shrink-0 rounded-full border border-zinc-200 px-3 py-1 text-xs font-bold text-violet-700 hover:bg-violet-50"
+                    >
+                      Watch
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
         </aside>
       </div>
     </div>

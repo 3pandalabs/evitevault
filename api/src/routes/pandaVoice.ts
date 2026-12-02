@@ -1,29 +1,50 @@
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { and, desc, eq, gte, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../auth/plugin.js";
+import { db } from "../db/index.js";
+import { pandaVideos } from "../db/schema.js";
 import { ffmpegAvailable } from "../lib/videoInvites/compose.js";
-import { composeVoiceoverVideo, musicPath } from "../lib/pandaVoice/compose.js";
-import { edgeTtsAvailable, pandaSpeak } from "../lib/pandaVoice/tts.js";
+import { CARD_TEXT_MAX, composeVoiceoverVideo, musicPath } from "../lib/pandaVoice/compose.js";
+import { edgeTtsAvailable, pandaSpeak, PANDA_RATES, type PandaRate } from "../lib/pandaVoice/tts.js";
 import { PANDA_MAX_CHARS, PANDA_VOICES, pandaVoiceId } from "../lib/pandaVoice/voices.js";
-import { ANIMATED_BG_VARIANTS, getObjectBytes, PANDA_BG_SLUGS, pandaVideoKey } from "../plugins/r2.js";
+import {
+  ANIMATED_BG_VARIANTS,
+  getObjectBytes,
+  PANDA_BG_SLUGS,
+  pandaVideoKey,
+  pandaVideoResultKey,
+  presignDownload,
+  putObject,
+} from "../plugins/r2.js";
 
 // Panda voiceover maker: a host picks one of the category's panda clips,
 // types the wishes to be read aloud, picks a free edge-tts voice, previews
 // it, and exports an MP4 where the voice narrates over the looping clip with
 // the category's music ducked underneath (lib/pandaVoice/*). Endpoint names
 // and fields match the reference implementation (app.py) by agreement:
-// GET /voices, POST /preview-voice, POST /make-video.
+// GET /voices, POST /preview-voice, POST /make-video. card_text, rate and
+// the saved public link are our additions on top.
+
+// Exports cost a few seconds of ffmpeg CPU each and are free, so they are
+// capped per host per UTC day (429 free_daily_limit), like free Simple
+// video invites — generous for a host, boring for a loop.
+export const PANDA_FREE_PER_DAY = 10;
 
 const voiceBody = z.object({
   text: z.string().min(1).max(PANDA_MAX_CHARS),
   voice: z.string().max(40).default("female_en"),
+  rate: z.enum(Object.keys(PANDA_RATES) as [PandaRate, ...PandaRate[]]).default("normal"),
 });
 
 const videoBody = voiceBody.extend({
   category: z.string().max(40),
   // One of the category's panda clips, with or without the .mp4 suffix.
   video: z.string().max(40),
+  // Optional text written onto the video itself (narration covers the rest).
+  card_text: z.string().max(CARD_TEXT_MAX).optional(),
   music_volume: z.number().min(0).max(1).default(0.15),
 });
 
@@ -34,22 +55,45 @@ export async function pandaVoiceRoutes(app: FastifyInstance) {
     host.get("/voices", async () => ({
       voices: Object.keys(PANDA_VOICES),
       max_chars: PANDA_MAX_CHARS,
+      card_text_max: CARD_TEXT_MAX,
       available: edgeTtsAvailable(),
     }));
 
+    // The host's saved exports, newest first — the "Your videos" list on the
+    // maker page. Short-lived presigned URLs, same as every media read here.
+    host.get("/panda-videos", async (req) => {
+      const rows = await db
+        .select()
+        .from(pandaVideos)
+        .where(eq(pandaVideos.hostId, req.userId!))
+        .orderBy(desc(pandaVideos.createdAt))
+        .limit(24);
+      return {
+        videos: await Promise.all(
+          rows.map(async (r) => ({
+            id: r.id,
+            category: r.category,
+            cardText: r.cardText,
+            createdAt: r.createdAt,
+            videoUrl: await presignDownload(r.videoKey),
+          })),
+        ),
+      };
+    });
+
     host.post("/preview-voice", { schema: { body: voiceBody } }, async (req, reply) => {
-      const { text, voice } = req.body as z.infer<typeof voiceBody>;
+      const { text, voice, rate } = req.body as z.infer<typeof voiceBody>;
       const voiceId = pandaVoiceId(voice);
       if (!voiceId) return reply.code(400).send({ error: "unknown_voice" });
       if (!text.trim()) return reply.code(400).send({ error: "empty_text" });
       if (!edgeTtsAvailable()) return reply.code(503).send({ error: "voiceover_unavailable" });
 
-      const mp3 = await pandaSpeak(voiceId, text);
+      const mp3 = await pandaSpeak(voiceId, text, rate);
       return reply.type("audio/mpeg").send(mp3);
     });
 
     host.post("/make-video", { schema: { body: videoBody } }, async (req, reply) => {
-      const { text, voice, category, video, music_volume } = req.body as z.infer<typeof videoBody>;
+      const { text, voice, rate, category, video, card_text, music_volume } = req.body as z.infer<typeof videoBody>;
       const voiceId = pandaVoiceId(voice);
       if (!voiceId) return reply.code(400).send({ error: "unknown_voice" });
       if (!text.trim()) return reply.code(400).send({ error: "empty_text" });
@@ -64,15 +108,61 @@ export async function pandaVoiceRoutes(app: FastifyInstance) {
       if (!ANIMATED_BG_VARIANTS[cat] || !PANDA_BG_SLUGS.includes(slug)) {
         return reply.code(404).send({ error: "video_not_found" });
       }
+
+      const dayStart = new Date();
+      dayStart.setUTCHours(0, 0, 0, 0);
+      const [{ n }] = await db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(pandaVideos)
+        .where(and(eq(pandaVideos.hostId, req.userId!), gte(pandaVideos.createdAt, dayStart)));
+      if (n >= PANDA_FREE_PER_DAY) return reply.code(429).send({ error: "free_daily_limit" });
+
       const clip = await getObjectBytes(pandaVideoKey(cat, slug)).catch(() => null);
       if (!clip) return reply.code(404).send({ error: "video_not_found" });
 
-      const voiceBytes = await pandaSpeak(voiceId, text);
+      const voiceBytes = await pandaSpeak(voiceId, text, rate);
       // No music file for the category -> voice only, by design.
       const music = await readFile(musicPath(cat)).catch(() => null);
 
-      const mp4 = await composeVoiceoverVideo(clip, voiceBytes, music, music_volume);
+      const mp4 = await composeVoiceoverVideo(clip, voiceBytes, music, music_volume, card_text);
+
+      // Save the export so the host gets a shareable /p/<id> link alongside
+      // the bytes. The id is the only credential for the public page (random
+      // uuid — the same boundary as event slugs). A failed save still returns
+      // the video: download must not break because R2 hiccuped.
+      const id = randomUUID();
+      try {
+        await putObject(pandaVideoResultKey(req.userId!, id), mp4, "video/mp4");
+        await db.insert(pandaVideos).values({
+          id,
+          hostId: req.userId!,
+          videoKey: pandaVideoResultKey(req.userId!, id),
+          category: cat,
+          clip: slug,
+          voice,
+          speakText: text,
+          cardText: card_text || null,
+        });
+        reply.header("x-panda-video-id", id);
+      } catch (err) {
+        req.log.warn({ err: String(err) }, "panda video save failed; export returned unsaved");
+      }
+
       return reply.type("video/mp4").send(mp4);
     });
+  });
+}
+
+// The public half: anyone holding a /p/<id> link can watch that one video.
+// Registered with the other anonymous routes in index.ts, never inside the
+// requireAuth scope above. Returns only the video and its category — never
+// the host, the wishes text or anything else from the row.
+export async function publicPandaVideoRoutes(app: FastifyInstance) {
+  app.get("/public/panda-videos/:id", async (req, reply) => {
+    const { id } = req.params as { id: string };
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return reply.code(404).send({ error: "not_found" });
+    const [row] = await db.select().from(pandaVideos).where(eq(pandaVideos.id, id)).limit(1);
+    if (!row) return reply.code(404).send({ error: "not_found" });
+    return { videoUrl: await presignDownload(row.videoKey), category: row.category };
   });
 }
