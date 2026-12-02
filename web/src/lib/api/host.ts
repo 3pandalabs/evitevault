@@ -451,7 +451,9 @@ export const listScheduledSends = (id: string) =>
 // image (the video sits behind its public /p/<id> page, the email is a watch
 // button). routes/pandaVoice.ts.
 
-export type PandaSendResult = Omit<GreetingSendResult, "sentRecipients">;
+// Same shape as a greeting send result — sentRecipients included: the video
+// row accumulates who it was emailed to (migration 0022).
+export type PandaSendResult = GreetingSendResult;
 
 export const sendPandaVideo = (
   id: string,

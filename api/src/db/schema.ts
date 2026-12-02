@@ -878,6 +878,12 @@ export const pandaVideos = pgTable(
     voice: text("voice").notNull(),
     speakText: text("speak_text").notNull(),
     cardText: text("card_text"),
+    // Who this video has been emailed to, accumulated across sends like a
+    // greeting card's list (migration 0022; lib/greetingRecipients.ts merge).
+    sentRecipients: jsonb("sent_recipients")
+      .$type<{ email: string; name: string | null; sentAt: string }[]>()
+      .notNull()
+      .default([]),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("idx_panda_videos_host").on(t.hostId, t.createdAt)],

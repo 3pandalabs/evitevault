@@ -41,6 +41,7 @@ type SavedPandaVideo = {
   category: string;
   cardText: string | null;
   createdAt: string;
+  sentRecipients: { email: string; name: string | null; sentAt: string }[];
   videoUrl: string;
 };
 
@@ -478,6 +479,9 @@ function PandaVideoMaker() {
                       <p className="text-xs text-zinc-500">
                         {CATEGORY_LABELS[v.category] ?? v.category} ·{" "}
                         {new Date(v.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                        {v.sentRecipients.length
+                          ? ` · sent to ${v.sentRecipients.length} ${v.sentRecipients.length === 1 ? "person" : "people"}`
+                          : ""}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
@@ -506,7 +510,13 @@ function PandaVideoMaker() {
             </section>
           ) : null}
 
-          {emailTargetId ? <PandaEmailPanel key={emailTargetId} videoId={emailTargetId} /> : null}
+          {emailTargetId ? (
+            <PandaEmailPanel
+              key={emailTargetId}
+              videoId={emailTargetId}
+              initialSentRecipients={saved?.find((v) => v.id === emailTargetId)?.sentRecipients ?? []}
+            />
+          ) : null}
         </aside>
       </div>
     </div>
