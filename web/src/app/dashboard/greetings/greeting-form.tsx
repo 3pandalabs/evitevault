@@ -19,7 +19,7 @@ import { ART_CHOICES, ART_LABELS, CoverArt, type ArtPalette } from "@/lib/coverA
 import { ALL_FONTS } from "@/lib/fontStacks";
 import { cn } from "@/lib/utils";
 import { TemplatePicker } from "../events/template-picker";
-import { AnimatedBgPicker, type AnimatedBgChoice } from "../animated-bg-picker";
+import type { AnimatedBgChoice } from "@/lib/animatedBg";
 import { GreetingCard } from "./greeting-card";
 
 // Offered in the form; stored as free text so a host is never stuck when their
@@ -149,7 +149,7 @@ export function GreetingForm({
   const [frame, setFrame] = useState<string | null>(initial?.frame ?? null);
   const [artPlacement, setArtPlacement] = useState<"hero" | "full" | null>(initial?.artPlacement ?? null);
   // The explicit background clip: undefined = design's own, null = none,
-  // object = that clip. See AnimatedBgPicker.
+  // object = that clip, picked from the clip cards in the design browser.
   const [animatedBg, setAnimatedBg] = useState<AnimatedBgChoice | undefined>(initial?.animatedBg);
   // Where a cover-fit photo sits inside the card shape, dragged on the
   // preview. Frame-relative ±1 offsets, same as the invitation designer.
@@ -573,24 +573,8 @@ export function GreetingForm({
                 sampleTitle={title}
                 animatedBg={animatedBg}
                 onAnimatedBgChange={setAnimatedBg}
+                variant="greeting"
               />
-
-              {selectedTemplate ? (
-                <div className="space-y-3 border-t border-slate-100 pt-5">
-                  <div>
-                    <Label>Animated background</Label>
-                    <p className="text-xs text-slate-500">
-                      A looping video behind the card. Shown on the animated page and GIF —
-                      downloads and plain emails get a still card.
-                    </p>
-                  </div>
-                  <AnimatedBgPicker
-                    value={animatedBg}
-                    onChange={setAnimatedBg}
-                    defaultCategory={selectedTemplate.category}
-                  />
-                </div>
-              ) : null}
 
               {selectedTemplate ? (
                 <div className="space-y-2 border-t border-slate-100 pt-5">
