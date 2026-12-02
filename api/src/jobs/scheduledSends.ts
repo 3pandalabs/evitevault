@@ -1,7 +1,9 @@
 import { and, asc, eq, lte } from "drizzle-orm";
 import { db } from "../db/index.js";
-import { greetings, scheduledSends } from "../db/schema.js";
+import { greetings, pandaVideos, scheduledSends } from "../db/schema.js";
+import { env } from "../env.js";
 import { buildGreetingEmail } from "../lib/emails/greeting.js";
+import { buildPandaVideoEmail } from "../lib/emails/pandaVideo.js";
 import { mergeSentRecipients } from "../lib/greetingRecipients.js";
 import { greetingViewUrl } from "../lib/greetingViewLink.js";
 import { mailerConfigured } from "../lib/mailer.js";
@@ -64,6 +66,74 @@ export async function dispatchScheduledSends(log: (msg: string) => void): Promis
     if (!row) continue;
 
     try {
+      // A panda video send (migration 0021) — no card image, no re-render:
+      // the video sits behind its public /p/<id> page, so the mail is built
+      // fresh here exactly as the immediate send builds it.
+      if (row.pandaVideoId) {
+        const [video] = await db
+          .select()
+          .from(pandaVideos)
+          .where(eq(pandaVideos.id, row.pandaVideoId))
+          .limit(1);
+        if (!video) {
+          await db
+            .update(scheduledSends)
+            .set({ status: "failed", error: "panda_video_deleted" })
+            .where(eq(scheduledSends.id, row.id));
+          continue;
+        }
+        const messages = row.recipients.map((r) =>
+          buildPandaVideoEmail({
+            to: r.email,
+            subject: row.subject?.trim() || video.cardText || "A panda video for you 🐼",
+            message: row.message?.trim() || null,
+            viewUrl: `${env.WEB_ORIGIN}/p/${video.id}`,
+          }),
+        );
+        const result = await sendGuestMail(row.hostId, messages, (m) =>
+          log(`scheduled panda send ${row.id}: ${m}`),
+        );
+        if (result.quotaExhausted && result.delivered === 0 && result.testSuppressed === 0) {
+          await db
+            .update(scheduledSends)
+            .set({ status: "pending" })
+            .where(eq(scheduledSends.id, row.id));
+          log("scheduled sends: daily allowance spent, stopping until it resets");
+          break;
+        }
+        if (result.delivered > 0 || result.testSuppressed > 0) {
+          await db
+            .update(scheduledSends)
+            .set({ status: "sent", sentAt: new Date(), error: null })
+            .where(eq(scheduledSends.id, row.id));
+          summary.sent += 1;
+          log(`scheduled panda send ${row.id} delivered=${result.delivered} suppressed=${result.testSuppressed}`);
+        } else {
+          const attempts = row.attempts + 1;
+          const giveUp = attempts >= MAX_ATTEMPTS;
+          await db
+            .update(scheduledSends)
+            .set({
+              status: giveUp ? "failed" : "pending",
+              attempts,
+              error: `delivered=0 failed=${result.failed}`,
+            })
+            .where(eq(scheduledSends.id, row.id));
+          if (giveUp) summary.failed += 1;
+          else summary.retried += 1;
+        }
+        continue;
+      }
+
+      if (!row.greetingId) {
+        // Neither kind — a row no route of ours writes. Park it visibly.
+        await db
+          .update(scheduledSends)
+          .set({ status: "failed", error: "no_target" })
+          .where(eq(scheduledSends.id, row.id));
+        continue;
+      }
+
       const [greeting] = await db
         .select()
         .from(greetings)

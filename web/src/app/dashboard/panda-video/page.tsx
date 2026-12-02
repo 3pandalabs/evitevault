@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { HUES, INK, PRESS, STICKER } from "../palette";
 import { PageHeader } from "../ui";
+import { PandaEmailPanel } from "./email-panel";
 
 // Panda video greeting: pick one of the occasion's panda clips, type the
 // wishes, pick a free voice, and export an MP4 where the wishes are read
@@ -58,7 +59,7 @@ function PandaVideoMaker() {
   const search = useSearchParams();
   const [category, setCategory] = useState("wedding");
   const [clip, setClip] = useState(PANDA_BG_SLUGS[0]);
-  const [clipUrls, setClipUrls] = useState<Record<string, string>>({});
+  const [clipUrls, setClipUrls] = useState<{ cat: string; urls: Record<string, string> }>({ cat: "", urls: {} });
   const [cardText, setCardText] = useState("");
   const [speakText, setSpeakText] = useState("");
   const [readCardText, setReadCardText] = useState(false);
@@ -75,6 +76,7 @@ function PandaVideoMaker() {
   const [resultId, setResultId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState<SavedPandaVideo[] | null>(null);
+  const [emailTargetId, setEmailTargetId] = useState<string | null>(null);
   const resultBlob = useRef<Blob | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -123,14 +125,14 @@ function PandaVideoMaker() {
         setSpeakText((prev) => prev || `${parts.join(" ")}. We'd love to celebrate with you!`.slice(0, 300));
       })
       .catch(() => undefined);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId]);
 
   // Presign the category's five clip previews (the muted animated-bg copies —
-  // the export itself uses the full-size originals server-side).
+  // the export itself uses the full-size originals server-side). The result
+  // remembers which category it belongs to, so a switch shows spinners until
+  // the new URLs land instead of resetting state synchronously in the effect.
   useEffect(() => {
     let cancelled = false;
-    setClipUrls({});
     Promise.all(
       PANDA_BG_SLUGS.map((slug) =>
         presignDownload(animatedBgKey(category, slug))
@@ -138,12 +140,13 @@ function PandaVideoMaker() {
           .catch(() => null),
       ),
     ).then((entries) => {
-      if (!cancelled) setClipUrls(Object.fromEntries(entries.filter((e) => e !== null)));
+      if (!cancelled) setClipUrls({ cat: category, urls: Object.fromEntries(entries.filter((e) => e !== null)) });
     });
     return () => {
       cancelled = true;
     };
   }, [category]);
+  const categoryClipUrls = clipUrls.cat === category ? clipUrls.urls : {};
 
   const problem = useMemo(() => {
     if (!text.trim()) return "Type the message to read aloud first.";
@@ -184,7 +187,9 @@ function PandaVideoMaker() {
       if (resultUrl) URL.revokeObjectURL(resultUrl);
       resultBlob.current = blob;
       setResultUrl(URL.createObjectURL(blob));
-      setResultId(headers.get("x-panda-video-id"));
+      const newId = headers.get("x-panda-video-id");
+      setResultId(newId);
+      setEmailTargetId(newId);
       setCopied(false);
     } catch (err) {
       setError(
@@ -279,9 +284,9 @@ function PandaVideoMaker() {
                       clip === slug ? "border-violet-600 shadow-md" : "border-zinc-200",
                     )}
                   >
-                    {clipUrls[slug] ? (
+                    {categoryClipUrls[slug] ? (
                       <video
-                        src={clipUrls[slug]}
+                        src={categoryClipUrls[slug]}
                         muted
                         loop
                         autoPlay
@@ -475,19 +480,33 @@ function PandaVideoMaker() {
                         {new Date(v.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
                       </p>
                     </div>
-                    <a
-                      href={`/p/${v.id}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="shrink-0 rounded-full border border-zinc-200 px-3 py-1 text-xs font-bold text-violet-700 hover:bg-violet-50"
-                    >
-                      Watch
-                    </a>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <a
+                        href={`/p/${v.id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded-full border border-zinc-200 px-3 py-1 text-xs font-bold text-violet-700 hover:bg-violet-50"
+                      >
+                        Watch
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => setEmailTargetId(v.id)}
+                        className={cn(
+                          "rounded-full border px-3 py-1 text-xs font-bold hover:bg-violet-50",
+                          emailTargetId === v.id ? "border-violet-500 text-violet-700" : "border-zinc-200 text-zinc-700",
+                        )}
+                      >
+                        Email
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
             </section>
           ) : null}
+
+          {emailTargetId ? <PandaEmailPanel key={emailTargetId} videoId={emailTargetId} /> : null}
         </aside>
       </div>
     </div>

@@ -447,6 +447,35 @@ export const scheduleGreeting = (
 export const listScheduledSends = (id: string) =>
   hostFetch<{ scheduled: ScheduledSend[] }>(`/greetings/${id}/scheduled`);
 
+// --- Panda video emails: the greeting send/schedule flow, minus the card ----
+// image (the video sits behind its public /p/<id> page, the email is a watch
+// button). routes/pandaVoice.ts.
+
+export type PandaSendResult = Omit<GreetingSendResult, "sentRecipients">;
+
+export const sendPandaVideo = (
+  id: string,
+  body: { recipients: { email: string; name?: string | null }[]; subject?: string | null; message?: string | null },
+) =>
+  hostFetch<PandaSendResult>(`/panda-videos/${id}/send`, { method: "POST", body: JSON.stringify(body) });
+
+export const schedulePandaVideo = (
+  id: string,
+  body: {
+    recipients: { email: string; name?: string | null }[];
+    subject?: string | null;
+    message?: string | null;
+    scheduledAt: string;
+  },
+) =>
+  hostFetch<ScheduledSend>(`/panda-videos/${id}/schedule`, { method: "POST", body: JSON.stringify(body) });
+
+export const listPandaScheduledSends = (id: string) =>
+  hostFetch<{ scheduled: ScheduledSend[] }>(`/panda-videos/${id}/scheduled`);
+
+export const cancelPandaScheduledSend = (id: string, sendId: string) =>
+  hostFetch<void>(`/panda-videos/${id}/scheduled/${sendId}`, { method: "DELETE" });
+
 export const cancelScheduledSend = (greetingId: string, sendId: string) =>
   hostFetch<void>(`/greetings/${greetingId}/scheduled/${sendId}`, { method: "DELETE" });
 

@@ -1,11 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { and, desc, eq, gte, sql } from "drizzle-orm";
-import type { FastifyInstance } from "fastify";
+import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../auth/plugin.js";
 import { db } from "../db/index.js";
-import { pandaVideos } from "../db/schema.js";
+import { pandaVideos, scheduledSends } from "../db/schema.js";
+import { env } from "../env.js";
+import { buildPandaVideoEmail } from "../lib/emails/pandaVideo.js";
+import { mailerConfigured } from "../lib/mailer.js";
+import { sendGuestMail } from "../lib/testMode/index.js";
 import { ffmpegAvailable } from "../lib/videoInvites/compose.js";
 import { CARD_TEXT_MAX, composeVoiceoverVideo, musicPath } from "../lib/pandaVoice/compose.js";
 import { edgeTtsAvailable, pandaSpeak, PANDA_RATES, type PandaRate } from "../lib/pandaVoice/tts.js";
@@ -150,7 +154,162 @@ export async function pandaVoiceRoutes(app: FastifyInstance) {
 
       return reply.type("video/mp4").send(mp4);
     });
+
+    // --- email ("send" / "send later"), mirroring the greeting card flow ----
+    // The video already lives behind its public /p/<id> page, so the email is
+    // just a message plus a watch button — nothing to render or freeze.
+
+    const emailBody = z.object({
+      recipients: z
+        .array(z.object({ email: z.string().email().max(320), name: z.string().max(120).nullish() }))
+        .min(1)
+        .max(200),
+      subject: z.string().max(200).nullish(),
+      message: z.string().max(5000).nullish(),
+    });
+
+    const loadOwnVideo = async (id: string, hostId: string, reply: FastifyReply) => {
+      if (!/^[0-9a-f-]{36}$/i.test(id)) {
+        reply.code(404).send({ error: "not_found" });
+        return null;
+      }
+      const [row] = await db
+        .select()
+        .from(pandaVideos)
+        .where(and(eq(pandaVideos.id, id), eq(pandaVideos.hostId, hostId)))
+        .limit(1);
+      if (!row) {
+        reply.code(404).send({ error: "not_found" });
+        return null;
+      }
+      return row;
+    };
+
+    const buildMessages = (
+      row: typeof pandaVideos.$inferSelect,
+      recipients: { email: string }[],
+      subject: string | null | undefined,
+      message: string | null | undefined,
+    ) =>
+      recipients.map((r) =>
+        buildPandaVideoEmail({
+          to: r.email,
+          subject: subject?.trim() || row.cardText || "A panda video for you 🐼",
+          message: message?.trim() || null,
+          viewUrl: `${env.WEB_ORIGIN}/p/${row.id}`,
+        }),
+      );
+
+    host.post(
+      "/panda-videos/:id/send",
+      { schema: { params: z.object({ id: z.string().uuid() }), body: emailBody } },
+      async (req, reply) => {
+        const { id } = req.params as { id: string };
+        const body = req.body as z.infer<typeof emailBody>;
+        const row = await loadOwnVideo(id, req.userId!, reply);
+        if (!row) return;
+
+        // Guest mail: suppressed in test mode except to the admin (lib/testMode).
+        const result = await sendGuestMail(
+          row.hostId,
+          buildMessages(row, body.recipients, body.subject, body.message),
+          (m) => req.log.info({ pandaVideoId: id }, m),
+        );
+        return reply.code(201).send({
+          recipientCount: body.recipients.length,
+          delivered: result.delivered,
+          failed: result.failed,
+          skipped: result.skipped,
+          testSuppressed: result.testSuppressed,
+          emailConfigured: mailerConfigured(),
+        });
+      },
+    );
+
+    host.post(
+      "/panda-videos/:id/schedule",
+      {
+        schema: {
+          params: z.object({ id: z.string().uuid() }),
+          body: emailBody.extend({ scheduledAt: z.string().datetime() }),
+        },
+      },
+      async (req, reply) => {
+        const { id } = req.params as { id: string };
+        const body = req.body as z.infer<typeof emailBody> & { scheduledAt: string };
+        const row = await loadOwnVideo(id, req.userId!, reply);
+        if (!row) return;
+
+        // Same window as greeting schedules: at least a minute out (so the
+        // job has a tick to catch it), at most a year.
+        const when = new Date(body.scheduledAt);
+        if (Number.isNaN(when.getTime()) || when.getTime() <= Date.now() + 60_000) {
+          return reply.code(400).send({ error: "schedule_in_past" });
+        }
+        if (when.getTime() > Date.now() + 365 * 24 * 60 * 60 * 1000) {
+          return reply.code(400).send({ error: "schedule_too_far" });
+        }
+
+        const [sched] = await db
+          .insert(scheduledSends)
+          .values({
+            hostId: row.hostId,
+            pandaVideoId: id,
+            recipients: body.recipients.map((r) => ({ email: r.email, name: r.name ?? null })),
+            subject: body.subject?.trim() || null,
+            message: body.message?.trim() || null,
+            scheduledAt: when,
+          })
+          .returning();
+        return reply.code(201).send(serializeScheduled(sched));
+      },
+    );
+
+    host.get(
+      "/panda-videos/:id/scheduled",
+      { schema: { params: z.object({ id: z.string().uuid() }) } },
+      async (req, reply) => {
+        const { id } = req.params as { id: string };
+        if (!(await loadOwnVideo(id, req.userId!, reply))) return;
+        const rows = await db
+          .select()
+          .from(scheduledSends)
+          .where(and(eq(scheduledSends.pandaVideoId, id), eq(scheduledSends.status, "pending")))
+          .orderBy(asc(scheduledSends.scheduledAt));
+        return { scheduled: rows.map(serializeScheduled) };
+      },
+    );
+
+    host.delete(
+      "/panda-videos/:id/scheduled/:sendId",
+      { schema: { params: z.object({ id: z.string().uuid(), sendId: z.string().uuid() }) } },
+      async (req, reply) => {
+        const { id, sendId } = req.params as { id: string; sendId: string };
+        if (!(await loadOwnVideo(id, req.userId!, reply))) return;
+        const [row] = await db
+          .select()
+          .from(scheduledSends)
+          .where(and(eq(scheduledSends.id, sendId), eq(scheduledSends.pandaVideoId, id)))
+          .limit(1);
+        if (!row) return reply.code(404).send({ error: "not_found" });
+        if (row.status !== "pending") return reply.code(409).send({ error: "not_cancelable" });
+        await db.delete(scheduledSends).where(eq(scheduledSends.id, sendId));
+        return reply.code(204).send();
+      },
+    );
   });
+}
+
+// Same shape the greeting routes use for their scheduled list.
+function serializeScheduled(row: typeof scheduledSends.$inferSelect) {
+  return {
+    id: row.id,
+    scheduledAt: row.scheduledAt.toISOString(),
+    recipients: row.recipients,
+    recipientCount: row.recipients.length,
+    status: row.status,
+    createdAt: row.createdAt.toISOString(),
+  };
 }
 
 // The public half: anyone holding a /p/<id> link can watch that one video.

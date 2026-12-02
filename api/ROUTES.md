@@ -110,6 +110,10 @@ match the agreed reference `app.py` — do not rename them.
 | H | POST | `/preview-voice` | `{text (≤300), voice, rate?: normal\|slow}` → the voice MP3, cached in R2 by sha256(voice\|text\|rate). 400 `unknown_voice`/`empty_text`, 503 `voiceover_unavailable` |
 | H | POST | `/make-video` | `{text, voice, rate?, category, video: "panda-1..5", card_text? (≤80, drawn onto the clip), music_volume?}` → the final MP4 (voice narrates over the looping clip + `api/music/<category>.mp3` sidechain-ducked; no music file = voice-only). Saved to R2 `panda-videos/<hostId>/<id>.mp4` + a `panda_videos` row (migration 0020); the saved id comes back in the `x-panda-video-id` header (exposed via CORS) and powers the public `/p/<id>` page. 10 per host per UTC day → 429 `free_daily_limit`. Clip keys are allowlisted, 404 `video_not_found` otherwise |
 | P | GET | `/public/panda-videos/:id` | The id (random UUID) is the whole credential, like event slugs. → `{videoUrl (presigned), category}` — never the host or the wishes text |
+| H | POST | `/panda-videos/:id/send` | Email the video (greeting-card send flow, no attachment — a watch button to `/p/<id>`). `{recipients (≤200), subject?, message?}` via `sendGuestMail` (test-mode guard + daily allowance) → delivery counts |
+| H | POST | `/panda-videos/:id/schedule` | Same email, queued: `+{scheduledAt}` (≥1 min out, ≤1 year; 400 `schedule_in_past`/`schedule_too_far`) → a `scheduled_sends` row (`panda_video_id`, migration 0021) dispatched by the same interval job as greeting sends |
+| H | GET | `/panda-videos/:id/scheduled` | Pending scheduled sends for this video, soonest first |
+| H | DELETE | `/panda-videos/:id/scheduled/:sendId` | Cancel while still pending (409 `not_cancelable` otherwise) |
 
 ## Admin tools (requireRealAdmin: role re-read from the DB; 403 inside a test host)
 

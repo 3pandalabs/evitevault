@@ -566,9 +566,10 @@ export const scheduledSends = pgTable(
     hostId: uuid("host_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    greetingId: uuid("greeting_id")
-      .notNull()
-      .references(() => greetings.id, { onDelete: "cascade" }),
+    // Exactly one of these two is set (the routes only ever insert one):
+    // a greeting card send, or a panda video send (migration 0021).
+    greetingId: uuid("greeting_id").references(() => greetings.id, { onDelete: "cascade" }),
+    pandaVideoId: uuid("panda_video_id").references(() => pandaVideos.id, { onDelete: "cascade" }),
 
     recipients: jsonb("recipients").$type<{ email: string; name: string | null }[]>().notNull(),
     // Overrides for the email; null falls back to the greeting's own title/message
