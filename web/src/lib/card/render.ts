@@ -276,18 +276,14 @@ function drawHero(
     // clip at the right scale and position — drawing the art again here,
     // from a differently-sized bitmap, would double it up misaligned.
   } else if (assets.art) {
-    // Contained, not cropped: the motif keeps its own proportions and fits
-    // whole inside the chosen shape (arch/circle/rounded), the shape's own
-    // background showing through any letterboxed margin — rather than the
-    // old cover-fit, which crops an arbitrary slice out of a design that was
-    // composed to be seen whole. "Full photo" is the one frame that still
-    // wants the art filling edge to edge, since that frame IS the whole card.
-    if (design.frame === "full") {
-      drawCovered(ctx, assets.art, r, { zoom: 1, offsetX: 0, offsetY: 0 });
-    } else {
-      const contained = fitRectToAspect(r, assets.art);
-      drawCovered(ctx, assets.art, contained, { zoom: 1, offsetX: 0, offsetY: 0 });
-    }
+    // Cover-fit: the pattern fills the chosen shape edge to edge. Containing
+    // it instead left the art as a letterboxed band across the shape (its own
+    // background showing above and below) — on an animated backdrop that reads
+    // as a stray white banner over the video. The motifs are composed centred
+    // and full-height precisely so a centre crop works (see lib/coverArt), and
+    // the bitmap is rasterised against the hero's own box (heroArtSize), so
+    // the crop only trims the sides.
+    drawCovered(ctx, assets.art, r, { zoom: 1, offsetX: 0, offsetY: 0 });
   } else {
     ctx.fillStyle = palette.accent;
     ctx.globalAlpha = 0.18;

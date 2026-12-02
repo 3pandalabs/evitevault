@@ -168,6 +168,11 @@ export function GreetingForm({
   // stays a local preview until the greeting is saved and reopened — the same
   // "upload after it exists" rule as the event cover.
   const [photoSrc, setPhotoSrc] = useState<string | null>(initialPhotoUrl ?? null);
+  // The picked file's name, shown under "Your photo" so the host can tell
+  // which file is on the card. Stored keys are random UUIDs (the original
+  // name never reaches the server), so a reopened greeting shows a generic
+  // "Saved photo" instead.
+  const [photoName, setPhotoName] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -196,6 +201,7 @@ export function GreetingForm({
       if (prev?.startsWith("blob:")) URL.revokeObjectURL(prev);
       return URL.createObjectURL(file);
     });
+    setPhotoName(file.name);
 
     if (!greetingId) return; // create screen: preview only, saved on reopen
     setPhotoBusy(true);
@@ -218,6 +224,7 @@ export function GreetingForm({
 
   async function onPhotoRemove() {
     setPhotoError(null);
+    setPhotoName(null);
     setPhotoSrc((prev) => {
       if (prev?.startsWith("blob:")) URL.revokeObjectURL(prev);
       return null;
@@ -534,6 +541,11 @@ export function GreetingForm({
                   ) : null}
                   {photoBusy ? <span className="text-xs text-slate-500">Saving…</span> : null}
                 </div>
+                {photoSrc ? (
+                  <p className="truncate text-xs text-slate-600">
+                    On the card: <span className="font-medium">{photoName ?? "Saved photo"}</span>
+                  </p>
+                ) : null}
                 {photoError ? <p className="text-xs text-red-600">{photoError}</p> : null}
                 {photoSrc && !greetingId ? (
                   <p className="text-xs text-slate-500">
