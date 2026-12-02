@@ -312,8 +312,14 @@ export function EventForm({
           <TemplatePicker
             templates={templates}
             value={templateId}
-            onChange={setTemplateId}
+            onChange={(id) => {
+              setTemplateId(id);
+              // One background slot: picking a design replaces a chosen clip.
+              setAnimatedBg(undefined);
+            }}
             sampleTitle={title}
+            animatedBg={animatedBg}
+            onAnimatedBgChange={setAnimatedBg}
           />
 
           {/* Artwork is separate from the design so a host can keep the
