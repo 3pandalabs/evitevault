@@ -8,6 +8,7 @@ import { db } from "../db/index.js";
 import { pandaVideos, scheduledSends } from "../db/schema.js";
 import { env } from "../env.js";
 import { buildPandaVideoEmail } from "../lib/emails/pandaVideo.js";
+import { mergeSentRecipients } from "../lib/greetingRecipients.js";
 import { mailerConfigured } from "../lib/mailer.js";
 import { sendGuestMail } from "../lib/testMode/index.js";
 import { ffmpegAvailable } from "../lib/videoInvites/compose.js";
@@ -79,6 +80,7 @@ export async function pandaVoiceRoutes(app: FastifyInstance) {
             category: r.category,
             cardText: r.cardText,
             createdAt: r.createdAt,
+            sentRecipients: r.sentRecipients ?? [],
             videoUrl: await presignDownload(r.videoKey),
           })),
         ),
@@ -215,6 +217,20 @@ export async function pandaVoiceRoutes(app: FastifyInstance) {
           buildMessages(row, body.recipients, body.subject, body.message),
           (m) => req.log.info({ pandaVideoId: id }, m),
         );
+
+        // Record who the video was sent to, appended to whatever is already
+        // on the row — same accumulation as greeting cards. Only when the
+        // mailer actually ran: with none configured nothing left, so nothing
+        // is recorded.
+        let sentRecipients = row.sentRecipients ?? [];
+        if (mailerConfigured()) {
+          sentRecipients = mergeSentRecipients(sentRecipients, body.recipients);
+          await db
+            .update(pandaVideos)
+            .set({ sentRecipients })
+            .where(and(eq(pandaVideos.id, id), eq(pandaVideos.hostId, row.hostId)));
+        }
+
         return reply.code(201).send({
           recipientCount: body.recipients.length,
           delivered: result.delivered,
@@ -222,6 +238,7 @@ export async function pandaVoiceRoutes(app: FastifyInstance) {
           skipped: result.skipped,
           testSuppressed: result.testSuppressed,
           emailConfigured: mailerConfigured(),
+          sentRecipients,
         });
       },
     );

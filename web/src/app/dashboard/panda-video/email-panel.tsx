@@ -8,6 +8,7 @@ import {
   schedulePandaVideo,
   sendPandaVideo,
   type ScheduledSend,
+  type SentRecipient,
 } from "@/lib/api/host";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -35,7 +36,14 @@ function formatSchedule(iso: string): string {
 const FIELD =
   "w-full rounded-2xl border border-zinc-200 bg-white p-3 text-sm text-zinc-900 shadow-sm focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:outline-none";
 
-export function PandaEmailPanel({ videoId }: { videoId: string }) {
+export function PandaEmailPanel({
+  videoId,
+  initialSentRecipients = [],
+}: {
+  videoId: string;
+  initialSentRecipients?: SentRecipient[];
+}) {
+  const [sentTo, setSentTo] = useState<SentRecipient[]>(initialSentRecipients);
   const [recipients, setRecipients] = useState("");
   const [message, setMessage] = useState("");
   const [later, setLater] = useState(false);
@@ -79,6 +87,7 @@ export function PandaEmailPanel({ videoId }: { videoId: string }) {
         setRecipients("");
       } else {
         const r = await sendPandaVideo(videoId, body);
+        setSentTo(r.sentRecipients);
         if (!r.emailConfigured) setError("Email isn't set up on the server yet — nothing was sent.");
         else if (r.testSuppressed > 0 && r.delivered === 0)
           setDone("Test mode: the email only reaches your own admin address — the rest were held back.");
@@ -156,6 +165,23 @@ export function PandaEmailPanel({ videoId }: { videoId: string }) {
         {busy ? <Loader2 className="size-4 animate-spin" /> : later ? <CalendarClock className="size-4" /> : <Mail className="size-4" />}
         {later ? "Schedule email" : "Send email"}
       </Button>
+
+      {sentTo.length ? (
+        <div className="mt-3">
+          <p className="text-xs font-semibold text-zinc-700">Already sent to</p>
+          <ul className="mt-1 flex flex-wrap gap-1.5">
+            {sentTo.map((r) => (
+              <li
+                key={r.email}
+                title={`Sent ${formatSchedule(r.sentAt)}`}
+                className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800"
+              >
+                {r.name ? `${r.name} <${r.email}>` : r.email}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       {scheduled.length ? (
         <ul className="mt-3 space-y-2">

@@ -106,6 +106,12 @@ export async function dispatchScheduledSends(log: (msg: string) => void): Promis
             .update(scheduledSends)
             .set({ status: "sent", sentAt: new Date(), error: null })
             .where(eq(scheduledSends.id, row.id));
+          // Record it on the video the same way an immediate send does, so a
+          // dispatched email shows up in "Already sent to" (migration 0022).
+          await db
+            .update(pandaVideos)
+            .set({ sentRecipients: mergeSentRecipients(video.sentRecipients ?? [], row.recipients) })
+            .where(eq(pandaVideos.id, video.id));
           summary.sent += 1;
           log(`scheduled panda send ${row.id} delivered=${result.delivered} suppressed=${result.testSuppressed}`);
         } else {
