@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ANIMATED_BG_VARIANTS, animatedBgSeed, pickAnimatedBgVariant } from "./animatedBg";
+import { ANIMATED_BACKGROUNDS, ANIMATED_BG_VARIANTS, animatedBgSeed, pickAnimatedBgVariant } from "./animatedBg";
 
 describe("animatedBgSeed", () => {
   it("joins id and template id", () => {
@@ -38,10 +38,16 @@ describe("pickAnimatedBgVariant", () => {
     expect(pickAnimatedBgVariant("nope", "anything")).toBe("background");
   });
 
-  it("every category offers several clips starting with background", () => {
-    for (const variants of Object.values(ANIMATED_BG_VARIANTS)) {
+  it("every category offers several named clips and no pandas", () => {
+    for (const [cat, variants] of Object.entries(ANIMATED_BG_VARIANTS)) {
       expect(variants.length).toBeGreaterThanOrEqual(2);
-      expect(variants[0]).toBe("background");
+      // "Keep panda videos aside": neither the parked panda `background`
+      // clip nor the panda-N invitation clips may be in the backdrop pool.
+      expect(variants).not.toContain("background");
+      expect(variants.some((v) => v.startsWith("panda-"))).toBe(false);
+      for (const clip of ANIMATED_BACKGROUNDS[cat]) {
+        expect(clip.name.length).toBeGreaterThan(2);
+      }
     }
   });
 });

@@ -249,6 +249,8 @@ export type ThemeOverrides = {
   layout?: string;
   art?: string;
   card?: Partial<Omit<CardDesign, "photo">> & { photo?: Partial<CardDesign["photo"]> };
+  /** Explicit animated background clip; null = no animation, absent = design's own. */
+  animatedBg?: { category: string; slug: string } | null;
 };
 
 export type EventInput = {

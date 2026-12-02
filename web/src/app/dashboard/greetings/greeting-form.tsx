@@ -19,6 +19,7 @@ import { ART_CHOICES, ART_LABELS, CoverArt, type ArtPalette } from "@/lib/coverA
 import { ALL_FONTS } from "@/lib/fontStacks";
 import { cn } from "@/lib/utils";
 import { TemplatePicker } from "../events/template-picker";
+import { AnimatedBgPicker, type AnimatedBgChoice } from "../animated-bg-picker";
 import { GreetingCard } from "./greeting-card";
 
 // Offered in the form; stored as free text so a host is never stuck when their
@@ -57,6 +58,9 @@ export type GreetingFormValues = {
    *  dragged on the preview. 0 = centred. */
   photoOffsetX?: number;
   photoOffsetY?: number;
+  /** Explicit background clip (themeOverrides.animatedBg): undefined =
+   *  design's own, null = no animation, object = that clip. */
+  animatedBg?: AnimatedBgChoice;
   /** Per-line text colours (stored as themeOverrides.card.inks). null keeps
    *  the design's own ink for that line. */
   titleColor: string | null;
@@ -144,6 +148,9 @@ export function GreetingForm({
   const [accent, setAccent] = useState<string | null>(initial?.accent ?? null);
   const [frame, setFrame] = useState<string | null>(initial?.frame ?? null);
   const [artPlacement, setArtPlacement] = useState<"hero" | "full" | null>(initial?.artPlacement ?? null);
+  // The explicit background clip: undefined = design's own, null = none,
+  // object = that clip. See AnimatedBgPicker.
+  const [animatedBg, setAnimatedBg] = useState<AnimatedBgChoice | undefined>(initial?.animatedBg);
   // Where a cover-fit photo sits inside the card shape, dragged on the
   // preview. Frame-relative ±1 offsets, same as the invitation designer.
   const [photoPan, setPhotoPan] = useState<{ offsetX: number; offsetY: number }>({
@@ -278,6 +285,7 @@ export function GreetingForm({
     frame,
     artPlacement,
     photoPan,
+    animatedBg: animatedBg === undefined ? "__design__" : animatedBg,
     titleColor,
     fromColor,
     messageColor,
@@ -309,6 +317,9 @@ export function GreetingForm({
         // when overridden.
         themeOverrides: {
           ...(art ? { art } : {}),
+          // undefined = design's own, so the key is simply absent; null is a
+          // real choice ("no animation") and must be stored.
+          ...(animatedBg !== undefined ? { animatedBg } : {}),
           ...(accent ? { palette: { accent, text: accent } } : {}),
           ...(frame ||
           artPlacement ||
@@ -563,6 +574,23 @@ export function GreetingForm({
               />
 
               {selectedTemplate ? (
+                <div className="space-y-3 border-t border-slate-100 pt-5">
+                  <div>
+                    <Label>Animated background</Label>
+                    <p className="text-xs text-slate-500">
+                      A looping video behind the card. Shown on the animated page and GIF —
+                      downloads and plain emails get a still card.
+                    </p>
+                  </div>
+                  <AnimatedBgPicker
+                    value={animatedBg}
+                    onChange={setAnimatedBg}
+                    defaultCategory={selectedTemplate.category}
+                  />
+                </div>
+              ) : null}
+
+              {selectedTemplate ? (
                 <div className="space-y-2 border-t border-slate-100 pt-5">
                   <div>
                     <Label>Cover artwork</Label>
@@ -773,6 +801,7 @@ export function GreetingForm({
                 unsaved={dirty}
                 category={selectedTemplate?.animated ? selectedTemplate.category : null}
                 templateId={selectedTemplate?.id}
+                animatedBg={animatedBg}
                 artChosen={Boolean(art)}
                 onPhotoPan={setPhotoPan}
               />

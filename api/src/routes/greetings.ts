@@ -204,7 +204,7 @@ export async function greetingRoutes(app: FastifyInstance) {
 
       const subject = body.subject?.trim() || greeting.title;
       const message = body.message?.trim() ?? greeting.message ?? null;
-      const viewUrl = await greetingViewUrl(greetingId, greeting.templateId);
+      const viewUrl = await greetingViewUrl(greetingId, greeting.templateId, greeting.themeOverrides);
 
       const messages = body.recipients.map((r) =>
         buildGreetingEmail({

@@ -32,14 +32,13 @@ import { mailerConfigured, sendMail } from "../lib/mailer.js";
 import { resolveTheme } from "../lib/theme.js";
 import { env } from "../env.js";
 import {
-  animatedBgKey,
   animatedBgSeed,
   extForType,
   guestbookImageKey,
   isAllowedImageType,
-  pickAnimatedBgVariant,
   presignDownload,
   presignUpload,
+  resolveAnimatedBgUrl,
 } from "../plugins/r2.js";
 
 // ---------------------------------------------------------------------------
@@ -220,15 +219,11 @@ async function toPublicEvent(row: EventWithTemplate, guest: Guest | null) {
     // the event's own id + template so it never changes between loads or between the
     // host's preview and a guest's view. Not checked for existence: a
     // category without one just 404s client-side, same as "no video".
-    animatedBackgroundUrl:
-      row.templateAnimated && row.templateCategory
-        ? await presignDownload(
-            animatedBgKey(
-              row.templateCategory,
-              pickAnimatedBgVariant(row.templateCategory, animatedBgSeed(event.id, event.templateId)),
-            ),
-          ).catch(() => null)
-        : null,
+    animatedBackgroundUrl: await resolveAnimatedBgUrl(
+      event.themeOverrides,
+      row.templateAnimated && row.templateCategory ? row.templateCategory : null,
+      animatedBgSeed(event.id, event.templateId),
+    ),
     rsvp: {
       deadline: event.rsvpDeadline,
       closed: rsvpClosed,

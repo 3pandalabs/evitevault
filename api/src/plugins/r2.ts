@@ -123,26 +123,30 @@ export function isAnimatedBgKey(key: string): boolean {
   return /^templates\/animated-bg\/[a-z0-9-]+\/[a-z0-9-]+\.mp4$/i.test(key);
 }
 
-// Every clip actually uploaded per category (see api/upload-animated-bg.mjs in
-// git history) — "background" plus four named variants. Hardcoded rather than
-// listed from R2 on every request: the set only changes when someone uploads
-// more and edits this, which is the same place animatedBgKey's prefix lives.
+// Every curated background clip per category (uploaded by
+// scripts/upload-animated-bg.mjs) — plain scenic loops, NO pandas. The old
+// per-category panda `background` clip is parked in R2, referenced by
+// nothing ("keep panda videos aside"). Hardcoded rather than listed from R2
+// on every request: the set only changes when someone uploads more and edits
+// this AND the web mirror (web/src/lib/animatedBg.ts, which also carries the
+// display names and poster thumbnails).
 // "panda-1..5" are the panda invitation clips (2026-12-02): muted 540w
 // re-encodes of the same MP4s the panda voiceover maker narrates over
-// (pandaVideoKey below holds the full-size originals).
+// (pandaVideoKey below holds the full-size originals). Used ONLY by the
+// panda video maker, never as a card backdrop.
 export const PANDA_BG_SLUGS = ["panda-1", "panda-2", "panda-3", "panda-4", "panda-5"];
 
 export const ANIMATED_BG_VARIANTS: Record<string, string[]> = {
-  baby: ["background", "bunting-flowe", "nursery-sky", "pastel-rainbo", "watercolor-an", ...PANDA_BG_SLUGS],
-  birthday: ["background", "balloons-clouds", "cake-sprinkles", "candle-sparkle", "streamers-light", ...PANDA_BG_SLUGS],
-  business: ["background", "geometric-minim", "navy-gold-wave", "network-dots", "skyline-sunrise", ...PANDA_BG_SLUGS],
-  christmas: ["background", "fireplace-stoc", "lantern-snow", "ornaments-ligh", "snow-globe", ...PANDA_BG_SLUGS],
-  festival: ["background", "holi-colors", "marigold-garlan", "rangoli-bloom", "temple-bells", ...PANDA_BG_SLUGS],
-  housewarming: ["background", "fireplace-b", "garden-path", "gold-house", "griha-prave", ...PANDA_BG_SLUGS],
-  newyear: ["background", "champagne-bubble", "confetti-skyline", "midnight-clock", "sparklers-glitte", ...PANDA_BG_SLUGS],
-  party: ["background", "balloons-fairy-lig", "confetti-streamers", "disco-neon", "spotlights-sangeet", ...PANDA_BG_SLUGS],
-  thanksgiving: ["background", "autumn-tree", "harvest-wre", "rustic-tabl", "wheat-candl", ...PANDA_BG_SLUGS],
-  wedding: ["background", "garden-dusk", "gold-arch", "mandap-florals", "silk-drapes", ...PANDA_BG_SLUGS],
+  baby: ["balloon", "bunting-flowe", "nursery-sky", "pastel-rainbo", "watercolor-an"],
+  birthday: ["balloons-clouds", "cake-sprinkles", "candle-sparkle", "confetti", "streamers-light"],
+  business: ["blue-w", "geometric-minim", "navy-gold-wave", "network-dots", "skyline-sunrise"],
+  christmas: ["fireplace-stocking", "jingle-bells", "lantern-snow", "ornaments-ligh", "snow-globe"],
+  festival: ["diyas", "holi-colors", "marigold-garlan", "rangoli-bloom", "temple-bells"],
+  housewarming: ["decorated-door", "fireplace", "garden-path", "gold-house", "griha-pravesh"],
+  newyear: ["champagne-bubble", "confetti-skyline", "fireworks-bubbles", "midnight-clock", "sparklers-glitter"],
+  party: ["balloons-fairy-lig", "bubbles", "confetti-streamers", "disco-neon", "spotlights-sangeet"],
+  thanksgiving: ["autumn-tree", "harvest-wre", "leaves-falling", "rustic-table", "wheat-candle"],
+  wedding: ["flowers", "garden-dusk", "gold-arch", "mandap-florals", "silk-drapes"],
 };
 
 // The full-size panda clip the voiceover maker narrates over — the original
@@ -180,6 +184,31 @@ export function pickAnimatedBgVariant(category: string, seed: string): string {
   let hash = 0;
   for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
   return variants[hash % variants.length];
+}
+
+/**
+ * The clip a card actually shows. The host's explicit pick
+ * (themeOverrides.animatedBg) wins: validated against the catalog — an
+ * unknown slug means no video, never an error — and `null` means "no
+ * animation" even on a curated-animated template. With no explicit pick, a
+ * curated-animated template falls back to the deterministic hash choice.
+ * Returns a presigned URL or null.
+ */
+export async function resolveAnimatedBgUrl(
+  overrides: unknown,
+  fallbackCategory: string | null,
+  seed: string,
+): Promise<string | null> {
+  const choice = (overrides as { animatedBg?: { category?: string; slug?: string } | null } | null)
+    ?.animatedBg;
+  if (choice === null) return null;
+  if (choice?.category && choice.slug && ANIMATED_BG_VARIANTS[choice.category]?.includes(choice.slug)) {
+    return presignDownload(animatedBgKey(choice.category, choice.slug)).catch(() => null);
+  }
+  if (!fallbackCategory) return null;
+  return presignDownload(
+    animatedBgKey(fallbackCategory, pickAnimatedBgVariant(fallbackCategory, seed)),
+  ).catch(() => null);
 }
 
 // The rendered card for a scheduled "send later" greeting, frozen at schedule
