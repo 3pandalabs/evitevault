@@ -455,6 +455,19 @@ export const listScheduledSends = (id: string) =>
 // row accumulates who it was emailed to (migration 0022).
 export type PandaSendResult = GreetingSendResult;
 
+// One saved panda video export. sentRecipients is optional-tolerant: an API
+// still on a build before migration 0022 simply doesn't send it.
+export type PandaVideoSummary = {
+  id: string;
+  category: string;
+  cardText: string | null;
+  createdAt: string;
+  sentRecipients?: SentRecipient[];
+  videoUrl: string;
+};
+
+export const listPandaVideos = () => hostFetch<{ videos: PandaVideoSummary[] }>("/panda-videos");
+
 export const sendPandaVideo = (
   id: string,
   body: { recipients: { email: string; name?: string | null }[]; subject?: string | null; message?: string | null },

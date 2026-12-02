@@ -4,7 +4,7 @@ import { Check, Download, Link2, Loader2, Play, Share2, Volume2 } from "lucide-r
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
-import { getEvent, hostFetchBlob, hostFetch, presignDownload } from "@/lib/api/host";
+import { getEvent, hostFetchBlob, hostFetch, presignDownload, type PandaVideoSummary } from "@/lib/api/host";
 import { animatedBgKey, PANDA_BG_SLUGS } from "@/lib/animatedBg";
 import { CATEGORY_LABELS } from "@/lib/templateCategories";
 import { Button } from "@/components/ui/button";
@@ -36,14 +36,7 @@ const CATEGORIES = Object.keys(CATEGORY_LABELS).filter((c) => c !== "general");
 const TEXTAREA =
   "w-full rounded-2xl border border-zinc-200 bg-white p-3 text-sm text-zinc-900 shadow-sm focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:outline-none";
 
-type SavedPandaVideo = {
-  id: string;
-  category: string;
-  cardText: string | null;
-  createdAt: string;
-  sentRecipients: { email: string; name: string | null; sentAt: string }[];
-  videoUrl: string;
-};
+type SavedPandaVideo = PandaVideoSummary;
 
 // useSearchParams needs a Suspense boundary in the app router; the page
 // itself is the tiny wrapper, the maker below is the real component.
@@ -479,7 +472,7 @@ function PandaVideoMaker() {
                       <p className="text-xs text-zinc-500">
                         {CATEGORY_LABELS[v.category] ?? v.category} ·{" "}
                         {new Date(v.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
-                        {v.sentRecipients.length
+                        {v.sentRecipients?.length
                           ? ` · sent to ${v.sentRecipients.length} ${v.sentRecipients.length === 1 ? "person" : "people"}`
                           : ""}
                       </p>

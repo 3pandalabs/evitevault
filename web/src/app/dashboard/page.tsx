@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, BellDot, CalendarDays, Mail, TriangleAlert, Users } from "lucide-react";
+import { ArrowRight, BellDot, CalendarDays, Mail, TriangleAlert, Users, Video, Volume2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -8,9 +8,12 @@ import { ApiError } from "@/lib/api/browser";
 import {
   listEvents,
   listGreetings,
+  listPandaVideos,
   type EventSummary,
   type GreetingSummary,
+  type PandaVideoSummary,
 } from "@/lib/api/host";
+import { CATEGORY_LABELS } from "@/lib/templateCategories";
 import { useMe } from "./me-context";
 import { CreateChoice } from "./create-menu";
 import { EventCard } from "./events/events-section";
@@ -28,6 +31,7 @@ export default function DashboardPage() {
   const me = useMe();
   const [events, setEvents] = useState<EventSummary[] | null>(null);
   const [greetings, setGreetings] = useState<GreetingSummary[] | null>(null);
+  const [pandaVideos, setPandaVideos] = useState<PandaVideoSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Read once per visit: grouping by "past" is a label, not a live clock.
   const [now] = useState(() => Date.now());
@@ -50,6 +54,12 @@ export default function DashboardPage() {
     listGreetings()
       .then((g) => setGreetings(g.greetings))
       .catch(() => setGreetings([]));
+
+    // Best-effort like greetings: an older API without the route just shows
+    // no panda section.
+    listPandaVideos()
+      .then((v) => setPandaVideos(v.videos))
+      .catch(() => setPandaVideos([]));
   }, [router]);
 
   if (error) return <p className="text-sm text-red-600">{error}</p>;
@@ -96,6 +106,7 @@ export default function DashboardPage() {
             greetings={greetings}
             onDeleted={(id) => setGreetings((cur) => (cur ?? []).filter((g) => g.id !== id))}
           />
+          {pandaVideos?.length ? <PandaVideosSection videos={pandaVideos} /> : null}
         </>
       )}
     </div>
@@ -326,6 +337,59 @@ function GreetingsSection({ greetings, onDeleted }: { greetings: GreetingSummary
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+// --- panda videos -----------------------------------------------------------
+
+const PANDA_VIDEOS_ON_HOME = 4;
+
+/** The host's saved panda video exports — rendered only when there are any. */
+function PandaVideosSection({ videos }: { videos: PandaVideoSummary[] }) {
+  const recent = videos.slice(0, PANDA_VIDEOS_ON_HOME);
+  return (
+    <section>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SectionTitle icon={Video} hue="amber">
+          Your panda videos
+        </SectionTitle>
+        <Link
+          href="/dashboard/panda-video"
+          className={cn("inline-flex min-h-11 items-center gap-1 rounded-full bg-white px-4 text-sm font-bold text-amber-700", INK.border, INK.shadowSm, PRESS)}
+        >
+          {videos.length > PANDA_VIDEOS_ON_HOME ? `See all ${videos.length}` : "Make another"}
+          <ArrowRight className="size-4" />
+        </Link>
+      </div>
+      <ul className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-4">
+        {recent.map((v) => (
+          <li key={v.id} className="min-w-0">
+            <a
+              href={`/p/${v.id}`}
+              target="_blank"
+              rel="noreferrer"
+              className={cn("block overflow-hidden rounded-2xl bg-white", INK.border, INK.shadowSm, PRESS)}
+            >
+              <div className="relative">
+                <video src={v.videoUrl} muted playsInline preload="metadata" className="aspect-[9/16] w-full bg-zinc-100 object-cover" />
+                <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-semibold text-white">
+                  <Volume2 className="size-3" /> Sound on
+                </span>
+              </div>
+              <div className="px-3 py-2">
+                <p className="truncate text-sm font-semibold text-zinc-900">
+                  {v.cardText || CATEGORY_LABELS[v.category] || v.category}
+                </p>
+                <p className="text-xs text-zinc-500">
+                  {new Date(v.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                  {v.sentRecipients?.length ? ` · sent to ${v.sentRecipients.length}` : ""}
+                </p>
+              </div>
+            </a>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
