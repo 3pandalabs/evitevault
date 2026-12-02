@@ -21,6 +21,7 @@ import {
   PANDA_BG_SLUGS,
   pandaVideoKey,
   pandaVideoResultKey,
+  deleteObject,
   presignDownload,
   putObject,
 } from "../plugins/r2.js";
@@ -294,6 +295,22 @@ export async function pandaVoiceRoutes(app: FastifyInstance) {
           .where(and(eq(scheduledSends.pandaVideoId, id), eq(scheduledSends.status, "pending")))
           .orderBy(asc(scheduledSends.scheduledAt));
         return { scheduled: rows.map(serializeScheduled) };
+      },
+    );
+
+    // Delete a saved export: the row (pending scheduled sends cascade with
+    // it, migration 0021) and the MP4 in R2. The public /p/<id> link dies
+    // with the row — that's the point of deleting.
+    host.delete(
+      "/panda-videos/:id",
+      { schema: { params: z.object({ id: z.string().uuid() }) } },
+      async (req, reply) => {
+        const { id } = req.params as { id: string };
+        const row = await loadOwnVideo(id, req.userId!, reply);
+        if (!row) return;
+        await db.delete(pandaVideos).where(and(eq(pandaVideos.id, id), eq(pandaVideos.hostId, row.hostId)));
+        await deleteObject(row.videoKey).catch(() => undefined);
+        return reply.code(204).send();
       },
     );
 

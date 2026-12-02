@@ -114,6 +114,7 @@ match the agreed reference `app.py` — do not rename them.
 | H | POST | `/panda-videos/:id/schedule` | Same email, queued: `+{scheduledAt}` (≥1 min out, ≤1 year; 400 `schedule_in_past`/`schedule_too_far`) → a `scheduled_sends` row (`panda_video_id`, migration 0021) dispatched by the same interval job as greeting sends |
 | H | GET | `/panda-videos/:id/scheduled` | Pending scheduled sends for this video, soonest first |
 | H | DELETE | `/panda-videos/:id/scheduled/:sendId` | Cancel while still pending (409 `not_cancelable` otherwise) |
+| H | DELETE | `/panda-videos/:id` | Deletes the row (pending scheduled sends cascade), then the MP4 in R2 best-effort; the public `/p/<id>` link dies with it |
 
 ## Admin tools (requireRealAdmin: role re-read from the DB; 403 inside a test host)
 

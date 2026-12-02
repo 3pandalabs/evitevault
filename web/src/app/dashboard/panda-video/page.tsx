@@ -1,10 +1,10 @@
 "use client";
 
-import { Check, Download, Link2, Loader2, Play, Share2, Volume2 } from "lucide-react";
+import { Check, Download, Link2, Loader2, Play, Share2, Trash2, Volume2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
-import { getEvent, hostFetchBlob, hostFetch, presignDownload, type PandaVideoSummary } from "@/lib/api/host";
+import { deletePandaVideo, getEvent, hostFetchBlob, hostFetch, presignDownload, type PandaVideoSummary } from "@/lib/api/host";
 import { animatedBgKey, PANDA_BG_SLUGS } from "@/lib/animatedBg";
 import { CATEGORY_LABELS } from "@/lib/templateCategories";
 import { Button } from "@/components/ui/button";
@@ -71,6 +71,8 @@ function PandaVideoMaker() {
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState<SavedPandaVideo[] | null>(null);
   const [emailTargetId, setEmailTargetId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const resultBlob = useRef<Blob | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -195,6 +197,23 @@ function PandaVideoMaker() {
       );
     } finally {
       setMaking(false);
+    }
+  }
+
+  async function deleteVideo(id: string) {
+    setDeleting(true);
+    try {
+      await deletePandaVideo(id);
+      setSaved((cur) => (cur ?? []).filter((v) => v.id !== id));
+      setConfirmDeleteId(null);
+      // The deleted video can't be emailed or linked any more.
+      if (emailTargetId === id) setEmailTargetId(null);
+      if (resultId === id) setResultId(null);
+    } catch {
+      setError("Couldn't delete that video. Please try again.");
+      setConfirmDeleteId(null);
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -463,42 +482,83 @@ function PandaVideoMaker() {
               <h2 className="text-sm font-bold text-zinc-900">Your videos</h2>
               <p className="mt-1 text-xs text-zinc-500">Every video you make is saved here with its watch link.</p>
               <ul className="mt-3 space-y-2">
-                {saved.map((v) => (
-                  <li key={v.id} className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-zinc-900">
-                        {v.cardText || CATEGORY_LABELS[v.category] || v.category}
+                {saved.map((v) =>
+                  confirmDeleteId === v.id ? (
+                    // Same two-step delete as greeting cards: the row swaps to
+                    // an inline confirmation, never a window.confirm.
+                    <li key={v.id} className="rounded-xl border border-red-200 bg-red-50 px-3 py-2">
+                      <p className="text-sm font-medium text-red-900">
+                        Delete &ldquo;{v.cardText || CATEGORY_LABELS[v.category] || v.category}&rdquo;?
                       </p>
-                      <p className="text-xs text-zinc-500">
-                        {CATEGORY_LABELS[v.category] ?? v.category} ·{" "}
-                        {new Date(v.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
-                        {v.sentRecipients?.length
-                          ? ` · sent to ${v.sentRecipients.length} ${v.sentRecipients.length === 1 ? "person" : "people"}`
-                          : ""}
+                      <p className="mt-0.5 text-xs text-red-700">
+                        Its watch link stops working and any scheduled emails for it are cancelled. This can&apos;t be
+                        undone.
                       </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <a
-                        href={`/p/${v.id}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="rounded-full border border-zinc-200 px-3 py-1 text-xs font-bold text-violet-700 hover:bg-violet-50"
-                      >
-                        Watch
-                      </a>
-                      <button
-                        type="button"
-                        onClick={() => setEmailTargetId(v.id)}
-                        className={cn(
-                          "rounded-full border px-3 py-1 text-xs font-bold hover:bg-violet-50",
-                          emailTargetId === v.id ? "border-violet-500 text-violet-700" : "border-zinc-200 text-zinc-700",
-                        )}
-                      >
-                        Email
-                      </button>
-                    </div>
-                  </li>
-                ))}
+                      <div className="mt-2 flex gap-2">
+                        <button
+                          type="button"
+                          disabled={deleting}
+                          onClick={() => deleteVideo(v.id)}
+                          className="inline-flex items-center gap-1 rounded-full bg-red-600 px-3 py-1 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-60"
+                        >
+                          {deleting ? <Loader2 className="size-3 animate-spin" /> : <Trash2 className="size-3" />}
+                          Yes, delete it
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deleting}
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="rounded-full px-3 py-1 text-xs font-bold text-zinc-700 hover:bg-white"
+                        >
+                          Keep it
+                        </button>
+                      </div>
+                    </li>
+                  ) : (
+                    <li key={v.id} className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-zinc-900">
+                          {v.cardText || CATEGORY_LABELS[v.category] || v.category}
+                        </p>
+                        <p className="text-xs text-zinc-500">
+                          {CATEGORY_LABELS[v.category] ?? v.category} ·{" "}
+                          {new Date(v.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                          {v.sentRecipients?.length
+                            ? ` · sent to ${v.sentRecipients.length} ${v.sentRecipients.length === 1 ? "person" : "people"}`
+                            : ""}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <a
+                          href={`/p/${v.id}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="rounded-full border border-zinc-200 px-3 py-1 text-xs font-bold text-violet-700 hover:bg-violet-50"
+                        >
+                          Watch
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => setEmailTargetId(v.id)}
+                          className={cn(
+                            "rounded-full border px-3 py-1 text-xs font-bold hover:bg-violet-50",
+                            emailTargetId === v.id ? "border-violet-500 text-violet-700" : "border-zinc-200 text-zinc-700",
+                          )}
+                        >
+                          Email
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(v.id)}
+                          aria-label={`Delete ${v.cardText || CATEGORY_LABELS[v.category] || v.category}`}
+                          className="rounded-full border border-zinc-200 p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-600"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </div>
+                    </li>
+                  ),
+                )}
               </ul>
             </section>
           ) : null}
