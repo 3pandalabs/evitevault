@@ -276,7 +276,7 @@ function PandaVideoMaker() {
     // The file itself where the OS supports it (WhatsApp et al.), the watch
     // link otherwise, the clipboard as the last resort.
     const file = resultBlob.current
-      ? new File([resultBlob.current], "panda-invitation.mp4", { type: "video/mp4" })
+      ? new File([resultBlob.current], "video-greeting.mp4", { type: "video/mp4" })
       : null;
     try {
       if (file && navigator.canShare?.({ files: [file] })) {
@@ -303,9 +303,9 @@ function PandaVideoMaker() {
   return (
     <div>
       <PageHeader
-        eyebrow="Panda video"
-        title="Panda video greeting"
-        description="Pick a panda clip, type your wishes, choose a voice — and get a video that reads them aloud, ready for WhatsApp."
+        eyebrow="Video"
+        title="Video greeting"
+        description="Pick a clip, type your wishes, choose a voice — and get a video that reads them aloud, ready for WhatsApp."
       />
 
       {!available ? (
@@ -318,7 +318,7 @@ function PandaVideoMaker() {
         <div className="space-y-5">
           {/* Occasion + clip */}
           <section className={cn(STICKER, "p-4")}>
-            <h2 className="text-sm font-bold text-zinc-900">1. Pick a panda clip</h2>
+            <h2 className="text-sm font-bold text-zinc-900">1. Pick a clip</h2>
             <div className="mt-3 flex flex-wrap gap-2">
               {CATEGORIES.map((c) => (
                 <button
@@ -532,7 +532,7 @@ function PandaVideoMaker() {
                     <Share2 className="size-4" />
                     Share
                   </Button>
-                  <a href={resultUrl} download="panda-invitation.mp4" className="block">
+                  <a href={resultUrl} download="video-greeting.mp4" className="block">
                     <Button variant="outline" className={cn("w-full min-h-11 rounded-full font-bold", PRESS)}>
                       <Download className="size-4" />
                       Download

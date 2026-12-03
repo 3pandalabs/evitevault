@@ -34,7 +34,7 @@ export function buildPandaVideoEmail(opts: {
   const cardMessage = opts.cardMessage?.trim() || null;
   const message = opts.message?.trim() || null;
 
-  const subject = fromName ? `${fromName} sent you greetings 🐼` : "Someone sent you greetings from RsvpVault";
+  const subject = fromName ? `${fromName} sent you greetings` : "Someone sent you greetings from RsvpVault";
 
   // Card message first (the video's own words), then any separate send-time
   // note, skipping it when it just repeats the card. Each becomes a paragraph.
@@ -42,7 +42,7 @@ export function buildPandaVideoEmail(opts: {
     (s): s is string => !!s,
   );
 
-  const preheader = "A little panda video is waiting for you. Tap to watch — sound on!";
+  const preheader = "A little video greeting is waiting for you. Tap to watch — sound on!";
 
   const text = [
     subject,
@@ -74,14 +74,15 @@ export function buildPandaVideoEmail(opts: {
   if (poster) {
     attachments.push({
       content: poster.content,
-      filename: "panda-video.jpg",
+      filename: "video-greeting.jpg",
       type: poster.type || "image/jpeg",
       disposition: "inline",
       contentId: "panda-poster",
     });
-    heroHtml = `<a href="${esc(viewUrl)}" style="text-decoration:none;"><img src="cid:panda-poster" alt="Your panda video" width="200" style="display:inline-block;width:200px;max-width:62%;height:auto;border-radius:16px;margin:8px 0 0;" /></a>`;
+    heroHtml = `<a href="${esc(viewUrl)}" style="text-decoration:none;"><img src="cid:panda-poster" alt="Your video greeting" width="200" style="display:inline-block;width:200px;max-width:62%;height:auto;border-radius:16px;margin:8px 0 0;" /></a>`;
   } else {
-    heroHtml = `<p style="font-size:40px;line-height:70px;margin:10px 0 0;width:70px;height:70px;background:#f3f4f6;border-radius:999px;display:inline-block;">🐼</p>`;
+    // No saved frame: a neutral play-button disc stands in for the thumbnail.
+    heroHtml = `<a href="${esc(viewUrl)}" style="text-decoration:none;"><span style="display:inline-block;width:70px;height:70px;line-height:70px;margin:8px 0 0;background:#1f2937;color:#ffffff;border-radius:999px;font-size:26px;text-align:center;">&#9654;&#xFE0E;</span></a>`;
   }
 
   return {
@@ -91,7 +92,7 @@ export function buildPandaVideoEmail(opts: {
     html: `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:#1f2937;max-width:480px;margin:0 auto;padding:8px;text-align:center;">
   <span style="display:none!important;visibility:hidden;opacity:0;color:transparent;height:0;width:0;font-size:1px;line-height:1px;max-height:0;max-width:0;overflow:hidden;mso-hide:all;">${esc(preheader)}</span>
   ${heroHtml}
-  <p style="font-size:12px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9ca3af;margin:16px 0 0;">${fromName ? `${esc(fromName)} sent you a panda video` : "Someone sent you a panda video"}</p>
+  <p style="font-size:12px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9ca3af;margin:16px 0 0;">${fromName ? `${esc(fromName)} sent you a video greeting` : "Someone sent you a video greeting"}</p>
   ${bodyHtml}
   ${signHtml}
   <p style="margin:26px 0 0;"><a href="${esc(viewUrl)}" style="display:inline-block;background:#1f2937;color:#ffffff;text-decoration:none;font-size:15px;font-weight:600;padding:13px 28px;border-radius:999px;">&#9654;&#xFE0E; Watch the video</a></p>

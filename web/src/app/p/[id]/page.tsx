@@ -20,8 +20,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   if (!video) return { title: "Video not found" };
 
   return {
-    title: `A panda video greeting — ${CATEGORY_LABELS[video.category] ?? "RsvpVault"}`,
-    description: "Wishes read aloud over a panda clip, made with RsvpVault.",
+    title: `A video greeting — ${CATEGORY_LABELS[video.category] ?? "RsvpVault"}`,
+    description: "Wishes read aloud over a clip, made with RsvpVault.",
     // Unlisted by design: the id is the only credential, so it must never end
     // up in a search index — same rule as /e/[slug] and /g/[greetingId].
     robots: { index: false, follow: false },
@@ -47,7 +47,7 @@ export default async function PandaVideoPage({ params }: PageProps) {
           <Link href="/" className="font-semibold text-white underline underline-offset-2">
             RsvpVault
           </Link>{" "}
-          — make your own panda video in minutes, free.
+          — make your own video greeting in minutes, free.
         </p>
       </div>
     </main>

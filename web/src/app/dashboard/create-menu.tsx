@@ -36,30 +36,25 @@ export const CREATE_OPTIONS: {
   },
   {
     href: "/dashboard/panda-video",
-    title: "Panda video",
-    body: "Your wishes read aloud over a panda clip.",
+    title: "Video greeting",
+    body: "Your wishes read aloud over a video clip.",
     icon: Video,
     hue: "amber",
-    art: PandaVideoArt,
+    art: VideoGreetingArt,
   },
 ];
 
-/** The create tile's little picture: a panda face with a play badge, in the
- *  same ink-outlined style as the studio art in studio.tsx. */
-function PandaVideoArt({ className }: { className?: string }) {
+/** The create tile's little picture: a portrait video frame with a play
+ *  triangle and a sound badge, in the same ink-outlined style as the studio
+ *  art in studio.tsx. */
+function VideoGreetingArt({ className }: { className?: string }) {
   return (
     <svg aria-hidden viewBox="0 0 120 100" className={className}>
-      <circle cx="38" cy="28" r="12" className="fill-zinc-900" />
-      <circle cx="82" cy="28" r="12" className="fill-zinc-900" />
-      <circle cx="60" cy="54" r="32" className="fill-white stroke-zinc-900" strokeWidth="3" />
-      <ellipse cx="47" cy="48" rx="8" ry="10" className="fill-zinc-900" transform="rotate(-15 47 48)" />
-      <ellipse cx="73" cy="48" rx="8" ry="10" className="fill-zinc-900" transform="rotate(15 73 48)" />
-      <circle cx="49" cy="46" r="2.5" className="fill-white" />
-      <circle cx="71" cy="46" r="2.5" className="fill-white" />
-      <ellipse cx="60" cy="62" rx="5" ry="4" className="fill-zinc-900" />
-      <path d="M54 70 q6 5 12 0" className="fill-none stroke-zinc-900" strokeWidth="2.5" strokeLinecap="round" />
-      <circle cx="98" cy="78" r="14" className="fill-amber-400 stroke-zinc-900" strokeWidth="3" />
-      <path d="M94 71 L106 78 L94 85 Z" className="fill-zinc-900" />
+      <rect x="34" y="16" width="52" height="68" rx="10" className="fill-white stroke-zinc-900" strokeWidth="3" />
+      <path d="M52 40 L72 50 L52 60 Z" className="fill-zinc-900" />
+      <circle cx="98" cy="52" r="14" className="fill-amber-400 stroke-zinc-900" strokeWidth="3" />
+      <path d="M94 48 q4 4 0 8" className="fill-none stroke-zinc-900" strokeWidth="2.5" strokeLinecap="round" />
+      <path d="M99 44 q7 8 0 16" className="fill-none stroke-zinc-900" strokeWidth="2.5" strokeLinecap="round" />
       <path d="M16 12 l2 6 l6 2 l-6 2 l-2 6 l-2 -6 l-6 -2 l6 -2 z" className="fill-emerald-400 rv-twinkle" />
     </svg>
   );
@@ -132,7 +127,7 @@ export function CreateMenu() {
 export function CreateChoice({ className }: { className?: string }) {
   return (
     <div className={cn("grid gap-4 sm:grid-cols-2 sm:gap-5", className)}>
-      {CREATE_OPTIONS.map((o, i) => (
+      {CREATE_OPTIONS.map((o) => (
         <Link
           key={o.href}
           href={o.href}
