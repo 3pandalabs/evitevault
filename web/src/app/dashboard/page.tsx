@@ -1,9 +1,9 @@
 "use client";
 
-import { ArrowRight, BellDot, CalendarDays, Mail, Pencil, Send, TriangleAlert, Users, Video, Volume2 } from "lucide-react";
+import { ArrowRight, BellDot, CalendarDays, ChevronDown, Mail, Pencil, Send, TriangleAlert, Users, Video, Volume2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { ApiError } from "@/lib/api/browser";
 import {
   listEvents,
@@ -253,12 +253,15 @@ function InvitationsSection({
     .slice(0, EVENTS_ON_HOME);
 
   return (
-    <section>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <SectionTitle icon={CalendarDays} hue={KIND_HUE.invitation}>
-          Your invitations
-        </SectionTitle>
-        {events.length > EVENTS_ON_HOME ? (
+    <CollapsibleSection
+      icon={CalendarDays}
+      hue={KIND_HUE.invitation}
+      title="Your invitations"
+      count={events.length}
+      storageKey="dash.invitations"
+      defaultOpen
+      action={
+        events.length > EVENTS_ON_HOME ? (
           <Link
             href="/dashboard/events"
             className={cn("inline-flex min-h-11 items-center gap-1 rounded-full bg-white px-4 text-sm font-bold text-violet-700", INK.border, INK.shadowSm, PRESS)}
@@ -266,8 +269,9 @@ function InvitationsSection({
             See all {events.length}
             <ArrowRight className="size-4" />
           </Link>
-        ) : null}
-      </div>
+        ) : null
+      }
+    >
       {events.length === 0 ? (
         <p className={cn(STICKER, "mt-4 border-dashed px-4 py-8 text-center text-sm font-medium text-zinc-700")}>
           No parties yet. Tap &ldquo;New invitation&rdquo; above to throw your first one.
@@ -281,21 +285,106 @@ function InvitationsSection({
           ))}
         </ul>
       )}
-    </section>
+    </CollapsibleSection>
   );
 }
 
-// --- section title ------------------------------------------------------------
+// --- collapsible section ------------------------------------------------------
 
-/** A list heading as a white sticker label with its kind's colour (violet invitations, rose greetings). */
-function SectionTitle({ icon: Icon, hue, children }: { icon: LucideIcon; hue: Hue; children: React.ReactNode }) {
+// Subscribers for same-tab writes: localStorage's own "storage" event only
+// fires in *other* tabs, so a toggle notifies these by hand.
+const storedFlagSubs = new Set<() => void>();
+
+/**
+ * A boolean kept in localStorage, read through useSyncExternalStore so the
+ * server renders `fallback` and the client swaps to the saved value with no
+ * hydration mismatch (and no setState-in-effect). Writing updates every live
+ * instance in this tab and, via the native event, other tabs.
+ */
+function useStoredFlag(key: string, fallback: boolean): [boolean, (v: boolean) => void] {
+  const raw = useSyncExternalStore(
+    (cb) => {
+      window.addEventListener("storage", cb);
+      storedFlagSubs.add(cb);
+      return () => {
+        window.removeEventListener("storage", cb);
+        storedFlagSubs.delete(cb);
+      };
+    },
+    () => window.localStorage.getItem(key),
+    () => null,
+  );
+  const value = raw === "0" || raw === "1" ? raw === "1" : fallback;
+  const set = (v: boolean) => {
+    try {
+      window.localStorage.setItem(key, v ? "1" : "0");
+    } catch {
+      // private mode / storage full — fall through and still notify.
+    }
+    storedFlagSubs.forEach((cb) => cb());
+  };
+  return [value, set];
+}
+
+/**
+ * A home list section whose heading (the kind's coloured sticker label) is a
+ * toggle: tap to fold the cards away, leaving just the title, a count and a
+ * chevron. The open/closed choice is remembered per section in localStorage,
+ * read after mount so SSR and the first client render agree. The "See all" /
+ * action link sits beside it and only shows while open.
+ */
+function CollapsibleSection({
+  icon: Icon,
+  hue,
+  title,
+  count,
+  action,
+  storageKey,
+  defaultOpen,
+  children,
+}: {
+  icon: LucideIcon;
+  hue: Hue;
+  title: string;
+  count?: number;
+  action?: React.ReactNode;
+  storageKey: string;
+  defaultOpen: boolean;
+  children: React.ReactNode;
+}) {
+  const [open, setStored] = useStoredFlag(storageKey, defaultOpen);
+  function toggle() {
+    setStored(!open);
+  }
+  const panelId = `sec-${storageKey.replace(/[^a-z0-9]/gi, "-")}`;
   return (
-    <h2 className={cn("inline-flex min-h-11 items-center gap-2.5 rounded-full bg-white py-1 pr-4 pl-1.5 text-lg font-bold text-zinc-900", INK.border, INK.shadowSm)}>
-      <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full border border-zinc-200", HUES[hue].tile)}>
-        <Icon className="size-4" aria-hidden />
-      </span>
-      {children}
-    </h2>
+    <section>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={toggle}
+          aria-expanded={open}
+          aria-controls={panelId}
+          className={cn(
+            "inline-flex min-h-11 items-center gap-2.5 rounded-full bg-white py-1 pr-3 pl-1.5 text-lg font-bold text-zinc-900",
+            INK.border,
+            INK.shadowSm,
+            PRESS,
+          )}
+        >
+          <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full border border-zinc-200", HUES[hue].tile)}>
+            <Icon className="size-4" aria-hidden />
+          </span>
+          {title}
+          {count ? (
+            <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-bold text-zinc-600">{count}</span>
+          ) : null}
+          <ChevronDown className={cn("size-4 text-zinc-500 transition-transform", !open && "-rotate-90")} aria-hidden />
+        </button>
+        {open ? action : null}
+      </div>
+      {open ? <div id={panelId}>{children}</div> : null}
+    </section>
   );
 }
 
@@ -309,12 +398,15 @@ function GreetingsSection({ greetings, onDeleted }: { greetings: GreetingSummary
     .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
     .slice(0, GREETINGS_ON_HOME);
   return (
-    <section>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <SectionTitle icon={Mail} hue={KIND_HUE.greeting}>
-          Your greetings
-        </SectionTitle>
-        {greetings.length > GREETINGS_ON_HOME ? (
+    <CollapsibleSection
+      icon={Mail}
+      hue={KIND_HUE.greeting}
+      title="Your greetings"
+      count={greetings.length}
+      storageKey="dash.greetings"
+      defaultOpen={greetings.length === 0}
+      action={
+        greetings.length > GREETINGS_ON_HOME ? (
           <Link
             href="/dashboard/greetings"
             className={cn("inline-flex min-h-11 items-center gap-1 rounded-full bg-white px-4 text-sm font-bold text-rose-700", INK.border, INK.shadowSm, PRESS)}
@@ -322,8 +414,9 @@ function GreetingsSection({ greetings, onDeleted }: { greetings: GreetingSummary
             See all {greetings.length}
             <ArrowRight className="size-4" />
           </Link>
-        ) : null}
-      </div>
+        ) : null
+      }
+    >
       {greetings.length === 0 ? (
         <p className={cn(STICKER, "mt-4 border-dashed px-4 py-8 text-center text-sm font-medium text-zinc-700")}>
           No cards yet. A thank-you or a season&apos;s greeting is one tap away.
@@ -337,7 +430,7 @@ function GreetingsSection({ greetings, onDeleted }: { greetings: GreetingSummary
           ))}
         </ul>
       )}
-    </section>
+    </CollapsibleSection>
   );
 }
 
@@ -349,11 +442,14 @@ const PANDA_VIDEOS_ON_HOME = 4;
 function PandaVideosSection({ videos }: { videos: PandaVideoSummary[] }) {
   const recent = videos.slice(0, PANDA_VIDEOS_ON_HOME);
   return (
-    <section>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <SectionTitle icon={Video} hue="amber">
-          Your video greetings
-        </SectionTitle>
+    <CollapsibleSection
+      icon={Video}
+      hue="amber"
+      title="Your video greetings"
+      count={videos.length}
+      storageKey="dash.videos"
+      defaultOpen={false}
+      action={
         <Link
           href="/dashboard/panda-video"
           className={cn("inline-flex min-h-11 items-center gap-1 rounded-full bg-white px-4 text-sm font-bold text-amber-700", INK.border, INK.shadowSm, PRESS)}
@@ -361,7 +457,8 @@ function PandaVideosSection({ videos }: { videos: PandaVideoSummary[] }) {
           {videos.length > PANDA_VIDEOS_ON_HOME ? `See all ${videos.length}` : "Make another"}
           <ArrowRight className="size-4" />
         </Link>
-      </div>
+      }
+    >
       <ul className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-4">
         {recent.map((v) => {
           const sent = !!v.sentRecipients?.length;
@@ -399,6 +496,6 @@ function PandaVideosSection({ videos }: { videos: PandaVideoSummary[] }) {
           );
         })}
       </ul>
-    </section>
+    </CollapsibleSection>
   );
 }
