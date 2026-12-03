@@ -18,6 +18,10 @@ export const metadata: Metadata = {
   description:
     "Design a digital invitation, share one link, and track every RSVP — going, maybe, plus-ones and dietary notes. Afterwards, send your whole guest list a shared photo album. No app or account for guests.",
   applicationName: "RsvpVault",
+  other: {
+    // FlexOffers publisher site-ownership verification (affiliate program)
+    "fo-verify": "564bf6d8-c1e4-48a4-a975-a08a54336486",
+  },
   openGraph: {
     type: "website",
     siteName: "RsvpVault by 3PandaLabs",
