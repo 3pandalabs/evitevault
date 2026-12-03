@@ -12,10 +12,12 @@ import {
   ListChecks,
   MessageCircle,
   Mic,
+  Play,
   Plus,
   QrCode,
   SlidersHorizontal,
   Sparkles,
+  Volume2,
 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -321,6 +323,77 @@ export default function HomePage() {
                     style={{ rotate: `${(i - 1) * 9}deg` }}
                   />
                 ))}
+              </div>
+            </ArcCard>
+          </div>
+        </section>
+
+        {/* ---------- Three ways to reach your people ---------- */}
+        <section className="mx-auto w-full max-w-6xl px-6 py-24">
+          <SectionHead kicker="More than an invite" title="Three ways to" accent="reach your people." />
+          <p className="mt-5 max-w-2xl text-zinc-600">
+            One studio for the whole guest list — a full event invitation, a designed greeting card, or a short video
+            that reads your wishes aloud. Make any of them in minutes, free.
+          </p>
+          <div className="mt-14 grid gap-6 md:grid-cols-3">
+            <ArcCard
+              tone="from-rose-100 to-amber-50"
+              label="Invitations"
+              title="An event with a date, place and RSVPs"
+              body="Pick a template, make it yours, and send one link by WhatsApp, SMS or email — replies land in real time, plus-ones named and dietary notes attached."
+            >
+              <div className="flex items-center gap-3">
+                <div className="grid size-16 place-items-center rounded-xl bg-white shadow-sm">
+                  <QrCode className="size-10 text-zinc-800" />
+                </div>
+                <div className="flex-1 space-y-2">
+                  <div className="h-2.5 w-11/12 rounded-full bg-rose-300/70" />
+                  <div className="h-2.5 w-3/4 rounded-full bg-amber-300/70" />
+                  <div className="h-2.5 w-1/2 rounded-full bg-zinc-300" />
+                </div>
+              </div>
+            </ArcCard>
+
+            <ArcCard
+              tone="from-violet-100 to-sky-50"
+              label="Greeting cards"
+              title="A designed message — no date, no RSVP"
+              body="A thank-you, a birthday, a season's greeting. Animated or still, sent by link or email, with a live preview as you design it."
+            >
+              <div className="flex h-20 items-center justify-center">
+                <div className="relative flex h-[88px] w-28 -rotate-6 items-center justify-center rounded-xl bg-white shadow-md ring-1 ring-black/5">
+                  <span className="text-2xl" aria-hidden>
+                    💌
+                  </span>
+                  <div className="absolute inset-x-4 bottom-3 space-y-1.5">
+                    <div className="h-1.5 rounded-full bg-zinc-200" />
+                    <div className="h-1.5 w-3/5 rounded-full bg-zinc-200" />
+                  </div>
+                </div>
+              </div>
+            </ArcCard>
+
+            <ArcCard
+              tone="from-amber-100 to-emerald-50"
+              label="New · Video greetings"
+              title="Your wishes, read aloud over a clip"
+              body="Type your message, pick a voice, and get a short video that reads it out loud — ready to share straight to WhatsApp, sound on."
+            >
+              <div className="flex h-20 items-center justify-center">
+                <div className="relative h-24 w-[54px] overflow-hidden rounded-xl shadow-md ring-1 ring-black/10">
+                  <img
+                    src="/video-invites/pandas-wedding.jpg"
+                    alt=""
+                    loading="lazy"
+                    className="h-full w-full object-cover"
+                  />
+                  <span className="absolute top-1.5 left-1.5 inline-flex items-center gap-1 rounded-full bg-black/60 px-1.5 py-0.5 text-[8px] font-semibold text-white">
+                    <Volume2 className="size-2.5" /> Sound on
+                  </span>
+                  <span className="absolute inset-0 m-auto grid size-8 place-items-center rounded-full bg-white/90">
+                    <Play className="size-4 translate-x-px fill-zinc-900 text-zinc-900" />
+                  </span>
+                </div>
               </div>
             </ArcCard>
           </div>
