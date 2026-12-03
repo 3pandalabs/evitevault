@@ -1,4 +1,4 @@
-import type { Mail } from "../mailer.js";
+import type { Attachment, Mail } from "../mailer.js";
 
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -22,8 +22,14 @@ export function buildPandaVideoEmail(opts: {
   /** An extra note typed at send time, if any. */
   message: string | null;
   viewUrl: string;
+  /**
+   * A still frame of the video, shown as the hero thumbnail (inline cid, so it
+   * renders without "load images"). Absent on an older export that has no
+   * saved poster — the email falls back to the panda face.
+   */
+  poster?: { content: string; type: string } | null;
 }): Mail {
-  const { to, viewUrl } = opts;
+  const { to, viewUrl, poster } = opts;
   const fromName = opts.fromName?.trim() || null;
   const cardMessage = opts.cardMessage?.trim() || null;
   const message = opts.message?.trim() || null;
@@ -60,13 +66,31 @@ export function buildPandaVideoEmail(opts: {
     ? `<p style="font-size:14px;font-weight:600;color:#374151;margin:14px 0 0;text-align:left;">— ${esc(fromName)}</p>`
     : "";
 
+  // The hero: the video's own thumbnail (clickable, inline cid) when we have
+  // one, otherwise the panda face. The still is a tap target to the same watch
+  // page as the button below.
+  const attachments: Attachment[] = [];
+  let heroHtml: string;
+  if (poster) {
+    attachments.push({
+      content: poster.content,
+      filename: "panda-video.jpg",
+      type: poster.type || "image/jpeg",
+      disposition: "inline",
+      contentId: "panda-poster",
+    });
+    heroHtml = `<a href="${esc(viewUrl)}" style="text-decoration:none;"><img src="cid:panda-poster" alt="Your panda video" width="200" style="display:inline-block;width:200px;max-width:62%;height:auto;border-radius:16px;margin:8px 0 0;" /></a>`;
+  } else {
+    heroHtml = `<p style="font-size:40px;line-height:70px;margin:10px 0 0;width:70px;height:70px;background:#f3f4f6;border-radius:999px;display:inline-block;">🐼</p>`;
+  }
+
   return {
     to,
     subject,
     text,
     html: `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:#1f2937;max-width:480px;margin:0 auto;padding:8px;text-align:center;">
   <span style="display:none!important;visibility:hidden;opacity:0;color:transparent;height:0;width:0;font-size:1px;line-height:1px;max-height:0;max-width:0;overflow:hidden;mso-hide:all;">${esc(preheader)}</span>
-  <p style="font-size:40px;line-height:70px;margin:10px 0 0;width:70px;height:70px;background:#f3f4f6;border-radius:999px;display:inline-block;">🐼</p>
+  ${heroHtml}
   <p style="font-size:12px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9ca3af;margin:16px 0 0;">${fromName ? `${esc(fromName)} sent you a panda video` : "Someone sent you a panda video"}</p>
   ${bodyHtml}
   ${signHtml}
@@ -74,5 +98,6 @@ export function buildPandaVideoEmail(opts: {
   <p style="font-size:13px;color:#6b7280;margin:16px 0 0;">🔊 It has a voice — best with the sound on.</p>
   <p style="font-size:12px;color:#9ca3af;margin:28px 0 0;">Sent with RsvpVault</p>
 </div>`,
+    attachments: attachments.length ? attachments : undefined,
   };
 }

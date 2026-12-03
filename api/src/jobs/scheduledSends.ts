@@ -8,7 +8,7 @@ import { mergeSentRecipients } from "../lib/greetingRecipients.js";
 import { greetingViewUrl } from "../lib/greetingViewLink.js";
 import { mailerConfigured } from "../lib/mailer.js";
 import { sendGuestMail } from "../lib/testMode/index.js";
-import { deleteObject, getObjectBytes } from "../plugins/r2.js";
+import { deleteObject, getObjectBytes, pandaVideoPosterKey } from "../plugins/r2.js";
 
 // Dispatches "send later" greeting emails whose time has come.
 //
@@ -82,6 +82,9 @@ export async function dispatchScheduledSends(log: (msg: string) => void): Promis
             .where(eq(scheduledSends.id, row.id));
           continue;
         }
+        const poster = await getObjectBytes(pandaVideoPosterKey(video.hostId, video.id))
+          .then((b) => ({ content: b.toString("base64"), type: "image/jpeg" }))
+          .catch(() => null);
         const messages = row.recipients.map((r) =>
           buildPandaVideoEmail({
             to: r.email,
@@ -89,6 +92,7 @@ export async function dispatchScheduledSends(log: (msg: string) => void): Promis
             cardMessage: video.cardText,
             message: row.message?.trim() || null,
             viewUrl: `${env.WEB_ORIGIN}/p/${video.id}`,
+            poster,
           }),
         );
         const result = await sendGuestMail(row.hostId, messages, (m) =>

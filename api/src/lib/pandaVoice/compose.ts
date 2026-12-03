@@ -173,14 +173,36 @@ async function probeSeconds(file: string, cwd: string): Promise<number> {
   return Number(out.trim()) || 0;
 }
 
-/** Panda clip + spoken wishes (+ optional category music and on-card text) -> MP4 bytes. */
+/**
+ * A still frame of the finished export, for the share email's thumbnail. Taken
+ * a little in (so the card text has faded up) and scaled to an email-friendly
+ * width. Best-effort: any failure returns null and the export still ships.
+ */
+const POSTER_AT_SECONDS = 1.2;
+const POSTER_WIDTH = 360;
+async function extractPoster(cwd: string, total: number): Promise<Buffer | null> {
+  const at = Math.min(POSTER_AT_SECONDS, Math.max(total - 0.3, 0)).toFixed(2);
+  try {
+    await run(
+      "ffmpeg",
+      ["-hide_banner", "-loglevel", "error", "-y", "-ss", at, "-i", "out.mp4", "-frames:v", "1",
+        "-vf", `scale=${POSTER_WIDTH}:-2`, "-q:v", "4", "poster.jpg"],
+      cwd,
+    );
+    return await readFile(join(cwd, "poster.jpg"));
+  } catch {
+    return null;
+  }
+}
+
+/** Panda clip + spoken wishes (+ optional category music and on-card text) -> MP4 bytes + a poster frame. */
 export async function composeVoiceoverVideo(
   clip: Buffer,
   voice: Buffer,
   music: Buffer | null,
   musicVolume: number,
   cardText?: string | null,
-): Promise<Buffer> {
+): Promise<{ mp4: Buffer; poster: Buffer | null }> {
   const dir = await mkdtemp(join(tmpdir(), "panda-voiceover-"));
   try {
     await writeFile(join(dir, "clip.mp4"), clip);
@@ -195,7 +217,9 @@ export async function composeVoiceoverVideo(
     if (!voiceSeconds) throw new Error("voice track has no duration");
     const plan = voiceoverPlan(voiceSeconds, music !== null, musicVolume);
     await run("ffmpeg", voiceoverArgs(plan, cardLines), dir);
-    return await readFile(join(dir, "out.mp4"));
+    const mp4 = await readFile(join(dir, "out.mp4"));
+    const poster = await extractPoster(dir, plan.totalSeconds);
+    return { mp4, poster };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
