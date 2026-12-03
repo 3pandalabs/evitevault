@@ -18,6 +18,8 @@ import { notifyNewUser } from "../lib/newUserAlert.js";
 import { inTestMode, isTestHost, isUndeliverableEmail, mayToggleTestMode } from "../lib/testMode/policy.js";
 import { videoInvitesVisible } from "../lib/videoInvites/access.js";
 import { giftsVisible } from "../lib/gifts/access.js";
+import { clientIp } from "../lib/analytics.js";
+import { verifyTurnstile } from "../lib/turnstile.js";
 
 const credentials = z.object({
   email: z.string().email().max(320),
@@ -58,11 +60,25 @@ export async function issueSession(userId: string) {
 export async function authRoutes(app: FastifyInstance) {
   app.post(
     "/auth/register",
-    { schema: { body: credentials.extend({ displayName: z.string().min(1).max(120).optional() }) } },
+    {
+      schema: {
+        body: credentials.extend({
+          displayName: z.string().min(1).max(120).optional(),
+          "cf-turnstile-response": z.string().max(2048).optional(),
+        }),
+      },
+    },
     async (req, reply) => {
       const { email, password, displayName } = req.body as z.infer<typeof credentials> & {
         displayName?: string;
       };
+      const turnstileToken = (req.body as { "cf-turnstile-response"?: string })["cf-turnstile-response"];
+
+      // Bot gate before any DB write (verification disabled when no secret set).
+      if (!(await verifyTurnstile(turnstileToken, clientIp(req), "signup"))) {
+        return reply.code(403).send({ error: "turnstile_failed" });
+      }
+
       const normalised = email.toLowerCase();
 
       const [user] = await db

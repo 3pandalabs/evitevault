@@ -4,6 +4,7 @@ import { ImagePlus, Loader2, Send } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { ApiError, postGuestbookEntry, uploadGuestbookPhoto } from "@/lib/api/browser";
+import { Turnstile, type TurnstileHandle } from "@/components/Turnstile";
 import type { GuestbookPost } from "@/lib/api/public";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Textarea } from "@/components/ui/input";
@@ -38,6 +39,9 @@ export function Guestbook({
   const [file, setFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Turnstile gates every public guestbook post.
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const turnstileRef = useRef<TurnstileHandle>(null);
 
   // No attendance fields here. The RSVP form above already collects party size
   // and the names of everyone coming; asking again in the guestbook duplicated
@@ -60,6 +64,7 @@ export function Guestbook({
         body: body.trim() || null,
         imageKey,
         email: email.trim() || null,
+        ...(turnstileToken ? { "cf-turnstile-response": turnstileToken } : {}),
       });
 
       // Optimistically prepend without the image URL: the presigned GET for a
@@ -82,6 +87,8 @@ export function Guestbook({
       );
     } finally {
       setSubmitting(false);
+      // Single-use token: reset so the next post gets a fresh challenge.
+      turnstileRef.current?.reset();
     }
   }
 
@@ -124,6 +131,10 @@ export function Guestbook({
           rows={3}
           maxLength={2000}
         />
+
+        {/* Bot protection on every public post. Renders nothing without a
+            configured sitekey (local dev). */}
+        <Turnstile ref={turnstileRef} action="guestbook" onToken={setTurnstileToken} />
 
         <div className="flex flex-wrap items-center gap-3">
           {photosEnabled ? (

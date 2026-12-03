@@ -46,6 +46,9 @@ export type RsvpInput = {
   message?: string | null;
   // Answers to the host's custom questions, keyed by question id.
   answers?: Record<string, string>;
+  // Cloudflare Turnstile token. Only sent on the open-public RSVP path (no
+  // invite token); the API only checks it there.
+  "cf-turnstile-response"?: string;
 };
 
 export type RsvpResult = {
@@ -84,6 +87,8 @@ export type GuestbookInput = {
   // Contact address only. Attendance belongs to the RSVP form — collecting it
   // here as well meant two write paths into the same guest data.
   email?: string | null;
+  // Cloudflare Turnstile token (the API gates every public guestbook post).
+  "cf-turnstile-response"?: string;
 };
 
 export function postGuestbookEntry(slug: string, input: GuestbookInput) {

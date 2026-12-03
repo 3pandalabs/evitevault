@@ -18,6 +18,7 @@ import {
 } from "../db/schema.js";
 import { isEnabled as videoInvitesEnabled } from "../lib/videoInvites/policy.js";
 import { clientIp, currentHour, visitorHash } from "../lib/analytics.js";
+import { verifyTurnstile } from "../lib/turnstile.js";
 import { eventAcceptsGifts } from "../lib/gifts/access.js";
 import { amountProblem, CAP_STATUSES, cleanText, feeConfigFrom, giftBreakdown, limitsFrom, overDailyCap, overEventCap } from "../lib/gifts/policy.js";
 import { createGiftCheckout } from "../lib/gifts/stripe.js";
@@ -391,6 +392,8 @@ export async function publicEventRoutes(app: FastifyInstance) {
           message: z.string().max(2000).nullish(),
           // Answers to the host's custom questions (lib/features/questions.ts).
           answers: z.record(z.string().max(40), z.string().max(1000)).optional(),
+          // Turnstile token — required only on the open-public path, checked below.
+          "cf-turnstile-response": z.string().max(2048).optional(),
         }),
       },
     },
@@ -406,6 +409,7 @@ export async function publicEventRoutes(app: FastifyInstance) {
         plusOneNames?: string[];
         dietaryNotes?: string | null;
         message?: string | null;
+        "cf-turnstile-response"?: string;
       };
 
       const row = await loadPublishedEvent(slug);
@@ -445,6 +449,15 @@ export async function publicEventRoutes(app: FastifyInstance) {
         // No token and the event isn't open: refuse rather than silently
         // creating a guest, which would let anyone with the slug pad the list.
         return reply.code(403).send({ error: "invitation_required" });
+      }
+
+      // Bot gate the OPEN-public path only: a stranger creating a new guest row
+      // with no invite token. An invited guest presenting a valid token has
+      // already proved they were invited, so they're never challenged.
+      if (!guest) {
+        if (!(await verifyTurnstile(body["cf-turnstile-response"], clientIp(req), "rsvp"))) {
+          return reply.code(403).send({ error: "turnstile_failed" });
+        }
       }
 
       // Every response must leave an address on the row. Without one there is
@@ -679,6 +692,7 @@ export async function publicEventRoutes(app: FastifyInstance) {
           // that, and asking twice produced two write paths into the same
           // guest data for no benefit.
           email: z.string().email().max(320).nullish(),
+          "cf-turnstile-response": z.string().max(2048).optional(),
         }),
       },
     },
@@ -692,11 +706,17 @@ export async function publicEventRoutes(app: FastifyInstance) {
         email?: string | null;
         plusOnes?: number;
         plusOneNames?: string[];
+        "cf-turnstile-response"?: string;
       };
 
       const row = await loadPublishedEvent(slug);
       if (!row) return reply.code(404).send({ error: "not_found" });
       if (!row.event.guestbookEnabled) return reply.code(403).send({ error: "guestbook_disabled" });
+
+      // Bot gate the public post before any write (disabled when no secret set).
+      if (!(await verifyTurnstile(body["cf-turnstile-response"], clientIp(req), "guestbook"))) {
+        return reply.code(403).send({ error: "turnstile_failed" });
+      }
 
       const event = row.event;
       let guest = await loadGuestByToken(event.id, body.token);

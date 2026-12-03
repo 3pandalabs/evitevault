@@ -2,9 +2,10 @@
 
 import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { API_URL } from "@/lib/api/browser";
+import { Turnstile, type TurnstileHandle } from "@/components/Turnstile";
 import { setTokens } from "@/lib/api/host";
 import { STICKER } from "@/app/dashboard/palette";
 import { StudioBackdrop } from "@/app/dashboard/studio";
@@ -23,6 +24,9 @@ export default function LoginPage() {
   const [displayName, setDisplayName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // Turnstile token, only for registration (login isn't gated).
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const turnstileRef = useRef<TurnstileHandle>(null);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -34,7 +38,14 @@ export default function LoginPage() {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(
-          mode === "login" ? { email, password } : { email, password, displayName },
+          mode === "login"
+            ? { email, password }
+            : {
+                email,
+                password,
+                displayName,
+                ...(turnstileToken ? { "cf-turnstile-response": turnstileToken } : {}),
+              },
         ),
       });
 
@@ -46,6 +57,9 @@ export default function LoginPage() {
             ? "Incorrect email or password."
             : "Couldn't create that account. Try signing in instead.",
         );
+        // The form stays mounted; a Turnstile token is single-use, so get a
+        // fresh one before they retry.
+        turnstileRef.current?.reset();
         return;
       }
 
@@ -63,6 +77,7 @@ export default function LoginPage() {
       router.push(next);
     } catch {
       setError("Couldn't reach the server. Please try again.");
+      turnstileRef.current?.reset();
     } finally {
       setSubmitting(false);
     }
@@ -151,6 +166,12 @@ export default function LoginPage() {
               ) : null}
             </div>
 
+            {/* Bot protection on sign-up only. Renders nothing when no sitekey
+                is configured (local dev). */}
+            {mode === "register" ? (
+              <Turnstile ref={turnstileRef} action="signup" onToken={setTurnstileToken} />
+            ) : null}
+
             {error ? (
               <p role="alert" className="text-sm text-red-600">
                 {error}
@@ -172,6 +193,9 @@ export default function LoginPage() {
             onClick={() => {
               setMode(mode === "login" ? "register" : "login");
               setError(null);
+              // The widget unmounts/remounts across the toggle; drop any token
+              // captured from the previous render.
+              setTurnstileToken(null);
             }}
             className="mt-4 w-full text-center text-sm text-zinc-500 hover:text-zinc-900"
           >
