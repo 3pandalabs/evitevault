@@ -6,6 +6,9 @@ import { SITE_URL } from "@/lib/site";
 
 const HOME_TITLE = "RsvpVault — Digital invitations and RSVP tracking | by 3PandaLabs";
 
+// Cloudflare Web Analytics beacon token (public). Empty = analytics disabled.
+const CF_BEACON_TOKEN = process.env.NEXT_PUBLIC_CF_BEACON_TOKEN;
+
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
@@ -82,6 +85,17 @@ export default function RootLayout({
             <p className="mt-1 text-xs text-slate-400">Built by pandas. Loved by people.</p>
           </div>
         </footer>
+        {/* Cloudflare Web Analytics (privacy-friendly RUM: page views + Core Web
+            Vitals, no cookies). Inert until NEXT_PUBLIC_CF_BEACON_TOKEN is set —
+            create the site at dash.cloudflare.com → Web Analytics and paste its
+            token. The beacon token is public, like the Turnstile sitekey. */}
+        {CF_BEACON_TOKEN ? (
+          <script
+            defer
+            src="https://static.cloudflareinsights.com/beacon.min.js"
+            data-cf-beacon={JSON.stringify({ token: CF_BEACON_TOKEN })}
+          />
+        ) : null}
       </body>
     </html>
   );
