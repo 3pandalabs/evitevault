@@ -456,11 +456,17 @@ export const listScheduledSends = (id: string) =>
 export type PandaSendResult = GreetingSendResult;
 
 // One saved panda video export. sentRecipients is optional-tolerant: an API
-// still on a build before migration 0022 simply doesn't send it.
+// still on a build before migration 0022 simply doesn't send it. clip/voice/
+// speakText (reopening a video in the maker) are likewise absent on an API
+// from before that field was added — the editor falls back to its defaults.
 export type PandaVideoSummary = {
   id: string;
   category: string;
+  clip?: string;
+  voice?: string;
+  speakText?: string;
   cardText: string | null;
+  fromName?: string | null;
   createdAt: string;
   sentRecipients?: SentRecipient[];
   videoUrl: string;

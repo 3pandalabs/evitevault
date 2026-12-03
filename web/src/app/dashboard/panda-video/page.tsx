@@ -55,6 +55,7 @@ function PandaVideoMaker() {
   const [clip, setClip] = useState(PANDA_BG_SLUGS[0]);
   const [clipUrls, setClipUrls] = useState<{ cat: string; urls: Record<string, string> }>({ cat: "", urls: {} });
   const [cardText, setCardText] = useState("");
+  const [fromName, setFromName] = useState("");
   const [speakText, setSpeakText] = useState("");
   const [readCardText, setReadCardText] = useState(false);
   const [gender, setGender] = useState<(typeof GENDERS)[number]["id"]>("female");
@@ -71,6 +72,9 @@ function PandaVideoMaker() {
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState<SavedPandaVideo[] | null>(null);
   const [emailTargetId, setEmailTargetId] = useState<string | null>(null);
+  // When set, the next "Make my video" replaces this draft in place (Edit)
+  // rather than saving a brand-new one.
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const resultBlob = useRef<Blob | null>(null);
@@ -92,13 +96,48 @@ function PandaVideoMaker() {
       });
   }, [router]);
 
+  // Deep link from a video card: ?video=<id>&mode=edit|resend. Applied once,
+  // inside the list load below, when the target has arrived. Resend just opens
+  // the email panel — the already-sent MP4 and its watch link are untouched.
+  const videoParam = search.get("video");
+  const videoMode = search.get("mode");
+  const deepLinkApplied = useRef(false);
+
+  // Reopen a saved video in the form. Edit (a draft) refills every field and
+  // arms replace-on-make below; the fields come from the list API (an older
+  // API without them just leaves the maker on its defaults).
+  function openForEdit(v: SavedPandaVideo) {
+    setCategory(v.category);
+    if (v.clip) setClip(v.clip);
+    if (v.voice) {
+      const [g, l] = v.voice.split("_");
+      if (GENDERS.some((x) => x.id === g)) setGender(g as (typeof GENDERS)[number]["id"]);
+      if (LANGS.some((x) => x.id === l)) setLang(l as (typeof LANGS)[number]["id"]);
+    }
+    setCardText(v.cardText ?? "");
+    setFromName(v.fromName ?? "");
+    setSpeakText(v.speakText ?? "");
+    setReadCardText(false);
+    setEditingId(v.id);
+    setError(null);
+    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
   // The host's saved exports — every made video is kept, so nothing is lost
   // by closing the tab without downloading. Reloaded after each new export.
   useEffect(() => {
     hostFetch<{ videos: SavedPandaVideo[] }>("/panda-videos")
-      .then((v) => setSaved(v.videos))
+      .then((v) => {
+        setSaved(v.videos);
+        if (deepLinkApplied.current || !videoParam) return;
+        const target = v.videos.find((x) => x.id === videoParam);
+        if (!target) return;
+        deepLinkApplied.current = true;
+        if (videoMode === "resend") setEmailTargetId(target.id);
+        else openForEdit(target);
+      })
       .catch(() => setSaved([]));
-  }, [resultId]);
+  }, [resultId, videoParam, videoMode]);
 
   // Arriving from an event page ("Panda video" in its Extras): prefill the
   // wishes from the event, so the host starts from something sendable.
@@ -178,7 +217,7 @@ function PandaVideoMaker() {
     try {
       const { blob, headers } = await hostFetchBlob("/make-video", {
         method: "POST",
-        body: JSON.stringify({ text, voice, rate, category, video: clip, card_text: cardText || undefined }),
+        body: JSON.stringify({ text, voice, rate, category, video: clip, card_text: cardText || undefined, from_name: fromName.trim() || undefined }),
       });
       if (resultUrl) URL.revokeObjectURL(resultUrl);
       resultBlob.current = blob;
@@ -187,6 +226,20 @@ function PandaVideoMaker() {
       setResultId(newId);
       setEmailTargetId(newId);
       setCopied(false);
+      // Editing a draft: the remake is the new video, so drop the original
+      // (one card, not a duplicate). Only drafts are editable, so nothing that
+      // was sent to anyone is ever deleted here.
+      if (editingId && newId && editingId !== newId) {
+        const oldId = editingId;
+        setEditingId(null);
+        try {
+          await deletePandaVideo(oldId);
+        } catch {
+          // The remake is already saved; a failed cleanup just leaves the old
+          // draft in the list, which the host can delete by hand.
+        }
+        setSaved((cur) => (cur ?? []).filter((v) => v.id !== oldId));
+      }
     } catch (err) {
       setError(
         err instanceof ApiError && err.status === 503
@@ -363,6 +416,17 @@ function PandaVideoMaker() {
             <p className={cn("mt-1 text-xs", text.length > maxChars ? "font-semibold text-red-600" : "text-zinc-600")}>
               {text.length}/{maxChars} characters
             </p>
+            <label className="mt-3 block text-sm font-medium text-zinc-800">
+              Your name <span className="font-normal text-zinc-500">(optional — signs the email and its subject)</span>
+              <input
+                type="text"
+                value={fromName}
+                onChange={(e) => setFromName(e.target.value)}
+                maxLength={120}
+                placeholder="e.g. The Rao family"
+                className={cn(TEXTAREA, "mt-1")}
+              />
+            </label>
           </section>
 
           {/* Voice */}
@@ -417,6 +481,19 @@ function PandaVideoMaker() {
             </label>
           </section>
 
+          {editingId ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-violet-200 bg-violet-50 px-3 py-2 text-sm text-violet-900">
+              <span>Editing a draft — making it again replaces the original.</span>
+              <button
+                type="button"
+                onClick={() => setEditingId(null)}
+                className="rounded-full px-2 py-0.5 text-xs font-bold text-violet-700 hover:bg-white"
+              >
+                Start fresh instead
+              </button>
+            </div>
+          ) : null}
+
           {error ? <p className="text-sm font-medium text-red-600">{error}</p> : null}
 
           <Button
@@ -426,7 +503,11 @@ function PandaVideoMaker() {
             className={cn("min-h-11 rounded-full font-bold", INK.border, INK.shadowSm, PRESS, HUES.violet.solid)}
           >
             {making ? <Loader2 className="size-4 animate-spin" /> : <Volume2 className="size-4" />}
-            {making ? "Making your video… (takes a few seconds)" : "Make my video"}
+            {making
+              ? "Making your video… (takes a few seconds)"
+              : editingId
+                ? "Update my video"
+                : "Make my video"}
           </Button>
         </div>
 
@@ -537,6 +618,20 @@ function PandaVideoMaker() {
                         >
                           Watch
                         </a>
+                        {/* Not yet sent = a draft: edit it in place. Already
+                            sent: resend-only (the sent MP4 is left untouched). */}
+                        {v.sentRecipients?.length ? null : (
+                          <button
+                            type="button"
+                            onClick={() => openForEdit(v)}
+                            className={cn(
+                              "rounded-full border px-3 py-1 text-xs font-bold hover:bg-violet-50",
+                              editingId === v.id ? "border-violet-500 text-violet-700" : "border-zinc-200 text-zinc-700",
+                            )}
+                          >
+                            Edit
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => setEmailTargetId(v.id)}
@@ -545,7 +640,7 @@ function PandaVideoMaker() {
                             emailTargetId === v.id ? "border-violet-500 text-violet-700" : "border-zinc-200 text-zinc-700",
                           )}
                         >
-                          Email
+                          {v.sentRecipients?.length ? "Resend" : "Email"}
                         </button>
                         <button
                           type="button"
