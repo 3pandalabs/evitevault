@@ -352,7 +352,7 @@ function PandaVideosSection({ videos }: { videos: PandaVideoSummary[] }) {
     <section>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SectionTitle icon={Video} hue="amber">
-          Your panda videos
+          Your video greetings
         </SectionTitle>
         <Link
           href="/dashboard/panda-video"
