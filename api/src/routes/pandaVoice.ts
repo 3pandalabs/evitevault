@@ -20,6 +20,7 @@ import {
   getObjectBytes,
   PANDA_BG_SLUGS,
   pandaVideoKey,
+  pandaVideoPosterKey,
   pandaVideoResultKey,
   deleteObject,
   presignDownload,
@@ -139,7 +140,7 @@ export async function pandaVoiceRoutes(app: FastifyInstance) {
       // No music file for the category -> voice only, by design.
       const music = await readFile(musicPath(cat)).catch(() => null);
 
-      const mp4 = await composeVoiceoverVideo(clip, voiceBytes, music, music_volume, card_text);
+      const { mp4, poster } = await composeVoiceoverVideo(clip, voiceBytes, music, music_volume, card_text);
 
       // Save the export so the host gets a shareable /p/<id> link alongside
       // the bytes. The id is the only credential for the public page (random
@@ -148,6 +149,7 @@ export async function pandaVoiceRoutes(app: FastifyInstance) {
       const id = randomUUID();
       try {
         await putObject(pandaVideoResultKey(req.userId!, id), mp4, "video/mp4");
+        if (poster) await putObject(pandaVideoPosterKey(req.userId!, id), poster, "image/jpeg");
         await db.insert(pandaVideos).values({
           id,
           hostId: req.userId!,
@@ -197,10 +199,19 @@ export async function pandaVoiceRoutes(app: FastifyInstance) {
       return row;
     };
 
+    // The video's saved poster frame as an inline email thumbnail — fetched
+    // once per send. Missing (older export, or the frame grab failed) just
+    // falls back to the panda face.
+    const loadPoster = (row: typeof pandaVideos.$inferSelect) =>
+      getObjectBytes(pandaVideoPosterKey(row.hostId, row.id))
+        .then((b) => ({ content: b.toString("base64"), type: "image/jpeg" }))
+        .catch(() => null);
+
     const buildMessages = (
       row: typeof pandaVideos.$inferSelect,
       recipients: { email: string }[],
       message: string | null | undefined,
+      poster: { content: string; type: string } | null,
     ) =>
       recipients.map((r) =>
         buildPandaVideoEmail({
@@ -209,6 +220,7 @@ export async function pandaVoiceRoutes(app: FastifyInstance) {
           cardMessage: row.cardText,
           message: message?.trim() || null,
           viewUrl: `${env.WEB_ORIGIN}/p/${row.id}`,
+          poster,
         }),
       );
 
@@ -222,9 +234,10 @@ export async function pandaVoiceRoutes(app: FastifyInstance) {
         if (!row) return;
 
         // Guest mail: suppressed in test mode except to the admin (lib/testMode).
+        const poster = await loadPoster(row);
         const result = await sendGuestMail(
           row.hostId,
-          buildMessages(row, body.recipients, body.message),
+          buildMessages(row, body.recipients, body.message, poster),
           (m) => req.log.info({ pandaVideoId: id }, m),
         );
 
@@ -319,6 +332,7 @@ export async function pandaVoiceRoutes(app: FastifyInstance) {
         if (!row) return;
         await db.delete(pandaVideos).where(and(eq(pandaVideos.id, id), eq(pandaVideos.hostId, row.hostId)));
         await deleteObject(row.videoKey).catch(() => undefined);
+        await deleteObject(pandaVideoPosterKey(row.hostId, id)).catch(() => undefined);
         return reply.code(204).send();
       },
     );

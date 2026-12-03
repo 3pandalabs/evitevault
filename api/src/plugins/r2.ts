@@ -163,6 +163,13 @@ export function pandaVideoResultKey(hostId: string, videoId: string): string {
   return `panda-videos/${hostId}/${videoId}.mp4`;
 }
 
+// A still frame of the export, shown as the thumbnail in the share email. Same
+// host prefix as the MP4, so deletePandaVideoObjects (account deletion) sweeps
+// it too; the single-video delete removes it alongside the MP4.
+export function pandaVideoPosterKey(hostId: string, videoId: string): string {
+  return `panda-videos/${hostId}/${videoId}.jpg`;
+}
+
 /** Every panda video export one host made. Used by account deletion. */
 export async function deletePandaVideoObjects(hostId: string): Promise<number> {
   return deleteByPrefix(`panda-videos/${hostId}/`);
