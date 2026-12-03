@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, CircleUserRound, House, Mail } from "lucide-react";
+import { CalendarDays, CircleUserRound, House, Mail, Video } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
@@ -80,9 +80,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               </button>
             </div>
           </div>
-          {/* Phones: the section nav gets its own row. */}
+          {/* Phones: the section nav gets its own row; it scrolls sideways
+              rather than pushing the page wide once it outgrows 360px. */}
           <div className="border-t border-zinc-200 md:hidden">
-            <DashboardNav className="mx-auto flex max-w-6xl px-2" />
+            <DashboardNav className="mx-auto flex max-w-6xl overflow-x-auto px-2 [-ms-overflow-style:none] [scrollbar-width:none]" />
           </div>
         </header>
         {/* Admin tools: test-mode / test-host banners and the Admin link. */}
@@ -99,6 +100,7 @@ const NAV: { href: string; label: string; icon: typeof House; hue: Hue; match: s
   { href: "/dashboard", label: "Home", icon: House, hue: KIND_HUE.invitation, match: ["/dashboard"] },
   { href: "/dashboard/events", label: "Invitations", icon: CalendarDays, hue: KIND_HUE.invitation, match: ["/dashboard/events"] },
   { href: "/dashboard/greetings", label: "Greetings", icon: Mail, hue: KIND_HUE.greeting, match: ["/dashboard/greetings"] },
+  { href: "/dashboard/panda-video", label: "Video greetings", icon: Video, hue: "amber", match: ["/dashboard/panda-video"] },
   { href: "/dashboard/account", label: "Account", icon: CircleUserRound, hue: KIND_HUE.account, match: ["/dashboard/account"] },
 ];
 
