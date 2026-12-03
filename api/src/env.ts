@@ -35,6 +35,17 @@ export const env = {
   // normally, so a missing ops secret can't take a deploy down.
   METRICS_TOKEN: process.env.METRICS_TOKEN ?? "",
 
+  // Cloudflare Turnstile (bot protection on the three anonymous write paths:
+  // signup, open public RSVP, guestbook). Both OPTIONAL: when the secret is
+  // unset verification is disabled (lib/turnstile.ts returns true), so a
+  // missing ops secret never blocks boot or local dev. The sitekey is public
+  // and lives in the web build (NEXT_PUBLIC_TURNSTILE_SITEKEY), not here.
+  TURNSTILE_SECRET: process.env.TURNSTILE_SECRET ?? "",
+  TURNSTILE_HOSTNAMES: (process.env.TURNSTILE_HOSTNAMES ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean),
+
   // Outbound email goes through the shared org gateway (3pandalabs/mailer), a
   // Cloudflare Worker using the send_email binding. Deliberately NOT a
   // Cloudflare API token: the binding authenticates implicitly, so no provider

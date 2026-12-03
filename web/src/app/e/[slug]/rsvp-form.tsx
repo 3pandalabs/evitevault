@@ -2,8 +2,9 @@
 
 import { CalendarOff, CalendarPlus, Check, Hourglass, HelpCircle, Loader2, Pencil, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ApiError, submitRsvp, type RsvpResult } from "@/lib/api/browser";
+import { Turnstile, type TurnstileHandle } from "@/components/Turnstile";
 import type { PublicEvent } from "@/lib/api/public";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Textarea } from "@/components/ui/input";
@@ -90,6 +91,11 @@ export function RsvpForm({
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Turnstile only gates the OPEN-public path (no invite token). An invited
+  // guest arrives with a token, so they're never challenged.
+  const isPublic = !token;
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const turnstileRef = useRef<TurnstileHandle>(null);
   // Set once a response lands in this session. Distinct from `responded`, which
   // reflects what the server already knew on page load — the confirmation
   // should show for both, but only this one means "you just did that".
@@ -328,6 +334,7 @@ export function RsvpForm({
         dietaryNotes: rsvp.collectDietary ? dietaryNotes.trim() || null : null,
         message: message.trim() || null,
         ...(questions.length ? { answers } : {}),
+        ...(isPublic && turnstileToken ? { "cf-turnstile-response": turnstileToken } : {}),
       });
 
       // A public responder gets a token back — their only way to return and
@@ -353,6 +360,9 @@ export function RsvpForm({
       setError(ERROR_COPY[code] ?? "Something went wrong. Please try again.");
     } finally {
       setSubmitting(false);
+      // A Turnstile token is single-use. Reset after every submit so a retry or
+      // a later edit (the form stays mounted) always has a fresh one.
+      turnstileRef.current?.reset();
     }
   }
 
@@ -510,6 +520,14 @@ export function RsvpForm({
               rows={3}
             />
           </div>
+        </div>
+      ) : null}
+
+      {/* Bot protection on the open-public RSVP only; an invited guest (token
+          in the URL) is never challenged. Renders nothing without a sitekey. */}
+      {isPublic && status ? (
+        <div className="mt-4">
+          <Turnstile ref={turnstileRef} action="rsvp" onToken={setTurnstileToken} />
         </div>
       ) : null}
 

@@ -39,6 +39,10 @@
   "vars": {
     "NEXT_PUBLIC_API_URL": "https://api.rsvpvault.3pandalabs.com",
     "NEXT_PUBLIC_SITE_URL": "https://rsvpvault.3pandalabs.com",
+    // Cloudflare Turnstile PUBLIC sitekey (safe to commit). The private secret
+    // lives only in the API's env (TURNSTILE_SECRET). Must also be in
+    // .env.production so `next build` inlines it into the browser bundle.
+    "NEXT_PUBLIC_TURNSTILE_SITEKEY": "0x4AAAAAAGehMpQL31ki4aIB",
     // DNS-only (grey cloud) hostname for the same origin. Server-side code in
     // this Worker must use it instead of NEXT_PUBLIC_API_URL: Cloudflare blocks
     // a same-account Worker fetching another proxied hostname
