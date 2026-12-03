@@ -8,36 +8,71 @@ const esc = (s: string) =>
  * card email (lib/emails/greeting.ts) but with no attachment: the video is
  * already saved in R2 behind its public /p/<id> page, so the mail is a
  * message plus a watch button, tiny and deliverable on any connection.
+ *
+ * Subject and sign-off follow the sender's own name (the maker's optional
+ * "Your name"): a named sender gets "<name> sent you greetings", an anonymous
+ * one the generic line. The body carries the message written on the card, any
+ * extra note added at send time, and the name as a sign-off.
  */
 export function buildPandaVideoEmail(opts: {
   to: string;
-  subject: string;
+  fromName: string | null;
+  /** The message written on the card (the video's own words). */
+  cardMessage: string | null;
+  /** An extra note typed at send time, if any. */
   message: string | null;
   viewUrl: string;
 }): Mail {
-  const { to, subject, message, viewUrl } = opts;
+  const { to, viewUrl } = opts;
+  const fromName = opts.fromName?.trim() || null;
+  const cardMessage = opts.cardMessage?.trim() || null;
+  const message = opts.message?.trim() || null;
 
-  const messageHtml = message ? esc(message).replace(/\n/g, "<br>") : "";
+  const subject = fromName ? `${fromName} sent you greetings 🐼` : "Someone sent you greetings from RsvpVault";
+
+  // Card message first (the video's own words), then any separate send-time
+  // note, skipping it when it just repeats the card. Each becomes a paragraph.
+  const bodyLines = [cardMessage, message && message !== cardMessage ? message : null].filter(
+    (s): s is string => !!s,
+  );
+
+  const preheader = "A little panda video is waiting for you. Tap to watch — sound on!";
 
   const text = [
     subject,
-    ...(message ? ["", message] : []),
+    ...bodyLines.flatMap((l) => ["", l]),
+    ...(fromName ? ["", `— ${fromName}`] : []),
     "",
-    `Watch the video: ${viewUrl}`,
+    `Watch it here: ${viewUrl}`,
+    "",
+    "Tip: it has a voice, so turn your sound on.",
     "",
     "Sent with RsvpVault — rsvpvault.3pandalabs.com",
   ].join("\n");
+
+  const bodyHtml = bodyLines
+    .map(
+      (l) =>
+        `<p style="font-size:15px;line-height:1.6;margin:20px 0 0;text-align:left;">${esc(l).replace(/\n/g, "<br>")}</p>`,
+    )
+    .join("\n  ");
+  const signHtml = fromName
+    ? `<p style="font-size:14px;font-weight:600;color:#374151;margin:14px 0 0;text-align:left;">— ${esc(fromName)}</p>`
+    : "";
 
   return {
     to,
     subject,
     text,
     html: `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:#1f2937;max-width:480px;margin:0 auto;padding:8px;text-align:center;">
-  <p style="font-size:44px;line-height:1;margin:10px 0 0;">🐼</p>
-  <p style="font-size:18px;font-weight:700;margin:14px 0 0;">${esc(subject)}</p>
-  ${messageHtml ? `<p style="font-size:15px;line-height:1.6;margin:22px 0 0;text-align:left;">${messageHtml}</p>` : ""}
-  <p style="margin:26px 0 0;"><a href="${esc(viewUrl)}" style="display:inline-block;background:#1f2937;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:12px 24px;border-radius:999px;">&#9654;&#xFE0E; Watch the video</a></p>
-  <p style="font-size:12px;color:#9ca3af;margin:30px 0 0;">Sound on! Sent with RsvpVault</p>
+  <span style="display:none!important;visibility:hidden;opacity:0;color:transparent;height:0;width:0;font-size:1px;line-height:1px;max-height:0;max-width:0;overflow:hidden;mso-hide:all;">${esc(preheader)}</span>
+  <p style="font-size:40px;line-height:70px;margin:10px 0 0;width:70px;height:70px;background:#f3f4f6;border-radius:999px;display:inline-block;">🐼</p>
+  <p style="font-size:12px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9ca3af;margin:16px 0 0;">${fromName ? `${esc(fromName)} sent you a panda video` : "Someone sent you a panda video"}</p>
+  ${bodyHtml}
+  ${signHtml}
+  <p style="margin:26px 0 0;"><a href="${esc(viewUrl)}" style="display:inline-block;background:#1f2937;color:#ffffff;text-decoration:none;font-size:15px;font-weight:600;padding:13px 28px;border-radius:999px;">&#9654;&#xFE0E; Watch the video</a></p>
+  <p style="font-size:13px;color:#6b7280;margin:16px 0 0;">🔊 It has a voice — best with the sound on.</p>
+  <p style="font-size:12px;color:#9ca3af;margin:28px 0 0;">Sent with RsvpVault</p>
 </div>`,
   };
 }

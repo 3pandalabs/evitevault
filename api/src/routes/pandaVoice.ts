@@ -51,6 +51,8 @@ const videoBody = voiceBody.extend({
   video: z.string().max(40),
   // Optional text written onto the video itself (narration covers the rest).
   card_text: z.string().max(CARD_TEXT_MAX).optional(),
+  // The sender's own name (optional) — used by the share email's subject/sign-off.
+  from_name: z.string().max(120).optional(),
   music_volume: z.number().min(0).max(1).default(0.15),
 });
 
@@ -79,7 +81,13 @@ export async function pandaVoiceRoutes(app: FastifyInstance) {
           rows.map(async (r) => ({
             id: r.id,
             category: r.category,
+            // The maker's own inputs, so a saved video can be reopened in the
+            // form (Edit a draft / Resend a sent one) — all the host's own data.
+            clip: r.clip,
+            voice: r.voice,
+            speakText: r.speakText,
             cardText: r.cardText,
+            fromName: r.fromName,
             createdAt: r.createdAt,
             sentRecipients: r.sentRecipients ?? [],
             videoUrl: await presignDownload(r.videoKey),
@@ -100,7 +108,7 @@ export async function pandaVoiceRoutes(app: FastifyInstance) {
     });
 
     host.post("/make-video", { schema: { body: videoBody } }, async (req, reply) => {
-      const { text, voice, rate, category, video, card_text, music_volume } = req.body as z.infer<typeof videoBody>;
+      const { text, voice, rate, category, video, card_text, from_name, music_volume } = req.body as z.infer<typeof videoBody>;
       const voiceId = pandaVoiceId(voice);
       if (!voiceId) return reply.code(400).send({ error: "unknown_voice" });
       if (!text.trim()) return reply.code(400).send({ error: "empty_text" });
@@ -149,6 +157,7 @@ export async function pandaVoiceRoutes(app: FastifyInstance) {
           voice,
           speakText: text,
           cardText: card_text || null,
+          fromName: from_name?.trim() || null,
         });
         reply.header("x-panda-video-id", id);
       } catch (err) {
@@ -191,13 +200,13 @@ export async function pandaVoiceRoutes(app: FastifyInstance) {
     const buildMessages = (
       row: typeof pandaVideos.$inferSelect,
       recipients: { email: string }[],
-      subject: string | null | undefined,
       message: string | null | undefined,
     ) =>
       recipients.map((r) =>
         buildPandaVideoEmail({
           to: r.email,
-          subject: subject?.trim() || row.cardText || "A panda video for you 🐼",
+          fromName: row.fromName,
+          cardMessage: row.cardText,
           message: message?.trim() || null,
           viewUrl: `${env.WEB_ORIGIN}/p/${row.id}`,
         }),
@@ -215,7 +224,7 @@ export async function pandaVoiceRoutes(app: FastifyInstance) {
         // Guest mail: suppressed in test mode except to the admin (lib/testMode).
         const result = await sendGuestMail(
           row.hostId,
-          buildMessages(row, body.recipients, body.subject, body.message),
+          buildMessages(row, body.recipients, body.message),
           (m) => req.log.info({ pandaVideoId: id }, m),
         );
 

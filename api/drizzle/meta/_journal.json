@@ -162,6 +162,13 @@
       "when": 1796153803496,
       "tag": "0022_panda_sent_recipients",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796157403496,
+      "tag": "0023_panda_from_name",
+      "breakpoints": true
     }
   ]
 }

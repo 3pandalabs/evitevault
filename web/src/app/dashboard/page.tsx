@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, BellDot, CalendarDays, Mail, TriangleAlert, Users, Video, Volume2 } from "lucide-react";
+import { ArrowRight, BellDot, CalendarDays, Mail, Pencil, Send, TriangleAlert, Users, Video, Volume2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -363,32 +363,41 @@ function PandaVideosSection({ videos }: { videos: PandaVideoSummary[] }) {
         </Link>
       </div>
       <ul className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-4">
-        {recent.map((v) => (
-          <li key={v.id} className="min-w-0">
-            <a
-              href={`/p/${v.id}`}
-              target="_blank"
-              rel="noreferrer"
-              className={cn("block overflow-hidden rounded-2xl bg-white", INK.border, INK.shadowSm, PRESS)}
-            >
-              <div className="relative">
-                <video src={v.videoUrl} muted playsInline preload="metadata" className="aspect-[9/16] w-full bg-zinc-100 object-cover" />
-                <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-semibold text-white">
-                  <Volume2 className="size-3" /> Sound on
-                </span>
+        {recent.map((v) => {
+          const sent = !!v.sentRecipients?.length;
+          return (
+            <li key={v.id} className="min-w-0">
+              <div className={cn("overflow-hidden rounded-2xl bg-white", INK.border, INK.shadowSm)}>
+                <a href={`/p/${v.id}`} target="_blank" rel="noreferrer" className={cn("block", PRESS)}>
+                  <div className="relative">
+                    <video src={v.videoUrl} muted playsInline preload="metadata" className="aspect-[9/16] w-full bg-zinc-100 object-cover" />
+                    <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-semibold text-white">
+                      <Volume2 className="size-3" /> Sound on
+                    </span>
+                  </div>
+                  <div className="px-3 pt-2">
+                    <p className="truncate text-sm font-semibold text-zinc-900">
+                      {v.cardText || CATEGORY_LABELS[v.category] || v.category}
+                    </p>
+                    <p className="text-xs text-zinc-500">
+                      {new Date(v.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                      {sent ? ` · sent to ${v.sentRecipients!.length}` : ""}
+                    </p>
+                  </div>
+                </a>
+                {/* Already sent → Resend (pick new recipients); a draft → Edit
+                    (change it and re-make). Both reopen it in the maker. */}
+                <Link
+                  href={`/dashboard/panda-video?video=${v.id}&mode=${sent ? "resend" : "edit"}`}
+                  className="mt-2 flex min-h-9 items-center justify-center gap-1.5 border-t border-zinc-100 text-xs font-bold text-amber-700 hover:bg-amber-50"
+                >
+                  {sent ? <Send className="size-3.5" /> : <Pencil className="size-3.5" />}
+                  {sent ? "Resend" : "Edit"}
+                </Link>
               </div>
-              <div className="px-3 py-2">
-                <p className="truncate text-sm font-semibold text-zinc-900">
-                  {v.cardText || CATEGORY_LABELS[v.category] || v.category}
-                </p>
-                <p className="text-xs text-zinc-500">
-                  {new Date(v.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
-                  {v.sentRecipients?.length ? ` · sent to ${v.sentRecipients.length}` : ""}
-                </p>
-              </div>
-            </a>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

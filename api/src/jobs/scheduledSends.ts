@@ -85,7 +85,8 @@ export async function dispatchScheduledSends(log: (msg: string) => void): Promis
         const messages = row.recipients.map((r) =>
           buildPandaVideoEmail({
             to: r.email,
-            subject: row.subject?.trim() || video.cardText || "A panda video for you 🐼",
+            fromName: video.fromName,
+            cardMessage: video.cardText,
             message: row.message?.trim() || null,
             viewUrl: `${env.WEB_ORIGIN}/p/${video.id}`,
           }),

@@ -878,6 +878,9 @@ export const pandaVideos = pgTable(
     voice: text("voice").notNull(),
     speakText: text("speak_text").notNull(),
     cardText: text("card_text"),
+    // The sender's own name ("Your name" in the maker, optional, migration
+    // 0023): drives the share email's subject and signs its body.
+    fromName: text("from_name"),
     // Who this video has been emailed to, accumulated across sends like a
     // greeting card's list (migration 0022; lib/greetingRecipients.ts merge).
     sentRecipients: jsonb("sent_recipients")
