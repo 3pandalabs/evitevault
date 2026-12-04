@@ -38,7 +38,7 @@ export function GreetingView({
   templateTheme,
   themeOverrides,
   photoUrl,
-  animated,
+  animatedBackgroundUrl,
 }: {
   title: string;
   message: string | null;
@@ -46,12 +46,16 @@ export function GreetingView({
   templateTheme: Template["theme"] | null;
   themeOverrides: ThemeOverrides | null;
   photoUrl: string | null;
-  /** True when the page shows the looping video backdrop behind this card —
-   *  the canvas then skips its opaque fill and hero banner (render.ts) so the
-   *  video reads as the card's own background, exactly like the dashboard
-   *  preview. */
-  animated: boolean;
+  /** The presigned backdrop clip, or null. When set it plays INSIDE the card,
+   *  clipped to its shape (exactly like the dashboard preview's
+   *  AnimatedBackdrop) — not as a full-page video. The canvas then skips its
+   *  opaque fill and hero banner (render.ts transparentBg) so the clip reads as
+   *  the card's own background. */
+  animatedBackgroundUrl: string | null;
 }) {
+  // Whether the card draws over a moving backdrop — drives the renderer's
+  // transparent fill + light ink, same as the preview.
+  const animated = Boolean(animatedBackgroundUrl);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const artHostRef = useRef<HTMLDivElement>(null);
   const [artImg, setArtImg] = useState<HTMLImageElement | null>(null);
@@ -183,15 +187,32 @@ export function GreetingView({
       >
         <CoverArt art={art} palette={artPalette} />
       </div>
-      {/* overflow-hidden clips the motion overlay to the card's rounded corners,
-          the way the dashboard preview's wrapper does; the shadow and ring live
-          here so they aren't clipped with it. */}
-      <div className="relative overflow-hidden rounded-2xl shadow-2xl ring-1 ring-black/10">
+      {/* overflow-hidden clips the backdrop clip + motion overlay to the card's
+          rounded corners, the way the dashboard preview's wrapper does; isolate
+          resolves the backdrop's -z-10 against THIS box (so it sits behind the
+          canvas but inside the card, not under the page); the shadow and ring
+          live here so they aren't clipped with it. */}
+      <div className="relative isolate overflow-hidden rounded-2xl shadow-2xl ring-1 ring-black/10">
+        {/* The backdrop clip, clipped to the card — same markup as the dashboard
+            preview's AnimatedBackdrop, fed the API's presigned URL directly. */}
+        {animatedBackgroundUrl ? (
+          <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
+            <video
+              src={animatedBackgroundUrl}
+              autoPlay
+              muted
+              loop
+              playsInline
+              className="h-full w-full object-cover"
+            />
+            <div className="absolute inset-0 bg-white/15" />
+          </div>
+        ) : null}
         <canvas
           ref={canvasRef}
           role="img"
           aria-label={title}
-          className="block w-full rounded-2xl"
+          className="relative block w-full rounded-2xl"
         />
         {/* The motion layer the emailed image flattened away — composited over
             the static card just like the dashboard preview (greeting-card.tsx). */}
