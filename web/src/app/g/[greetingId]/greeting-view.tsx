@@ -17,6 +17,8 @@ import {
   type CardPalette,
 } from "@/lib/card/spec";
 import { CoverArt } from "@/lib/coverArt";
+import { motionForArt } from "@/lib/card/motion";
+import { AnimatedOverlay } from "@/components/animated-overlay";
 
 // A greeting whose template row has since been deleted still has a card to
 // show — it falls back to the renderer's own quiet neutrals.
@@ -76,6 +78,14 @@ export function GreetingView({
     eyebrow: "",
   });
   const art = themeOverrides?.art ?? templateTheme?.art ?? "plain";
+  // The shape's own fill, coloured into the artwork's backdrop exactly as the
+  // dashboard preview does (greeting-card.tsx) so the shape reads the same here.
+  const artPalette = design.shapeFill ? { ...palette, bg: design.shapeFill } : palette;
+  // The particle-motion layer. The host's saved pick, or the art's own default
+  // when they never changed it — the same value the preview and the emailed GIF
+  // used, which is the whole point of this page (the video backdrop and the
+  // motion are what a flattened attachment can't carry).
+  const motion = themeOverrides?.motion ?? motionForArt(art);
   const content: CardContent = {
     title,
     hostName: hostDisplayName,
@@ -171,14 +181,22 @@ export function GreetingView({
         ref={artHostRef}
         className="pointer-events-none absolute h-0 w-0 overflow-hidden"
       >
-        <CoverArt art={art} palette={palette} />
+        <CoverArt art={art} palette={artPalette} />
       </div>
-      <canvas
-        ref={canvasRef}
-        role="img"
-        aria-label={title}
-        className="block w-full rounded-2xl shadow-2xl ring-1 ring-black/10"
-      />
+      {/* overflow-hidden clips the motion overlay to the card's rounded corners,
+          the way the dashboard preview's wrapper does; the shadow and ring live
+          here so they aren't clipped with it. */}
+      <div className="relative overflow-hidden rounded-2xl shadow-2xl ring-1 ring-black/10">
+        <canvas
+          ref={canvasRef}
+          role="img"
+          aria-label={title}
+          className="block w-full rounded-2xl"
+        />
+        {/* The motion layer the emailed image flattened away — composited over
+            the static card just like the dashboard preview (greeting-card.tsx). */}
+        <AnimatedOverlay kind={motion} color={palette.accent} />
+      </div>
     </div>
   );
 }

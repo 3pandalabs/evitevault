@@ -134,11 +134,33 @@ export const cardInksSchema = z.object({
   message: hexColor.optional(),
 });
 
+// The particle-motion layer drawn over the static card (confetti, snow,
+// sparkle…). Lives on the greeting's overrides so the public "See it animated"
+// page can replay exactly the motion the host picked in the preview — the same
+// allowlist the web app draws from (web/src/lib/card/motion.ts), kept in step
+// by hand like FONT_CHOICES. "none" is an explicit "no animation".
+export const MOTION_KINDS = [
+  "none",
+  "confetti",
+  "sparkle",
+  "snow",
+  "petals",
+  "bubbles",
+  "hearts",
+  "float",
+  "shimmer",
+] as const;
+
 export const cardSchema = z.object({
   ratio: z.enum(CARD_RATIOS).default("4:5"),
   frame: z.enum(CARD_FRAMES).default("arch"),
   align: z.enum(TEXT_ALIGNMENTS).default("center"),
   photo: cardPhotoSchema.default({ zoom: 1, offsetX: 0, offsetY: 0 }),
+  // The fill behind the cover artwork, inside the arch/circle/rounded frame —
+  // the shape's own background, independent of palette.bg (the card body). Unset
+  // keeps the design's own background. Only meaningful for the shaped frames
+  // with no uploaded photo; harmless otherwise.
+  shapeFill: hexColor.optional(),
   // Darkening laid over the photo so text stays readable on a bright one.
   // Only meaningful for frame "full"; harmless elsewhere.
   overlay: z.number().min(0).max(0.85).default(0.35),
@@ -201,6 +223,10 @@ export const themeOverridesSchema = z
     // slug just means no video, never an error. null = no animation even if
     // the template is curated animated.
     animatedBg: z.object({ category: z.string().max(40), slug: z.string().max(60) }).nullable(),
+    // The card's motion layer (web/src/lib/card/motion.ts). Absent = the art's
+    // own default motion, which the public page recomputes; a stored value is a
+    // host who changed the picker, including "none".
+    motion: z.enum(MOTION_KINDS),
   })
   .partial();
 
