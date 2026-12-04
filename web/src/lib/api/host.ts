@@ -1,6 +1,7 @@
 "use client";
 
 import type { CardDesign } from "../card/spec";
+import type { MotionKind } from "../card/motion";
 import { API_URL, ApiError } from "./browser";
 
 // The host dashboard is client-rendered and talks to the API directly from the
@@ -255,6 +256,9 @@ export type ThemeOverrides = {
   card?: Partial<Omit<CardDesign, "photo">> & { photo?: Partial<CardDesign["photo"]> };
   /** Explicit animated background clip; null = no animation, absent = design's own. */
   animatedBg?: { category: string; slug: string } | null;
+  /** The card's particle-motion layer; absent = the art's own default (the
+   *  public page recomputes it), a value = a host who changed the picker. */
+  motion?: MotionKind;
 };
 
 export type EventInput = {

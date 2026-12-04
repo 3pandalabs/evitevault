@@ -41,6 +41,9 @@ export default function EditGreetingPage() {
           titleColor: g.themeOverrides?.card?.inks?.title ?? null,
           fromColor: g.themeOverrides?.card?.inks?.host ?? null,
           messageColor: g.themeOverrides?.card?.inks?.message ?? null,
+          shapeColor: g.themeOverrides?.card?.shapeFill ?? null,
+          // undefined (the art's own default) and an explicit pick stay apart.
+          motion: g.themeOverrides?.motion,
         });
       })
       .catch((err) => {

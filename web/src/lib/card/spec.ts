@@ -42,6 +42,14 @@ export type CardDesign = {
    */
   inks?: { title?: string; host?: string; message?: string };
   /**
+   * The fill behind the cover artwork, inside the arch/circle/rounded frame —
+   * the shape's own background, separate from palette.bg (the card body). Unset
+   * keeps the design's own background. Applied by colouring the rasterised
+   * artwork's backdrop (the art cover-fits the shape, so its backdrop fills it),
+   * so it needs no renderer change. Mirrors `shapeFill` in api/src/lib/theme.ts.
+   */
+  shapeFill?: string;
+  /**
    * How an uploaded photo sits in its frame. "cover" (the default, used by
    * both the invitation and greeting designers) fills the frame and crops the
    * overflow — paired with drag-to-pan so the host frames the crop themselves.

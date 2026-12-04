@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { resolveCardDesign, type CardContent as CardContentData, type CardFrame, type CardPalette } from "@/lib/card/spec";
+import { type MotionKind } from "@/lib/card/motion";
 import { ART_CHOICES, ART_LABELS, CoverArt, type ArtPalette } from "@/lib/coverArt";
 import { ALL_FONTS } from "@/lib/fontStacks";
 import { cn } from "@/lib/utils";
@@ -66,6 +67,12 @@ export type GreetingFormValues = {
   titleColor: string | null;
   fromColor: string | null;
   messageColor: string | null;
+  /** Fill behind the artwork inside the shape (themeOverrides.card.shapeFill);
+   *  null keeps the design's own background. */
+  shapeColor: string | null;
+  /** The card's motion layer (themeOverrides.motion); undefined follows the
+   *  art's own default, a value is an explicit host pick. */
+  motion?: MotionKind;
 };
 
 // The card shapes a host can pick, mapped to the renderer's frames. "No
@@ -110,6 +117,25 @@ const ACCENTS = [
   "#c86dd7",
   "#ff5964",
   "#1f2937",
+];
+
+// Fills for the shape's own background (themeOverrides.card.shapeFill) — a
+// different range from the accents: soft tints a motif reads well on, plus the
+// deep tones a host reaches for when they want the shape to pop off a light
+// card. Pair with the title/from/message colour pickers for legible text.
+const SHAPE_FILLS = [
+  "#ffffff",
+  "#faf7f2",
+  "#f3f4f6",
+  "#fde8e8",
+  "#fef3c7",
+  "#dcfce7",
+  "#dbeafe",
+  "#ede9fe",
+  "#1f2937",
+  "#2a1b3d",
+  "#0f2e2e",
+  "#3b0d0d",
 ];
 
 /**
@@ -164,6 +190,12 @@ export function GreetingForm({
   const [titleColor, setTitleColor] = useState<string | null>(initial?.titleColor ?? null);
   const [fromColor, setFromColor] = useState<string | null>(initial?.fromColor ?? null);
   const [messageColor, setMessageColor] = useState<string | null>(initial?.messageColor ?? null);
+  // The fill behind the artwork inside the shape (themeOverrides.card.shapeFill);
+  // null keeps the design's own background. Separate from the card body.
+  const [shapeColor, setShapeColor] = useState<string | null>(initial?.shapeColor ?? null);
+  // The card's motion layer. undefined until the host changes the picker, which
+  // is when it starts persisting; the card seeds its own default from the art.
+  const [motion, setMotion] = useState<MotionKind | undefined>(initial?.motion);
   // Concrete fonts the card uses. Defaults to the chosen design's pairing and
   // follows it when the design changes, until the host overrides it here.
   const [fonts, setFonts] = useState<{ heading: string; body: string }>({
@@ -296,6 +328,9 @@ export function GreetingForm({
     titleColor,
     fromColor,
     messageColor,
+    shapeColor,
+    // undefined (design's own default) and a chosen motion must read differently.
+    motion: motion ?? "__default__",
     // Until the host actually picks a font, `fonts` just follows whichever
     // template is selected (the effect above) — that auto-sync fires after
     // this snapshot's first capture (templates load async), and including
@@ -340,6 +375,7 @@ export function GreetingForm({
             : {}),
           ...(frame ||
           artPlacement ||
+          shapeColor ||
           titleColor ||
           fromColor ||
           messageColor ||
@@ -349,6 +385,7 @@ export function GreetingForm({
                 card: {
                   ...(frame ? { frame: frame as CardFrame } : {}),
                   ...(artPlacement ? { artPlacement } : {}),
+                  ...(shapeColor ? { shapeFill: shapeColor } : {}),
                   // Always both offsets once either is set, so dragging back
                   // to one axis's centre still overwrites the stored value.
                   ...(photoPan.offsetX || photoPan.offsetY
@@ -367,6 +404,9 @@ export function GreetingForm({
               }
             : {}),
           fonts: { heading: fonts.heading, body: fonts.body },
+          // Only once the host picked a motion: absent lets the public page use
+          // the art's own default, the same value the preview seeds.
+          ...(motion !== undefined ? { motion } : {}),
         },
       });
       // Saved — this is now the clean baseline. The edit screen stays put, so
@@ -411,6 +451,7 @@ export function GreetingForm({
           eyebrow: "",
           ...(frame ? { frame: frame as CardFrame } : {}),
           ...(artPlacement ? { artPlacement } : {}),
+          ...(shapeColor ? { shapeFill: shapeColor } : {}),
           // Cover-fit, not "match": the photo fills whatever shape the host
           // chose and they drag it on the preview to frame it (photoPan).
           photo: photoPan,
@@ -800,6 +841,45 @@ export function GreetingForm({
                   </div>
                 </div>
               ) : null}
+
+              {selectedTemplate ? (
+                <div className="space-y-2 border-t border-slate-100 pt-5">
+                  <div>
+                    <Label>Shape colour</Label>
+                    <p className="text-xs text-slate-500">
+                      The fill behind the artwork, inside the shape. A photo
+                      covers it.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShapeColor(null)}
+                      aria-pressed={shapeColor === null}
+                      title="Design's own"
+                      className={cn(
+                        "size-8 rounded-full border-2 transition",
+                        shapeColor === null ? "border-slate-900" : "border-slate-200 hover:border-slate-400",
+                      )}
+                      style={{ background: selectedTemplate.theme.palette.bg }}
+                    />
+                    {SHAPE_FILLS.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => setShapeColor(c)}
+                        aria-pressed={shapeColor === c}
+                        title={c}
+                        className={cn(
+                          "size-8 rounded-full border-2 transition",
+                          shapeColor === c ? "border-slate-900" : "border-slate-200 hover:border-slate-400",
+                        )}
+                        style={{ background: c }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </CardContent>
           </Card>
 
@@ -843,6 +923,8 @@ export function GreetingForm({
                 animatedBg={animatedBg}
                 artChosen={Boolean(art)}
                 onPhotoPan={setPhotoPan}
+                initialMotion={initial?.motion}
+                onMotionChange={setMotion}
               />
               <p className="text-center text-xs text-slate-500">
                 Save the greeting to keep it — download or share the image to send it.

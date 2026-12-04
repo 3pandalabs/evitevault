@@ -67,6 +67,8 @@ export function GreetingCard({
   animatedBg,
   artChosen,
   onPhotoPan,
+  initialMotion,
+  onMotionChange,
 }: {
   design: CardDesign;
   palette: CardPalette;
@@ -101,6 +103,13 @@ export function GreetingCard({
   /** Lets the host drag a cover-fit photo around inside the card shape.
    *  Same contract as the invitation designer's CardCanvas. */
   onPhotoPan?: (offset: { offsetX: number; offsetY: number }) => void;
+  /** The saved motion, when reopening a greeting the host gave an explicit one.
+   *  Absent seeds the art's default motion (motionForArt), same as a new card. */
+  initialMotion?: MotionKind;
+  /** Reports the host's motion pick up to the form so it persists with the
+   *  greeting — otherwise the emailed "See it animated" page, which has no
+   *  picker, can't replay the animation the host actually chose. */
+  onMotionChange?: (kind: MotionKind) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const artHostRef = useRef<HTMLDivElement>(null);
@@ -111,7 +120,15 @@ export function GreetingCard({
   const [error, setError] = useState<string | null>(null);
   // The card's motion layer. Defaults to a fitting animation for the artwork;
   // the host can change it or turn it off. The GIF export bakes it in.
-  const [motion, setMotion] = useState<MotionKind>(() => motionForArt(art));
+  const [motion, setMotion] = useState<MotionKind>(() => initialMotion ?? motionForArt(art));
+  // Until the host picks a motion it tracks the artwork's own default, so the
+  // preview shows exactly what the public "See it animated" page will — that
+  // page recomputes the same motionForArt(art) when nothing was saved. A pick
+  // here, or one restored from a saved greeting, freezes it.
+  const motionTouched = useRef(initialMotion !== undefined);
+  useEffect(() => {
+    if (!motionTouched.current) setMotion(motionForArt(art));
+  }, [art]);
 
   const [showSend, setShowSend] = useState(false);
   const [recipients, setRecipients] = useState("");
@@ -166,7 +183,13 @@ export function GreetingCard({
     };
   }, [greetingId, scheduled.length]);
 
-  const artKey = `${art}|${design.ratio}|${design.frame}|${design.artPlacement}|${palette.bg}|${palette.accent}|${palette.muted}|${palette.text}`;
+  // The shape's own fill (themeOverrides.card.shapeFill) is applied by colouring
+  // the artwork's backdrop: the art cover-fits the frame, so its backdrop fills
+  // the shape — no renderer change, and the exported/emailed image and the
+  // public page all pick it up because they share this one rasterised bitmap.
+  const artBg = design.shapeFill ?? palette.bg;
+  const artPalette = design.shapeFill ? { ...palette, bg: artBg } : palette;
+  const artKey = `${art}|${design.ratio}|${design.frame}|${design.artPlacement}|${artBg}|${palette.accent}|${palette.muted}|${palette.text}`;
   const fontKey = `${fonts.heading}|${fonts.body}`;
   const readyArt = artImg?.key === artKey ? artImg.img : null;
   const photoImg = loadedPhoto && loadedPhoto.src === photoSrc ? loadedPhoto.img : null;
@@ -600,7 +623,7 @@ export function GreetingCard({
         ref={artHostRef}
         className="pointer-events-none absolute h-0 w-0 overflow-hidden"
       >
-        <CoverArt art={art} palette={palette} />
+        <CoverArt art={art} palette={artPalette} />
       </div>
 
       <div className="relative isolate mx-auto max-w-[340px] overflow-hidden rounded-xl">
@@ -636,7 +659,12 @@ export function GreetingCard({
       <div className="flex flex-wrap items-center justify-center gap-2">
         <select
           value={motion}
-          onChange={(e) => setMotion(e.target.value as MotionKind)}
+          onChange={(e) => {
+            const next = e.target.value as MotionKind;
+            motionTouched.current = true;
+            setMotion(next);
+            onMotionChange?.(next);
+          }}
           disabled={busy !== null}
           aria-label="Animation"
           className="h-8 rounded-lg border border-slate-300 bg-white px-2 text-sm"
