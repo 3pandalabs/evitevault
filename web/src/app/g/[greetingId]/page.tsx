@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { fetchPublicGreeting } from "@/lib/api/public";
+import { cn } from "@/lib/utils";
 import { GreetingView } from "./greeting-view";
 
 // The one public page a greeting has — linked from the "See it animated"
@@ -36,7 +37,17 @@ export default async function GreetingPage({ params }: PageProps) {
   const animated = Boolean(greeting.animatedBackgroundUrl);
 
   return (
-    <main className="relative flex min-h-screen flex-col items-center justify-center bg-slate-100 px-4 py-10">
+    <main
+      className={cn(
+        "relative flex min-h-screen flex-col items-center justify-center px-4 py-10",
+        // With a clip playing behind the whole page, main must stay transparent:
+        // its own opaque background would paint over the fixed -z-10 video (a
+        // negative-z fixed element sits below positioned content like this main),
+        // which is exactly why the backdrop was invisible behind the card and
+        // only peeked through at the footer. Opaque only in the no-video case.
+        animated ? "" : "bg-slate-100",
+      )}
+    >
       {/* The looping backdrop behind the whole page, when the card's template
           is curated "animated" — same fixed, muted treatment as /e/[slug].
           The card's canvas skips its own background over it (render.ts
