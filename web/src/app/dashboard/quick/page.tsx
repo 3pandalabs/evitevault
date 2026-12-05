@@ -1,0 +1,366 @@
+"use client";
+
+import { Loader2, RefreshCw, Share2, Video } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ApiError } from "@/lib/api/browser";
+import { hostFetchBlob, listTemplates, type Template } from "@/lib/api/host";
+import { PANDA_BG_SLUGS } from "@/lib/animatedBg";
+import { resolveCardDesign, type CardContent } from "@/lib/card/spec";
+import { CATEGORY_LABELS } from "@/lib/templateCategories";
+import { ideaSpeech, pickIdea, wishIdeas } from "@/lib/videoWishes";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { GreetingCard } from "../greetings/greeting-card";
+import { useMe } from "../me-context";
+import { HUES, INK, PRESS, STICKER } from "../palette";
+import { PageHeader } from "../ui";
+
+// Quick share: the minimum-effort path. Tap an occasion and a wish — a card
+// and a video greeting are ready with the words already written; Share opens
+// the phone's share sheet (WhatsApp). Nothing to fill in; the name and words
+// are optional to change. Nothing is saved as a greeting: the card is drawn
+// and shared from the browser, and the video goes through the same
+// POST /make-video as the Video greeting page (so it lands in that page's list
+// and counts toward its daily cap). The full editors stay where they are.
+
+const CATEGORIES = Object.keys(CATEGORY_LABELS).filter((c) => c !== "general");
+
+const TEXTAREA =
+  "w-full rounded-2xl border border-zinc-200 bg-white p-3 text-sm text-zinc-900 shadow-sm focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:outline-none";
+
+export default function QuickSharePage() {
+  const router = useRouter();
+  const me = useMe();
+  const [category, setCategory] = useState("festival");
+  const [ideaId, setIdeaId] = useState<string | null>(() => pickIdea("festival")?.id ?? null);
+  const [hindi, setHindi] = useState(false);
+  const [custom, setCustom] = useState(false);
+  const [title, setTitle] = useState(() => pickIdea("festival")?.card ?? "");
+  const [message, setMessage] = useState(() => pickIdea("festival")?.speak ?? "");
+  const [fromName, setFromName] = useState("");
+  const nameTouched = useRef(false);
+
+  const [templates, setTemplates] = useState<Template[]>([]);
+  const [designIndex, setDesignIndex] = useState(0);
+
+  const [clipIndex, setClipIndex] = useState(0);
+  const [making, setMaking] = useState(false);
+  const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [videoId, setVideoId] = useState<string | null>(null);
+  const videoBlob = useRef<Blob | null>(null);
+  const [videoError, setVideoError] = useState<string | null>(null);
+
+  useEffect(() => {
+    listTemplates()
+      .then((d) => setTemplates(d.templates))
+      .catch((err) => {
+        if (err instanceof ApiError && err.status === 401) router.replace("/login");
+      });
+  }, [router]);
+
+  // Sign the card with the host's name until they change it.
+  useEffect(() => {
+    if (!nameTouched.current && me?.displayName) setFromName(me.displayName);
+  }, [me]);
+
+  function apply(cat: string, id: string | null) {
+    const idea = pickIdea(cat, id);
+    setIdeaId(idea?.id ?? null);
+    setTitle(idea?.card ?? CATEGORY_LABELS[cat] ?? "");
+    setMessage(idea?.speak ?? "");
+    setCustom(false);
+    clearVideo();
+  }
+
+  function chooseCategory(c: string) {
+    setCategory(c);
+    setDesignIndex(0);
+    setClipIndex(0);
+    apply(c, null);
+  }
+
+  function clearVideo() {
+    if (videoUrl) URL.revokeObjectURL(videoUrl);
+    setVideoUrl(null);
+    setVideoId(null);
+    videoBlob.current = null;
+    setVideoError(null);
+  }
+
+  // Designs for the occasion (any design when it has none).
+  const designs = useMemo(() => {
+    const own = templates.filter((t) => t.category === category);
+    return own.length ? own : templates;
+  }, [templates, category]);
+  const template = designs.length ? designs[designIndex % designs.length] : null;
+
+  const design = template
+    ? resolveCardDesign(template.theme.card, { showQr: false, eyebrow: "" })
+    : null;
+  const content: CardContent = {
+    title: title.trim() || "Best wishes",
+    hostName: fromName.trim() || null,
+    hostPrefix: "From",
+    dateLine: "",
+    timeLine: null,
+    locationName: null,
+    message: message.trim() || null,
+    url: "",
+  };
+
+  // What the video reads aloud: the idea's Hindi words for the Hindi voice
+  // (until the host writes their own), otherwise the message on the card.
+  const idea = pickIdea(category, ideaId);
+  const spoken = !custom && idea ? ideaSpeech(idea, hindi ? "hi" : "en") : message.trim() || title.trim();
+
+  async function makeVideo() {
+    if (!spoken) return setVideoError("Write a few words first.");
+    clearVideo();
+    setMaking(true);
+    try {
+      const { blob, headers } = await hostFetchBlob("/make-video", {
+        method: "POST",
+        body: JSON.stringify({
+          text: spoken.slice(0, 300),
+          voice: hindi ? "female_hi" : "female_en",
+          rate: "normal",
+          category,
+          video: PANDA_BG_SLUGS[clipIndex % PANDA_BG_SLUGS.length],
+          card_text: title.trim().slice(0, 80) || undefined,
+          from_name: fromName.trim() || undefined,
+        }),
+      });
+      videoBlob.current = blob;
+      setVideoUrl(URL.createObjectURL(blob));
+      setVideoId(headers.get("x-panda-video-id"));
+    } catch (err) {
+      setVideoError(
+        err instanceof ApiError && err.status === 503
+          ? "The voiceover service isn't available right now."
+          : err instanceof ApiError && err.status === 429
+            ? "You've made today's free videos — more tomorrow!"
+            : "Couldn't make the video. Please try again.",
+      );
+    } finally {
+      setMaking(false);
+    }
+  }
+
+  async function shareVideo() {
+    const file = videoBlob.current
+      ? new File([videoBlob.current], "video-greeting.mp4", { type: "video/mp4" })
+      : null;
+    const link = videoId ? `${window.location.origin}/p/${videoId}` : null;
+    try {
+      if (file && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file] });
+        return;
+      }
+      if (link && navigator.share) {
+        await navigator.share({ url: link, text: title });
+        return;
+      }
+    } catch {
+      return; // share sheet closed
+    }
+    if (link) window.open(`https://wa.me/?text=${encodeURIComponent(`${title}\n${link}`)}`, "_blank", "noopener");
+  }
+
+  const ideas = wishIdeas(category);
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Quick share"
+        title="Quick greeting"
+        description="Tap an occasion — your card and video are ready. Hit Share and send it on WhatsApp."
+      />
+
+      {/* 1. Occasion + wish */}
+      <section className={cn(STICKER, "p-4")}>
+        <div className="flex flex-wrap gap-2">
+          {CATEGORIES.map((c) => (
+            <button
+              key={c}
+              type="button"
+              onClick={() => chooseCategory(c)}
+              aria-pressed={c === category}
+              className={cn(
+                "min-h-11 rounded-full border px-3 text-sm font-semibold",
+                PRESS,
+                c === category ? cn(HUES.violet.solid, INK.border) : "border-zinc-200 bg-white text-zinc-800",
+              )}
+            >
+              {CATEGORY_LABELS[c]}
+            </button>
+          ))}
+        </div>
+        {ideas.length > 1 ? (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {ideas.map((i) => (
+              <button
+                key={i.id}
+                type="button"
+                onClick={() => apply(category, i.id)}
+                aria-pressed={!custom && ideaId === i.id}
+                className={cn(
+                  "min-h-11 rounded-full border px-3 text-sm font-semibold",
+                  PRESS,
+                  !custom && ideaId === i.id ? cn(HUES.rose.solid, INK.border) : "border-zinc-200 bg-white text-zinc-800",
+                )}
+              >
+                {i.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        <details className="mt-3 rounded-2xl border border-zinc-200 bg-white/70 p-3">
+          <summary className="cursor-pointer text-sm font-semibold text-zinc-800">
+            Change the words or your name (optional)
+          </summary>
+          <label className="mt-3 block text-sm font-medium text-zinc-800">
+            Heading
+            <input
+              value={title}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                setCustom(true);
+              }}
+              maxLength={80}
+              className={cn(TEXTAREA, "mt-1")}
+            />
+          </label>
+          <label className="mt-3 block text-sm font-medium text-zinc-800">
+            Message
+            <textarea
+              value={message}
+              onChange={(e) => {
+                setMessage(e.target.value);
+                setCustom(true);
+              }}
+              rows={3}
+              maxLength={300}
+              className={cn(TEXTAREA, "mt-1")}
+            />
+          </label>
+          <label className="mt-3 block text-sm font-medium text-zinc-800">
+            From
+            <input
+              value={fromName}
+              onChange={(e) => {
+                nameTouched.current = true;
+                setFromName(e.target.value);
+              }}
+              maxLength={120}
+              placeholder="e.g. The Rao family"
+              className={cn(TEXTAREA, "mt-1")}
+            />
+          </label>
+        </details>
+      </section>
+
+      <div className="mt-5 grid gap-5 md:grid-cols-2">
+        {/* 2. Card */}
+        <section className={cn(STICKER, "min-w-0 p-4")}>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-zinc-900">Greeting card</h2>
+            {designs.length > 1 ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setDesignIndex((i) => i + 1)}
+                className={cn("rounded-full", PRESS)}
+              >
+                <RefreshCw className="size-4" />
+                Another design
+              </Button>
+            ) : null}
+          </div>
+          <div className="mt-3">
+            {template && design ? (
+              <GreetingCard
+                key={template.id}
+                design={design}
+                palette={template.theme.palette}
+                fonts={{ heading: template.theme.fonts.heading, body: template.theme.fonts.body }}
+                content={content}
+                art={template.theme.art ?? "plain"}
+                templateId={template.id}
+              />
+            ) : (
+              <div className="flex aspect-[4/5] items-center justify-center rounded-2xl bg-zinc-100">
+                <Loader2 className="size-5 animate-spin text-zinc-400" />
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* 3. Video */}
+        <section className={cn(STICKER, "min-w-0 p-4")}>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-zinc-900">Video greeting</h2>
+            <label className="flex items-center gap-2 text-sm text-zinc-800">
+              <input
+                type="checkbox"
+                checked={hindi}
+                onChange={(e) => {
+                  setHindi(e.target.checked);
+                  clearVideo();
+                }}
+                className="size-4 accent-violet-600"
+              />
+              Hindi voice
+            </label>
+          </div>
+          {videoUrl ? (
+            <div className="mt-3 space-y-3">
+              <video src={videoUrl} controls playsInline className="mx-auto max-h-[60vh] rounded-2xl" />
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  onClick={shareVideo}
+                  className={cn("min-h-11 rounded-full font-bold", INK.border, PRESS, HUES.emerald.solid)}
+                >
+                  <Share2 className="size-4" />
+                  Share video
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setClipIndex((i) => i + 1);
+                    clearVideo();
+                  }}
+                  className={cn("min-h-11 rounded-full", PRESS)}
+                >
+                  <RefreshCw className="size-4" />
+                  Another clip
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-3 space-y-3">
+              <p className="text-sm text-zinc-600">
+                Pandas celebrate while a warm voice reads your wishes. Ready in a few seconds.
+              </p>
+              <Button
+                type="button"
+                onClick={makeVideo}
+                disabled={making}
+                className={cn("min-h-11 rounded-full font-bold", INK.border, PRESS, HUES.violet.solid)}
+              >
+                {making ? <Loader2 className="size-4 animate-spin" /> : <Video className="size-4" />}
+                {making ? "Making your video…" : "Make the video"}
+              </Button>
+            </div>
+          )}
+          {videoError ? <p className="mt-2 text-sm font-medium text-red-600">{videoError}</p> : null}
+        </section>
+      </div>
+    </div>
+  );
+}
+

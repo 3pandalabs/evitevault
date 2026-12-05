@@ -535,6 +535,21 @@ host features".
   migration only if its journal `when` is later than the last applied one, so
   0014-0016 are deployed before 0017.
 
+## Quick share + ready-made wishes (2026-12-04)
+
+Minimum-effort greetings for WhatsApp. **Signed-in only** (Anil's call).
+
+- **Ready-made wishes** live in `web/src/lib/videoWishes.ts` (tested): per
+  occasion, a chip label, English card text (<=80, Latin only: the video font
+  has no Devanagari), English speech and a Hindi speech (<=200). Festival
+  starts on Happy Diwali. Used by the Video greeting page (prefills; once the
+  host edits, switching occasion/language never overwrites) and Quick share.
+- **Quick share** = `/dashboard/quick` (nav tab): occasion -> ready card
+  (unsaved `GreetingCard`, drawn + shared in the browser, "Another design")
+  and "Make the video" (existing `POST /make-video`, so it counts toward that
+  daily cap and appears in the Video greetings list). No API of its own.
+  Add an occasion: give it ideas in `videoWishes.ts` too.
+
 ## Not used here
 
 No Temporal, no native mobile app (`android/` is only a TWA shell), no Supabase. The hourly job above is deliberately
