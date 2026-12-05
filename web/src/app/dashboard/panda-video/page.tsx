@@ -7,6 +7,7 @@ import { ApiError } from "@/lib/api/browser";
 import { deletePandaVideo, getEvent, hostFetchBlob, hostFetch, presignDownload, type PandaVideoSummary } from "@/lib/api/host";
 import { animatedBgKey, PANDA_BG_SLUGS } from "@/lib/animatedBg";
 import { CATEGORY_LABELS } from "@/lib/templateCategories";
+import { ideaSpeech, pickIdea, wishIdeas } from "@/lib/videoWishes";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { HUES, INK, PRESS, STICKER } from "../palette";
@@ -54,9 +55,18 @@ function PandaVideoMaker() {
   const [category, setCategory] = useState("wedding");
   const [clip, setClip] = useState(PANDA_BG_SLUGS[0]);
   const [clipUrls, setClipUrls] = useState<{ cat: string; urls: Record<string, string> }>({ cat: "", urls: {} });
-  const [cardText, setCardText] = useState("");
+  // Starts filled with the occasion's first ready-made wish, so a host can make
+  // the video without typing; `custom` turns true once they edit the words (or
+  // they come from a saved video / an event), and from then on switching
+  // occasion or language never overwrites them.
+  const [ideaId, setIdeaId] = useState<string | null>(() => pickIdea("wedding")?.id ?? null);
+  const [custom, setCustom] = useState(false);
+  const [cardText, setCardText] = useState(() => pickIdea("wedding")?.card ?? "");
   const [fromName, setFromName] = useState("");
-  const [speakText, setSpeakText] = useState("");
+  const [speakText, setSpeakText] = useState(() => {
+    const i = pickIdea("wedding");
+    return i ? ideaSpeech(i, "en") : "";
+  });
   const [readCardText, setReadCardText] = useState(false);
   const [gender, setGender] = useState<(typeof GENDERS)[number]["id"]>("female");
   const [lang, setLang] = useState<(typeof LANGS)[number]["id"]>("en");
@@ -83,6 +93,26 @@ function PandaVideoMaker() {
   const voice = `${gender}_${lang}`;
   const rate = slow ? "slow" : "normal";
   const text = readCardText ? cardText : speakText;
+
+  function applyIdea(cat: string, id: string | null, l: string) {
+    const idea = pickIdea(cat, id);
+    setIdeaId(idea?.id ?? null);
+    setCardText(idea?.card ?? "");
+    setSpeakText(idea ? ideaSpeech(idea, l) : "");
+    setReadCardText(false);
+    setCustom(false);
+  }
+
+  function chooseCategory(c: string) {
+    setCategory(c);
+    if (!custom) applyIdea(c, null, lang);
+  }
+
+  function chooseLang(l: (typeof LANGS)[number]["id"]) {
+    setLang(l);
+    const idea = custom ? null : pickIdea(category, ideaId);
+    if (idea) setSpeakText(ideaSpeech(idea, l));
+  }
 
   useEffect(() => {
     hostFetch<{ voices: string[]; max_chars: number; card_text_max?: number; available: boolean }>("/voices")
@@ -118,6 +148,8 @@ function PandaVideoMaker() {
     setFromName(v.fromName ?? "");
     setSpeakText(v.speakText ?? "");
     setReadCardText(false);
+    setCustom(true);
+    setIdeaId(null);
     setEditingId(v.id);
     setError(null);
     if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
@@ -156,8 +188,10 @@ function PandaVideoMaker() {
         }).format(new Date(e.startsAt));
         const parts = [`Dear friends, you're warmly invited to ${e.title} on ${when}`];
         if (e.locationName) parts.push(`at ${e.locationName}`);
-        setCardText((prev) => prev || e.title);
-        setSpeakText((prev) => prev || `${parts.join(" ")}. We'd love to celebrate with you!`.slice(0, 300));
+        setCardText(e.title);
+        setSpeakText(`${parts.join(" ")}. We'd love to celebrate with you!`.slice(0, 300));
+        setCustom(true);
+        setIdeaId(null);
       })
       .catch(() => undefined);
   }, [eventId]);
@@ -305,7 +339,7 @@ function PandaVideoMaker() {
       <PageHeader
         eyebrow="Video"
         title="Video greeting"
-        description="Pick a clip, type your wishes, choose a voice — and get a video that reads them aloud, ready for WhatsApp."
+        description="Pick an occasion and your wishes are already written — tap Make my video and share it on WhatsApp. Change any words you like."
       />
 
       {!available ? (
@@ -324,7 +358,7 @@ function PandaVideoMaker() {
                 <button
                   key={c}
                   type="button"
-                  onClick={() => setCategory(c)}
+                  onClick={() => chooseCategory(c)}
                   className={cn(
                     "min-h-9 rounded-full border px-3 text-sm font-semibold",
                     PRESS,
@@ -373,11 +407,40 @@ function PandaVideoMaker() {
           {/* Text */}
           <section className={cn(STICKER, "p-4")}>
             <h2 className="text-sm font-bold text-zinc-900">2. Your wishes</h2>
+            {wishIdeas(category).length > 0 ? (
+              <>
+                <p className="mt-1 text-xs text-zinc-600">
+                  Already written for you — pick one, change any words, or just make the video.
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {wishIdeas(category).map((i) => (
+                    <button
+                      key={i.id}
+                      type="button"
+                      onClick={() => applyIdea(category, i.id, lang)}
+                      aria-pressed={!custom && ideaId === i.id}
+                      className={cn(
+                        "min-h-9 rounded-full border px-3 text-sm font-semibold",
+                        PRESS,
+                        !custom && ideaId === i.id
+                          ? cn(HUES.rose.solid, INK.border)
+                          : "border-zinc-200 bg-white text-zinc-800",
+                      )}
+                    >
+                      {i.label}
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : null}
             <label className="mt-3 block text-sm font-medium text-zinc-800">
               Text on the card <span className="font-normal text-zinc-500">(written onto the video — optional)</span>
               <textarea
                 value={cardText}
-                onChange={(e) => setCardText(e.target.value)}
+                onChange={(e) => {
+                  setCardText(e.target.value);
+                  setCustom(true);
+                }}
                 rows={2}
                 maxLength={cardMax * 2}
                 placeholder="You're invited to our wedding…"
@@ -393,6 +456,7 @@ function PandaVideoMaker() {
                 checked={readCardText}
                 onChange={(e) => {
                   setReadCardText(e.target.checked);
+                  setCustom(true);
                   if (e.target.checked) setSpeakText(cardText);
                 }}
                 className="size-4 accent-violet-600"
@@ -405,6 +469,7 @@ function PandaVideoMaker() {
                 value={text}
                 onChange={(e) => {
                   setSpeakText(e.target.value);
+                  setCustom(true);
                   if (readCardText) setReadCardText(false);
                 }}
                 rows={3}
@@ -449,7 +514,7 @@ function PandaVideoMaker() {
               ))}
               <select
                 value={lang}
-                onChange={(e) => setLang(e.target.value as (typeof LANGS)[number]["id"])}
+                onChange={(e) => chooseLang(e.target.value as (typeof LANGS)[number]["id"])}
                 aria-label="Voice language"
                 className="min-h-9 rounded-full border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800"
               >
