@@ -549,6 +549,11 @@ Minimum-effort greetings for WhatsApp. **Signed-in only** (Anil's call).
   and "Make the video" (existing `POST /make-video`, so it counts toward that
   daily cap and appears in the Video greetings list). No API of its own.
   Add an occasion: give it ideas in `videoWishes.ts` too.
+- **Send money too** (Quick share, optional): prefilled Venmo / Cash App /
+  PayPal pay links to the RECIPIENT's handle (`web/src/lib/sendMoney.ts`,
+  tested). The sender pays in their own app; we never hold or see money.
+  Stripe cash gifts stay event-only: greeting cash or gift cards need Stripe's
+  written OK first (`infra/plans/greeting-gift-cards.md`).
 
 ## Not used here
 
