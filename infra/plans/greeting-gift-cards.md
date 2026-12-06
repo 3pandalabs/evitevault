@@ -2,6 +2,11 @@
 
 Status: PLAN, not built. Written 2026-12-05. Owner: RsvpVault session.
 
+> **HARD BLOCKER (Anil, 2026-12-05):** nothing that sells gift cards or sends
+> cash with a greeting merges, deploys or gets switched on until Stripe AND the
+> provider approve in writing, even on a "merge and deploy all". Approvals
+> requested 2026-12-05. The free Venmo/Cash App/PayPal links are not affected.
+
 ## The idea
 
 A sender makes a greeting (card or video, e.g. via Quick share), taps
