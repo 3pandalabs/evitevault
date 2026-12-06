@@ -88,6 +88,25 @@ giftbit.com/terms, runa.io/terms-of-use-platform.
 
 About 2–3 days of build after approvals; approvals likely 1–3 weeks.
 
+## Option B: Stripe cash with a greeting (reuse cash gifts)
+
+Possible without a new provider. But the sender pays BEFORE the recipient has
+a connected account, so it needs **separate charges and transfers**: the money
+waits in our platform balance until the recipient signs up and finishes Express
+onboarding (ID + bank), then we transfer it. Auto-refund the sender if it is
+unclaimed after 30 days.
+
+Risks:
+- "Anyone sends money to anyone" reads as **peer-to-peer money
+  transmission**, which Stripe restricts. An event gift is more like a
+  wedding cash fund (Zola, Honeyfund).
+- Classic stolen card → accomplice claims fraud. The 7-day payout delay and
+  recipient KYC help.
+- Recipients drop off: few people give an SSN and bank details to claim $20.
+
+Ask Stripe in the SAME ticket as gift cards. If Stripe approves it, B may beat
+gift cards: no third party, and the pieces are already built.
+
 ## Meanwhile (free, no approvals)
 
 Quick share can offer **"Also send money directly"**: Venmo / Cash App /
