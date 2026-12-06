@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLink, Gift, Loader2, RefreshCw, Share2, Video } from "lucide-react";
+import { Check, Copy, ExternalLink, Gift, Loader2, RefreshCw, Share2, Video } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
@@ -8,7 +8,7 @@ import { hostFetchBlob, listTemplates, type Template } from "@/lib/api/host";
 import { PANDA_BG_SLUGS } from "@/lib/animatedBg";
 import { resolveCardDesign, type CardContent } from "@/lib/card/spec";
 import { CATEGORY_LABELS } from "@/lib/templateCategories";
-import { MONEY_AMOUNTS, MONEY_APPS, normaliseHandle, parseAmount, payLink, type MoneyApp } from "@/lib/sendMoney";
+import { MONEY_AMOUNTS, MONEY_APPS, normaliseHandle, parseAmount, parseContact, payLink, type MoneyApp } from "@/lib/sendMoney";
 import { ideaSpeech, pickIdea, wishIdeas } from "@/lib/videoWishes";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -372,11 +372,27 @@ export default function QuickSharePage() {
 function SendMoney({ note }: { note: string }) {
   const [app, setApp] = useState<MoneyApp>("venmo");
   const [handle, setHandle] = useState("");
+  // "username" = prefilled pay link; "contact" = they may not have the app:
+  // the sender pays their phone or email inside the app, which invites them.
+  const [mode, setMode] = useState<"username" | "contact">("username");
+  const [contact, setContact] = useState("");
+  const [copied, setCopied] = useState(false);
   const [amount, setAmount] = useState("21");
   const link = payLink(app, handle, amount, note);
   const handleBad = handle.trim() !== "" && !normaliseHandle(app, handle);
   const amountBad = amount.trim() !== "" && parseAmount(amount) === null;
   const appLabel = MONEY_APPS.find((a) => a.id === app)?.label ?? "";
+  const appHome = MONEY_APPS.find((a) => a.id === app)?.home ?? "";
+  const contactOk = parseContact(contact);
+  const contactBad = contact.trim() !== "" && !contactOk;
+  const amt = parseAmount(amount);
+
+  async function copyContact() {
+    if (!contactOk) return;
+    await navigator.clipboard.writeText(contactOk).catch(() => undefined);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
 
   return (
     <details className={cn(STICKER, "mt-5 p-4")}>
@@ -405,19 +421,57 @@ function SendMoney({ note }: { note: string }) {
           </button>
         ))}
       </div>
-      <label className="mt-3 block text-sm font-medium text-zinc-800">
-        Their {appLabel}
-        <input
-          value={handle}
-          onChange={(e) => setHandle(e.target.value)}
-          placeholder={MONEY_APPS.find((a) => a.id === app)?.placeholder}
-          autoCapitalize="none"
-          autoCorrect="off"
-          maxLength={60}
-          className={cn(TEXTAREA, "mt-1")}
-        />
-      </label>
-      {handleBad ? <p className="mt-1 text-xs font-semibold text-red-600">That doesn&apos;t look like a {appLabel} name.</p> : null}
+      {mode === "username" ? (
+        <>
+          <label className="mt-3 block text-sm font-medium text-zinc-800">
+            Their {appLabel}
+            <input
+              value={handle}
+              onChange={(e) => setHandle(e.target.value)}
+              placeholder={MONEY_APPS.find((a) => a.id === app)?.placeholder}
+              autoCapitalize="none"
+              autoCorrect="off"
+              maxLength={60}
+              className={cn(TEXTAREA, "mt-1")}
+            />
+          </label>
+          {handleBad ? (
+            <p className="mt-1 text-xs font-semibold text-red-600">That doesn&apos;t look like a {appLabel} name.</p>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => setMode("contact")}
+            className="mt-2 min-h-11 text-left text-sm font-semibold text-emerald-700 underline"
+          >
+            Don&apos;t know their {appLabel}, or they don&apos;t have it? Use their phone or email
+          </button>
+        </>
+      ) : (
+        <>
+          <label className="mt-3 block text-sm font-medium text-zinc-800">
+            Their phone or email
+            <input
+              value={contact}
+              onChange={(e) => setContact(e.target.value)}
+              placeholder="(201) 555-0123 or name@example.com"
+              autoCapitalize="none"
+              autoCorrect="off"
+              maxLength={120}
+              className={cn(TEXTAREA, "mt-1")}
+            />
+          </label>
+          {contactBad ? (
+            <p className="mt-1 text-xs font-semibold text-red-600">Enter a phone number or an email address.</p>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => setMode("username")}
+            className="mt-2 min-h-11 text-left text-sm font-semibold text-emerald-700 underline"
+          >
+            I know their {appLabel} username
+          </button>
+        </>
+      )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {MONEY_AMOUNTS.map((n) => (
           <button
@@ -446,22 +500,61 @@ function SendMoney({ note }: { note: string }) {
         </label>
       </div>
       {amountBad ? <p className="mt-1 text-xs font-semibold text-red-600">Use a whole dollar amount up to $2,000.</p> : null}
-      <a
-        href={link ?? undefined}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-disabled={!link}
-        onClick={(e) => {
-          if (!link) e.preventDefault();
-        }}
-        className={cn(
-          "mt-4 inline-flex min-h-11 items-center gap-2 rounded-full px-5 text-sm font-bold",
-          link ? cn(HUES.emerald.solid, INK.border, PRESS) : "cursor-not-allowed bg-zinc-100 text-zinc-500",
-        )}
-      >
-        <ExternalLink className="size-4" aria-hidden />
-        {link ? `Pay $${parseAmount(amount)} in ${appLabel}` : `Enter their ${appLabel} to pay`}
-      </a>
+      {mode === "username" ? (
+        <a
+          href={link ?? undefined}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-disabled={!link}
+          onClick={(e) => {
+            if (!link) e.preventDefault();
+          }}
+          className={cn(
+            "mt-4 inline-flex min-h-11 items-center gap-2 rounded-full px-5 text-sm font-bold",
+            link ? cn(HUES.emerald.solid, INK.border, PRESS) : "cursor-not-allowed bg-zinc-100 text-zinc-500",
+          )}
+        >
+          <ExternalLink className="size-4" aria-hidden />
+          {link ? `Pay $${amt} in ${appLabel}` : `Enter their ${appLabel} to pay`}
+        </a>
+      ) : (
+        <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-950">
+          <ol className="list-decimal space-y-1 pl-5">
+            <li>Copy their {contactOk ?? "phone or email"}.</li>
+            <li>Open {appLabel}, tap Pay or Send, paste it and send {amt ? `$${amt}` : "the amount"}.</li>
+            <li>
+              Not on {appLabel} yet? {appLabel} texts or emails them a link to claim it, so you don&apos;t need their
+              username.
+            </li>
+          </ol>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={copyContact}
+              disabled={!contactOk}
+              className={cn("min-h-11 rounded-full", PRESS)}
+            >
+              {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+              {copied ? "Copied" : "Copy"}
+            </Button>
+            <a
+              href={appHome}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={cn(
+                "inline-flex min-h-11 items-center gap-2 rounded-full px-5 text-sm font-bold",
+                HUES.emerald.solid,
+                INK.border,
+                PRESS,
+              )}
+            >
+              <ExternalLink className="size-4" aria-hidden />
+              Open {appLabel}
+            </a>
+          </div>
+        </div>
+      )}
     </details>
   );
 }

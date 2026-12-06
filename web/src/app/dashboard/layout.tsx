@@ -61,12 +61,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <Link href="/dashboard" className="inline-flex min-h-11 items-center text-lg font-semibold">
                 <WordmarkName />
               </Link>
-              <span className="hidden sm:inline">
+              <span className="hidden sm:inline md:hidden xl:inline">
                 <WordmarkTag />
               </span>
             </span>
-            <DashboardNav className="ml-4 hidden md:flex" />
-            <div className="ml-auto flex items-center gap-1">
+            {/* Shrinks and scrolls sideways rather than pushing Create / Sign out
+                off the row (it held six tabs from 2026-12-05). */}
+            <DashboardNav className="ml-2 hidden min-w-0 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] md:flex" />
+            <div className="ml-auto flex shrink-0 items-center gap-1">
               <CreateMenu />
               <button
                 type="button"
@@ -74,7 +76,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   clearTokens();
                   router.replace("/login");
                 }}
-                className="min-h-11 rounded-full px-3 text-sm font-semibold text-zinc-700 transition-colors hover:bg-zinc-100 hover:text-zinc-900"
+                className="min-h-11 whitespace-nowrap rounded-full px-3 text-sm font-semibold text-zinc-700 transition-colors hover:bg-zinc-100 hover:text-zinc-900"
               >
                 Sign out
               </button>
@@ -101,7 +103,7 @@ const NAV: { href: string; label: string; icon: typeof House; hue: Hue; match: s
   { href: "/dashboard/quick", label: "Quick share", icon: Send, hue: "emerald", match: ["/dashboard/quick"] },
   { href: "/dashboard/events", label: "Invitations", icon: CalendarDays, hue: KIND_HUE.invitation, match: ["/dashboard/events"] },
   { href: "/dashboard/greetings", label: "Greetings", icon: Mail, hue: KIND_HUE.greeting, match: ["/dashboard/greetings"] },
-  { href: "/dashboard/panda-video", label: "Video greetings", icon: Video, hue: "amber", match: ["/dashboard/panda-video"] },
+  { href: "/dashboard/panda-video", label: "Videos", icon: Video, hue: "amber", match: ["/dashboard/panda-video"] },
   { href: "/dashboard/account", label: "Account", icon: CircleUserRound, hue: KIND_HUE.account, match: ["/dashboard/account"] },
 ];
 
@@ -122,7 +124,7 @@ function DashboardNav({ className }: { className?: string }) {
             href={n.href}
             aria-current={on ? "page" : undefined}
             className={cn(
-              "my-1 inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border-2 md:my-0 px-3.5 text-sm font-semibold transition-colors",
+              "my-1 inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-2 md:my-0 px-3 text-sm font-semibold transition-colors",
               on ? cn(INK.border, h.sticker, INK.shadowSm) : "border-transparent text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900",
             )}
           >
