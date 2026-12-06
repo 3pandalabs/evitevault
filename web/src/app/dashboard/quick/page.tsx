@@ -168,6 +168,9 @@ export default function QuickSharePage() {
           rate: "normal",
           category,
           video: PANDA_BG_SLUGS[clipIndex % PANDA_BG_SLUGS.length],
+          // Festivals with their own panda clips (Holi, Eid...); the API
+          // falls back to the occasion's shared set when there are none yet.
+          occasion: ideaId ?? undefined,
           card_text: title.trim().slice(0, 80) || undefined,
           from_name: fromName.trim() || undefined,
         }),

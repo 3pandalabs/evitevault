@@ -19,6 +19,7 @@ import {
   ANIMATED_BG_VARIANTS,
   getObjectBytes,
   PANDA_BG_SLUGS,
+  PANDA_OCCASIONS,
   pandaVideoKey,
   pandaVideoPosterKey,
   pandaVideoResultKey,
@@ -50,6 +51,8 @@ const videoBody = voiceBody.extend({
   category: z.string().max(40),
   // One of the category's panda clips, with or without the .mp4 suffix.
   video: z.string().max(40),
+  // Optional festival with its own clip set (PANDA_OCCASIONS); unknown = ignored.
+  occasion: z.string().max(40).optional(),
   // Optional text written onto the video itself (narration covers the rest).
   card_text: z.string().max(CARD_TEXT_MAX).optional(),
   // The sender's own name (optional) — used by the share email's subject/sign-off.
@@ -109,7 +112,7 @@ export async function pandaVoiceRoutes(app: FastifyInstance) {
     });
 
     host.post("/make-video", { schema: { body: videoBody } }, async (req, reply) => {
-      const { text, voice, rate, category, video, card_text, from_name, music_volume } = req.body as z.infer<typeof videoBody>;
+      const { text, voice, rate, category, video, occasion, card_text, from_name, music_volume } = req.body as z.infer<typeof videoBody>;
       const voiceId = pandaVoiceId(voice);
       if (!voiceId) return reply.code(400).send({ error: "unknown_voice" });
       if (!text.trim()) return reply.code(400).send({ error: "empty_text" });
@@ -133,7 +136,11 @@ export async function pandaVoiceRoutes(app: FastifyInstance) {
         .where(and(eq(pandaVideos.hostId, req.userId!), gte(pandaVideos.createdAt, dayStart)));
       if (n >= PANDA_FREE_PER_DAY) return reply.code(429).send({ error: "free_daily_limit" });
 
-      const clip = await getObjectBytes(pandaVideoKey(cat, slug)).catch(() => null);
+      const occ = occasion?.toLowerCase();
+      const own = occ && PANDA_OCCASIONS.includes(occ)
+        ? await getObjectBytes(pandaVideoKey(occ, slug)).catch(() => null)
+        : null;
+      const clip = own ?? (await getObjectBytes(pandaVideoKey(cat, slug)).catch(() => null));
       if (!clip) return reply.code(404).send({ error: "video_not_found" });
 
       const voiceBytes = await pandaSpeak(voiceId, text, rate);
