@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normaliseHandle, parseAmount, payLink } from "./sendMoney";
+import { normaliseHandle, parseAmount, parseContact, payLink } from "./sendMoney";
 
 describe("send money links", () => {
   it("normalises what people paste", () => {
@@ -29,5 +29,13 @@ describe("send money links", () => {
     expect(payLink("paypal", "meerarao", 101, "")).toBe("https://paypal.me/meerarao/101USD");
     expect(payLink("venmo", "@meera-rao", 0, "")).toBeNull();
     expect(payLink("paypal", "bad handle", 11, "")).toBeNull();
+  });
+
+  it("accepts a phone or an email for the no-username path", () => {
+    expect(parseContact("(201) 555-0123")).toBe("2015550123");
+    expect(parseContact("+1 201 555 0123")).toBe("+12015550123");
+    expect(parseContact(" Meera@Example.com ")).toBe("meera@example.com");
+    expect(parseContact("12345")).toBeNull();
+    expect(parseContact("meera@")).toBeNull();
   });
 });

@@ -6,11 +6,22 @@
 
 export type MoneyApp = "venmo" | "cashapp" | "paypal";
 
-export const MONEY_APPS: { id: MoneyApp; label: string; placeholder: string }[] = [
-  { id: "venmo", label: "Venmo", placeholder: "@their-venmo" },
-  { id: "cashapp", label: "Cash App", placeholder: "$theircashtag" },
-  { id: "paypal", label: "PayPal", placeholder: "paypal.me/them" },
+// `home` opens the app / site's send screen for the "pay their phone or email"
+// path (no handle needed: the app itself invites a recipient who isn't on it).
+export const MONEY_APPS: { id: MoneyApp; label: string; placeholder: string; home: string }[] = [
+  { id: "venmo", label: "Venmo", placeholder: "@their-venmo", home: "https://venmo.com/" },
+  { id: "cashapp", label: "Cash App", placeholder: "$theircashtag", home: "https://cash.app/" },
+  { id: "paypal", label: "PayPal", placeholder: "paypal.me/them", home: "https://www.paypal.com/myaccount/transfer/homepage/pay" },
 ];
+
+/** A phone number (10-15 digits) or an email address, tidied; null if neither. */
+export function parseContact(raw: string): string | null {
+  const s = raw.trim();
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s)) return s.toLowerCase();
+  const digits = s.replace(/[^\d+]/g, "");
+  const n = digits.replace(/\D/g, "").length;
+  return n >= 10 && n <= 15 && /^\+?\d+$/.test(digits) ? digits : null;
+}
 
 /** Shagun-style amounts (ending in 1) first; any whole amount 1–2000 works. */
 export const MONEY_AMOUNTS = [11, 21, 51, 101];
