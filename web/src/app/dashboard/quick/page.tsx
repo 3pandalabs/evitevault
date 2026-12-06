@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, RefreshCw, Share2, Video } from "lucide-react";
+import { ExternalLink, Gift, Loader2, RefreshCw, Share2, Video } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
@@ -8,6 +8,7 @@ import { hostFetchBlob, listTemplates, type Template } from "@/lib/api/host";
 import { PANDA_BG_SLUGS } from "@/lib/animatedBg";
 import { resolveCardDesign, type CardContent } from "@/lib/card/spec";
 import { CATEGORY_LABELS } from "@/lib/templateCategories";
+import { MONEY_AMOUNTS, MONEY_APPS, normaliseHandle, parseAmount, payLink, type MoneyApp } from "@/lib/sendMoney";
 import { ideaSpeech, pickIdea, wishIdeas } from "@/lib/videoWishes";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -360,7 +361,108 @@ export default function QuickSharePage() {
           {videoError ? <p className="mt-2 text-sm font-medium text-red-600">{videoError}</p> : null}
         </section>
       </div>
+
+      <SendMoney note={title.trim()} />
     </div>
+  );
+}
+
+// Optional: pay the recipient directly in their money app. We only open a
+// prefilled link; the money never passes through RsvpVault.
+function SendMoney({ note }: { note: string }) {
+  const [app, setApp] = useState<MoneyApp>("venmo");
+  const [handle, setHandle] = useState("");
+  const [amount, setAmount] = useState("21");
+  const link = payLink(app, handle, amount, note);
+  const handleBad = handle.trim() !== "" && !normaliseHandle(app, handle);
+  const amountBad = amount.trim() !== "" && parseAmount(amount) === null;
+  const appLabel = MONEY_APPS.find((a) => a.id === app)?.label ?? "";
+
+  return (
+    <details className={cn(STICKER, "mt-5 p-4")}>
+      <summary className="flex cursor-pointer items-center gap-2 text-sm font-bold text-zinc-900">
+        <Gift className="size-4 text-emerald-600" aria-hidden />
+        Send money too (optional)
+      </summary>
+      <p className="mt-2 text-xs text-zinc-600">
+        You pay them directly in {appLabel || "your app"} — RsvpVault never touches the money. Then share your card or
+        video as usual.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {MONEY_APPS.map((a) => (
+          <button
+            key={a.id}
+            type="button"
+            onClick={() => setApp(a.id)}
+            aria-pressed={app === a.id}
+            className={cn(
+              "min-h-11 rounded-full border px-4 text-sm font-semibold",
+              PRESS,
+              app === a.id ? cn(HUES.emerald.solid, INK.border) : "border-zinc-200 bg-white text-zinc-800",
+            )}
+          >
+            {a.label}
+          </button>
+        ))}
+      </div>
+      <label className="mt-3 block text-sm font-medium text-zinc-800">
+        Their {appLabel}
+        <input
+          value={handle}
+          onChange={(e) => setHandle(e.target.value)}
+          placeholder={MONEY_APPS.find((a) => a.id === app)?.placeholder}
+          autoCapitalize="none"
+          autoCorrect="off"
+          maxLength={60}
+          className={cn(TEXTAREA, "mt-1")}
+        />
+      </label>
+      {handleBad ? <p className="mt-1 text-xs font-semibold text-red-600">That doesn&apos;t look like a {appLabel} name.</p> : null}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {MONEY_AMOUNTS.map((n) => (
+          <button
+            key={n}
+            type="button"
+            onClick={() => setAmount(String(n))}
+            aria-pressed={amount === String(n)}
+            className={cn(
+              "min-h-11 rounded-full border px-4 text-sm font-semibold",
+              PRESS,
+              amount === String(n) ? cn(HUES.amber.solid, INK.border) : "border-zinc-200 bg-white text-zinc-800",
+            )}
+          >
+            ${n}
+          </button>
+        ))}
+        <label className="flex items-center gap-1 text-sm text-zinc-800">
+          $
+          <input
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            inputMode="numeric"
+            aria-label="Amount in dollars"
+            className="min-h-11 w-24 rounded-full border border-zinc-200 bg-white px-3 text-sm"
+          />
+        </label>
+      </div>
+      {amountBad ? <p className="mt-1 text-xs font-semibold text-red-600">Use a whole dollar amount up to $2,000.</p> : null}
+      <a
+        href={link ?? undefined}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-disabled={!link}
+        onClick={(e) => {
+          if (!link) e.preventDefault();
+        }}
+        className={cn(
+          "mt-4 inline-flex min-h-11 items-center gap-2 rounded-full px-5 text-sm font-bold",
+          link ? cn(HUES.emerald.solid, INK.border, PRESS) : "cursor-not-allowed bg-zinc-100 text-zinc-500",
+        )}
+      >
+        <ExternalLink className="size-4" aria-hidden />
+        {link ? `Pay $${parseAmount(amount)} in ${appLabel}` : `Enter their ${appLabel} to pay`}
+      </a>
+    </details>
   );
 }
 
