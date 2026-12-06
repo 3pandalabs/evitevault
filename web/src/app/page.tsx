@@ -17,6 +17,7 @@ import {
   QrCode,
   SlidersHorizontal,
   Sparkles,
+  Video,
   Volume2,
 } from "lucide-react";
 import type { Metadata } from "next";
@@ -41,6 +42,10 @@ const FAQ: { q: string; a: string }[] = [
   {
     q: "Do my guests need an app or an account?",
     a: "No. An invitation is a web link — it opens in any browser, on any phone, with nothing to install and no sign-up. Only you, as the host, have an account.",
+  },
+  {
+    q: "WhatsApp has events now. Why use RsvpVault?",
+    a: "Keep using WhatsApp — RsvpVault is built to be shared there. What WhatsApp events don't do is the rest: an invitation designed like a real card, video greetings and greeting cards made in seconds, your own RSVP questions (meal choice, plus-one names), a waitlist, co-hosts, a what-to-bring list, a shared photo album, and your registry or Venmo, Cash App and PayPal on the invitation.",
   },
   {
     q: "What can I ask guests when they RSVP?",
@@ -199,7 +204,7 @@ export default function HomePage() {
           <div className="relative mx-auto grid w-full max-w-6xl items-center gap-14 px-6 pt-6 pb-20 lg:grid-cols-[1.05fr_1fr] lg:pt-12">
             <div>
               <p className="inline-flex items-center gap-2 rounded-full border border-amber-300/70 bg-white/70 px-3.5 py-1.5 text-xs font-semibold tracking-wide text-amber-800 uppercase backdrop-blur">
-                <Sparkles className="size-3.5" /> Digital invitations · RSVPs · Photos
+                <Sparkles className="size-3.5" /> Designer invitations · Video greetings · RSVPs
               </p>
               <h1 className="mt-6 text-5xl leading-[1.02] font-semibold tracking-tight text-zinc-900 sm:text-6xl lg:text-7xl">
                 Invites people{" "}
@@ -222,10 +227,10 @@ export default function HomePage() {
                   is the part hosts otherwise chase round a group chat for a week,
                   and nobody looking for it would guess an invitation product had it. */}
               <p className="mt-6 max-w-xl text-lg leading-8 text-zinc-600">
-                Design a digital invitation, share one link, and watch the RSVPs come in. When the
-                party&apos;s over, send the whole guest list a photo album so everyone&apos;s
-                pictures end up in one place — no app for your guests to install, no account for
-                them to create.
+                Design an invitation that looks like your event, send it on WhatsApp in one tap,
+                and watch the RSVPs come in. Make a festival video greeting or card in seconds,
+                and when the party&apos;s over, send everyone one photo album — no app for your
+                guests to install, no account for them to create.
               </p>
               <div className="mt-9 flex flex-wrap items-center gap-4">
                 <Link href="/login" className={btnDark}>
@@ -551,8 +556,13 @@ export default function HomePage() {
             </Tile>
             <Tile
               icon={QrCode}
-              title="Share it any way"
-              body="One link to copy, send by WhatsApp, SMS or email, or print as a QR code."
+              title="Made for WhatsApp"
+              body="One tap shares your invitation on WhatsApp with your card as the preview. SMS, email and a printable QR code work too."
+            />
+            <Tile
+              icon={Video}
+              title="Video greetings in seconds"
+              body="Pick an occasion — Happy Diwali, a birthday, a new baby — and a ready-made video or card is waiting, words included. Change anything, then share it."
             />
             <Tile
               icon={SlidersHorizontal}

@@ -42,13 +42,18 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
   // link and caches its own copy, so the expiry outlives the one request that
   // matters. Do not reuse this pattern for a URL a person is expected to keep.
   const previewImage = event.cardImageUrl ?? event.coverImageUrl;
+  // Without a description the WhatsApp preview is a bare title. Say when it is
+  // and what to do instead, so the bubble reads as an invitation.
+  const description =
+    event.description ??
+    `${formatEventDate(event.startsAt, event.timezone)} · ${formatEventTime(event.startsAt, event.timezone)} — tap to RSVP`;
 
   return {
     // Just the event name: the root layout's title template appends " — RsvpVault"
     // for us. Spelling the suffix out here too would render "Birthday — RsvpVault
     // — RsvpVault" in the tab and in every link preview.
     title: event.title,
-    description: event.description ?? undefined,
+    description,
     // A page-level openGraph replaces the root one wholesale, so the shared
     // fields (site name, type, url) are restated here. Falls back to the
     // generic /og.png share card when the event has no image of its own.
@@ -57,13 +62,13 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
       siteName: "RsvpVault by 3PandaLabs",
       url: `/e/${slug}`,
       title: event.title,
-      description: event.description ?? undefined,
+      description,
       images: previewImage ? [previewImage] : ["/og.png"],
     },
     twitter: {
       card: "summary_large_image",
       title: event.title,
-      description: event.description ?? undefined,
+      description,
       images: previewImage ? [previewImage] : ["/og.png"],
     },
     // An invitation is unlisted by design: the slug is the only credential, so
