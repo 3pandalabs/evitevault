@@ -103,10 +103,17 @@ export function ShareButtons({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
+      {/* WhatsApp is where most invitations travel, so it is the one solid
+          button; the rest stay outline. The link preview (card image, title,
+          date) comes from /e/[slug]'s Open Graph metadata. */}
       <a href={whatsappUrl(message, phone)} target="_blank" rel="noopener noreferrer">
-        <Button type="button" variant="outline" size={size}>
+        <Button
+          type="button"
+          size={size}
+          className="bg-[#25D366] font-semibold text-white hover:bg-[#1ebe5a]"
+        >
           <MessageCircle className="size-4" />
-          WhatsApp
+          Share on WhatsApp
         </Button>
       </a>
 
