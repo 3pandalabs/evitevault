@@ -50,6 +50,18 @@ export function clipAccentSoft(hex: string): string {
   return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
 }
 
+/**
+ * True for a bright clip (pale yellow, pastel, snow) where white text with a
+ * shadow washes out: the card then draws dark text with a white glow instead.
+ * Judged on the poster's average colour, the same value the accents use.
+ */
+export function isLightClip(hex: string | null | undefined): boolean {
+  if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) return false;
+  const n = parseInt(hex.slice(1), 16);
+  const luma = (((n >> 16) & 255) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114) / 255;
+  return luma > 0.62;
+}
+
 /** The clip for a stored choice, or null for an unknown category/slug. */
 export function findAnimatedBg(
   choice: { category: string; slug: string } | null | undefined,

@@ -21,7 +21,7 @@ import { CARD_SIZES, type CardContent, type CardDesign, type CardPalette } from 
 import { CoverArt } from "@/lib/coverArt";
 import { AnimatedOverlay } from "@/components/animated-overlay";
 import { AnimatedBackdrop } from "../animated-backdrop";
-import { animatedBgSeed } from "@/lib/animatedBg";
+import { animatedBgSeed, findAnimatedBg, isLightClip } from "@/lib/animatedBg";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 
@@ -254,6 +254,7 @@ export function GreetingCard({
   // replaced).
   const backdrop = animatedBg ?? null;
   const hasBackdrop = Boolean(backdrop);
+  const darkInk = isLightClip(findAnimatedBg(backdrop)?.accent);
 
   const redraw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -266,11 +267,11 @@ export function GreetingCard({
       canvas,
       { design, palette, fonts, content, assets },
       (cssWidth * dpr) / W,
-      { transparentBg: hasBackdrop, heroArt: artChosen },
+      { transparentBg: hasBackdrop, heroArt: artChosen, darkInk },
     );
     canvas.style.width = "100%";
     canvas.style.height = "auto";
-  }, [design, palette, fonts, content, assets, hasBackdrop, artChosen]);
+  }, [design, palette, fonts, content, assets, hasBackdrop, artChosen, darkInk]);
 
   useEffect(() => {
     redraw();

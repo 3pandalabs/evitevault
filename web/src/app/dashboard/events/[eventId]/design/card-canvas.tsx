@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CoverArt } from "@/lib/coverArt";
 import { AnimatedBackdrop } from "../../../animated-backdrop";
-import { animatedBgSeed } from "@/lib/animatedBg";
+import { animatedBgSeed, findAnimatedBg, isLightClip } from "@/lib/animatedBg";
 import { ensureCardFonts, loadImage, loadQrCode, rasterizeSvg } from "@/lib/card/assets";
 import { artRasterSize, drawCardToCanvas, photoOverflow, type CardAssets, type CardFonts } from "@/lib/card/render";
 import {
@@ -159,6 +159,7 @@ export function CardCanvas({
   // themselves are static. Same rule as the greeting preview.
   const backdrop = animatedBg ?? null;
   const hasBackdrop = Boolean(backdrop);
+  const darkInk = isLightClip(findAnimatedBg(backdrop)?.accent);
 
   // --- drawing --------------------------------------------------------------
 
@@ -177,11 +178,11 @@ export function CardCanvas({
       canvas,
       { design, palette, fonts, content, assets },
       (cssWidth * dpr) / W,
-      { transparentBg: hasBackdrop },
+      { transparentBg: hasBackdrop, darkInk },
     );
     canvas.style.width = "100%";
     canvas.style.height = "auto";
-  }, [design, palette, fonts, content, assets, hasBackdrop]);
+  }, [design, palette, fonts, content, assets, hasBackdrop, darkInk]);
 
   useEffect(() => {
     redraw();

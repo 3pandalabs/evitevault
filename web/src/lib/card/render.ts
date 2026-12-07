@@ -60,7 +60,7 @@ type Rect = { x: number; y: number; w: number; h: number };
 export function drawCard(
   ctx: CanvasRenderingContext2D,
   input: CardInput,
-  opts?: { transparentBg?: boolean; heroArt?: boolean },
+  opts?: { transparentBg?: boolean; heroArt?: boolean; darkInk?: boolean },
 ) {
   const { design, palette } = input;
   const { width: W, height: H } = CARD_SIZES[design.ratio];
@@ -141,8 +141,11 @@ export function drawCard(
   // actually left, not in the space a card without a QR code would have had.
   const footerH = footerHeight(input, W, H);
   const top = fullBleed ? H * 0.44 : noHero ? H * 0.1 : hero.y + hero.h + H * 0.045;
-  const lightInk = Boolean(opts?.transparentBg);
-  drawTextStack(ctx, input, { top, bottom: H - footerH, W, H }, lightInk);
+  // Over a bright clip (opts.darkInk) white text washes out: keep the
+  // palette's own dark ink and give it a white glow instead.
+  const glow = Boolean(opts?.transparentBg && opts?.darkInk && !fullBleed);
+  const lightInk = Boolean(opts?.transparentBg) && !glow;
+  drawTextStack(ctx, input, { top, bottom: H - footerH, W, H }, lightInk, glow);
   drawFooter(ctx, input, W, H, lightInk);
 }
 
@@ -596,6 +599,7 @@ function drawTextStack(
   input: CardInput,
   box: { top: number; bottom: number; W: number; H: number },
   lightInk: boolean,
+  glow = false,
 ) {
   const { design } = input;
   const { W, H } = box;
@@ -658,6 +662,9 @@ function drawTextStack(
   if (onPhoto) {
     ctx.shadowColor = "rgba(0,0,0,0.45)";
     ctx.shadowBlur = H * 0.012;
+  } else if (glow) {
+    ctx.shadowColor = "rgba(255,255,255,0.95)";
+    ctx.shadowBlur = H * 0.018;
   }
 
   for (const block of blocks) {
@@ -891,7 +898,7 @@ export function drawCardToCanvas(
   canvas: HTMLCanvasElement,
   input: CardInput,
   scale: number,
-  opts?: { transparentBg?: boolean; heroArt?: boolean },
+  opts?: { transparentBg?: boolean; heroArt?: boolean; darkInk?: boolean },
 ): void {
   const { width: W, height: H } = CARD_SIZES[input.design.ratio];
   canvas.width = Math.round(W * scale);
