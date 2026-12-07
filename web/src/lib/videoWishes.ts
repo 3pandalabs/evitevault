@@ -175,6 +175,27 @@ export const WISH_IDEAS: Record<string, WishIdea[]> = {
       speak: "Merry Christmas! Wishing you and your family a season full of love, joy and peace.",
       speakHi: "क्रिसमस की हार्दिक शुभकामनाएं! यह त्योहार आपके और आपके परिवार के लिए प्यार, खुशी और शांति लाए।",
     },
+    {
+      id: "hanukkah",
+      label: "Happy Hanukkah",
+      card: "Happy Hanukkah!",
+      speak: "Happy Hanukkah! May the lights of the menorah fill your home with warmth, joy and peace, all eight nights.",
+      speakHi: "हनुक्का की हार्दिक शुभकामनाएं! मेनोरा की रोशनी आठों रातें आपके घर को गर्माहट, खुशी और शांति से भर दे।",
+    },
+    {
+      id: "kwanzaa",
+      label: "Happy Kwanzaa",
+      card: "Happy Kwanzaa!",
+      speak: "Happy Kwanzaa! Wishing you and your family a season of unity, togetherness and joy, and a bright year ahead.",
+      speakHi: "क्वांज़ा की हार्दिक शुभकामनाएं! आपके और आपके परिवार के लिए एकता, अपनापन और खुशियों भरा मौसम हो, और आने वाला साल रोशन हो।",
+    },
+    {
+      id: "winter",
+      label: "Happy Holidays",
+      card: "Happy Holidays!",
+      speak: "Happy Holidays! Wishing you a cozy, peaceful season with the people you love, and a happy new year ahead.",
+      speakHi: "छुट्टियों की हार्दिक शुभकामनाएं! यह मौसम आपके अपनों के साथ सुकून और खुशियों से भरा हो, और नया साल शुभ हो।",
+    },
   ],
   newyear: [
     {

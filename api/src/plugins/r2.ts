@@ -140,7 +140,7 @@ export const PANDA_BG_SLUGS = ["panda-1", "panda-2", "panda-3", "panda-4", "pand
 // categories at templates/panda-video/<occasion>/panda-N.mp4. The category
 // (festival) still picks the music; a missing occasion clip falls back to the
 // category's clip, so a set can be uploaded at any time.
-export const PANDA_OCCASIONS = ["holi", "ganesh", "navratri", "rakhi", "eid"];
+export const PANDA_OCCASIONS = ["holi", "ganesh", "navratri", "rakhi", "eid", "hanukkah", "kwanzaa", "winter"];
 
 export const ANIMATED_BG_VARIANTS: Record<string, string[]> = {
   baby: ["balloon", "bunting-flowe", "nursery-sky", "pastel-rainbo", "watercolor-an"],

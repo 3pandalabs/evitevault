@@ -37,6 +37,9 @@ const IDEA_CLIP: Record<string, string> = {
   navratri: "rangoli-bloom",
   rakhi: "marigold-garlan",
   eid: "marigold-garlan",
+  hanukkah: "lantern-snow",
+  kwanzaa: "fireplace-stocking",
+  winter: "snow-globe",
 };
 
 /** The occasion's animated clips, the idea's best match first. */

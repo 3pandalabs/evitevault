@@ -251,7 +251,18 @@ function PandaVideoMaker() {
     try {
       const { blob, headers } = await hostFetchBlob("/make-video", {
         method: "POST",
-        body: JSON.stringify({ text, voice, rate, category, video: clip, card_text: cardText || undefined, from_name: fromName.trim() || undefined }),
+        body: JSON.stringify({
+          text,
+          voice,
+          rate,
+          category,
+          video: clip,
+          // Festivals with their own panda clips (Holi, Hanukkah...); the API
+          // falls back to the occasion's shared set when there are none yet.
+          occasion: custom ? undefined : (ideaId ?? undefined),
+          card_text: cardText || undefined,
+          from_name: fromName.trim() || undefined,
+        }),
       });
       if (resultUrl) URL.revokeObjectURL(resultUrl);
       resultBlob.current = blob;
