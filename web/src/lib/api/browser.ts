@@ -46,6 +46,13 @@ export type RsvpInput = {
   message?: string | null;
   // Answers to the host's custom questions, keyed by question id.
   answers?: Record<string, string>;
+  // Mailing address, only when the host asks for one (printed cards).
+  addressLine1?: string | null;
+  addressLine2?: string | null;
+  city?: string | null;
+  region?: string | null;
+  postalCode?: string | null;
+  country?: string | null;
   // Cloudflare Turnstile token. Only sent on the open-public RSVP path (no
   // invite token); the API only checks it there.
   "cf-turnstile-response"?: string;

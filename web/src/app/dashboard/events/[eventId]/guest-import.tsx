@@ -78,7 +78,7 @@ export function GuestImport({
 
   return (
     <ExtraPanel title="Import from a file" icon={FileUp} hue={EXTRA_HUE.import} description="A CSV from a spreadsheet or Google Contacts.">
-      <p className="mb-4 text-sm text-zinc-500">Google Contacts: Export → Google CSV. Columns: name (or first/last), email, phone.</p>
+      <p className="mb-4 text-sm text-zinc-500">Google Contacts: Export → Google CSV. Columns: name (or first/last), email, phone. Optional: address, city, state, zip.</p>
       <input ref={input} type="file" accept=".csv,text/csv,text/plain" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
       <Button variant="outline" size="sm" className="rounded-full" onClick={() => input.current?.click()}>
         <Upload className="size-4" /> Choose a CSV file
@@ -124,6 +124,14 @@ export function GuestImport({
                 ))}
               </ul>
             </details>
+          ) : null}
+          {preview.hasAddressColumns ? (
+            <p className="text-xs text-zinc-500">
+              {preview.rows.filter((r) => r.addressLine1).length} with a mailing address.
+              {preview.badAddress?.length
+                ? ` Address left out on line${preview.badAddress.length === 1 ? "" : "s"} ${preview.badAddress.slice(0, 10).join(", ")}${preview.badAddress.length > 10 ? "…" : ""} (incomplete or not US); the guest is still added.`
+                : ""}
+            </p>
           ) : null}
           <p className="text-xs text-zinc-500">
             Guests with an email are sent their invitation, like adding them by hand. Past today&apos;s email limit, the rest go out automatically over the next days.

@@ -13,6 +13,14 @@ import { mailerConfigured } from "../lib/mailer.js";
 import { loadManagedEvent } from "../lib/eventAccess.js";
 import { eventGuestCap } from "../lib/upgrades/access.js";
 import { guestCapExceeded } from "../lib/upgrades/policy.js";
+import {
+  addressFieldsSchema,
+  fromBody,
+  guestAddressColumns,
+  mentionsAddress,
+  normalizeUsAddress,
+  type UsAddress,
+} from "../lib/print/address.js";
 
 const eventParams = z.object({ eventId: z.string().uuid() });
 const guestParams = eventParams.extend({ guestId: z.string().uuid() });
@@ -21,6 +29,9 @@ const guestInput = z.object({
   name: z.string().min(1).max(200),
   email: z.string().email().max(320).nullish(),
   phone: z.string().max(40).nullish(),
+  // Mailing address for printed cards (migration 0025). Optional; all blank
+  // or a complete US address (lib/print/address.ts). Host-only data.
+  ...addressFieldsSchema,
 });
 
 const guestPatch = z.object({
@@ -33,6 +44,9 @@ const guestPatch = z.object({
   plusOnes: z.number().int().min(0).max(20).optional(),
   dietaryNotes: z.string().max(1000).nullish(),
   message: z.string().max(2000).nullish(),
+  // Any address field present = the address is being edited: merged over the
+  // stored one, then it must be blank (clears it) or complete.
+  ...addressFieldsSchema,
 });
 
 export async function guestRoutes(app: FastifyInstance) {
@@ -96,24 +110,35 @@ export async function guestRoutes(app: FastifyInstance) {
       const event = await loadManagedEvent(eventId, req.userId!, reply);
       if (!event) return;
 
+      // Mailing addresses: blank, or complete and valid. A bad one refuses the
+      // request (naming the row) rather than storing half an address.
+      const addresses: (UsAddress | null)[] = [];
+      for (const [index, g] of input.entries()) {
+        const r = normalizeUsAddress(fromBody(g));
+        if (!r.ok) return reply.code(400).send({ error: r.error, index });
+        addresses.push(r.address);
+      }
+
       // Dedupe within the request too. The uq_guests_event_email index catches
       // collisions against existing rows, but a single INSERT containing the
       // same address twice raises "ON CONFLICT DO UPDATE command cannot affect
       // row a second time" — a 500 for what is really a paste with a duplicate.
       const seen = new Set<string>();
       const values = input
-        .filter((g) => {
+        .map((g, i) => ({ g, address: addresses[i] }))
+        .filter(({ g }) => {
           if (!g.email) return true;
           const key = g.email.toLowerCase();
           if (seen.has(key)) return false;
           seen.add(key);
           return true;
         })
-        .map((g) => ({
+        .map(({ g, address }) => ({
           eventId,
           name: g.name,
           email: g.email?.toLowerCase() ?? null,
           phone: g.phone ?? null,
+          ...guestAddressColumns(address),
           // Never stamped here, whatever `markInvited` says. invitedAt means
           // "mail reached this person", and at insert time nothing has been
           // attempted: the event may be a draft (which sends nothing at all),
@@ -292,10 +317,36 @@ export async function guestRoutes(app: FastifyInstance) {
 
       const statusChanged = body.rsvpStatus !== undefined && body.rsvpStatus !== existing.rsvpStatus;
 
+      const { addressLine1, addressLine2, city, region, postalCode, country, ...rest } = body;
+      let addressCols: Partial<ReturnType<typeof guestAddressColumns>> = {};
+      if (mentionsAddress(body)) {
+        const r = normalizeUsAddress({
+          line1: addressLine1 === undefined ? existing.addressLine1 : addressLine1,
+          line2: addressLine2 === undefined ? existing.addressLine2 : addressLine2,
+          city: city === undefined ? existing.city : city,
+          region: region === undefined ? existing.region : region,
+          postalCode: postalCode === undefined ? existing.postalCode : postalCode,
+          country: country === undefined ? existing.country : country,
+        });
+        if (!r.ok) return reply.code(400).send({ error: r.error });
+        const a = r.address;
+        const unchanged =
+          a !== null &&
+          existing.country === "US" &&
+          a.line1 === existing.addressLine1 &&
+          a.line2 === existing.addressLine2 &&
+          a.city === existing.city &&
+          a.region === existing.region &&
+          a.postalCode === existing.postalCode;
+        // Unchanged: keep an earlier deliverability check; otherwise clear it.
+        if (!unchanged) addressCols = guestAddressColumns(a);
+      }
+
       const [updated] = await db
         .update(guests)
         .set({
-          ...body,
+          ...rest,
+          ...addressCols,
           email: body.email === undefined ? undefined : body.email?.toLowerCase() ?? null,
           respondedAt: statusChanged && body.rsvpStatus !== "pending" ? new Date() : undefined,
           // A host moving a waitlisted guest by hand settles their request

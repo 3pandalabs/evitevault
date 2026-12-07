@@ -274,6 +274,9 @@ export const events = pgTable(
     // pasted photoAlbumUrl link above.
     albumEnabled: boolean("album_enabled").notNull().default(false),
     albumGuestUploads: boolean("album_guest_uploads").notNull().default(true),
+    // Printed cards (migration 0025): the RSVP form asks guests for a mailing
+    // address. Off by default; the address is optional for the guest.
+    askMailingAddress: boolean("ask_mailing_address").notNull().default(false),
 
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -347,6 +350,20 @@ export const guests = pgTable(
     // Why they are waitlisted: 'capacity' | 'approval'.
     waitlistReason: text("waitlist_reason"),
     approvalNotifiedAt: timestamp("approval_notified_at", { withTimezone: true }),
+
+    // --- Mailing address (migration 0025, printed cards) ---
+    // Host-only: returned by the host guest routes and the CSV export, NEVER
+    // by a public route (toPublicEvent does not read them). Used only to mail
+    // a card the host orders. country is ISO-2; null until an address is set.
+    addressLine1: text("address_line1"),
+    addressLine2: text("address_line2"),
+    city: text("city"),
+    region: text("region"),
+    postalCode: text("postal_code"),
+    country: text("country"),
+    // Set by the address check (a later PR); cleared whenever the address changes.
+    addressVerifiedAt: timestamp("address_verified_at", { withTimezone: true }),
+    addressDeliverable: boolean("address_deliverable"),
 
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -937,3 +954,22 @@ export const entitlements = pgTable(
 );
 
 export type Entitlement = typeof entitlements.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Printed cards (migration 0025): the host's own postal address, one row per
+// user. Where ship-to-host print orders go; never shown to guests.
+export const hostAddresses = pgTable("host_addresses", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  line1: text("line1").notNull(),
+  line2: text("line2"),
+  city: text("city").notNull(),
+  region: text("region").notNull(),
+  postalCode: text("postal_code").notNull(),
+  country: text("country").notNull().default("US"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type HostAddress = typeof hostAddresses.$inferSelect;

@@ -7,6 +7,7 @@ import { getGiftAccount, openGiftDashboard, type GiftAccount } from "@/lib/api/h
 import { Button } from "@/components/ui/button";
 import { useMe } from "../me-context";
 import { PageHeader, PageSpinner, Panel } from "../ui";
+import { HostAddressPanel } from "./host-address";
 
 const PAYOUT_STATUS: Record<GiftAccount["status"], { label: string; body: string; tone: string }> = {
   none: {
@@ -105,6 +106,8 @@ export default function AccountPage() {
             <p className="text-sm text-zinc-500">Couldn&apos;t load your details.</p>
           )}
         </Panel>
+
+        <HostAddressPanel />
 
         {/* Cash gifts only: CASH_GIFTS is decided by the API (/auth/me). */}
         {giftsOn ? (

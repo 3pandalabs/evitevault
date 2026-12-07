@@ -119,6 +119,13 @@ export default function PrivacyPage() {
             us.
           </li>
           <li>
+            <strong>Printed mail (optional):</strong> a guest&apos;s mailing address, if the host enters it, imports
+            it, or asks for it on the RSVP form (where it is always optional), and a host&apos;s own mailing address if
+            they save one. Addresses are used only to mail printed cards the host orders, and are shared only with the
+            print company fulfilling that order. Only the host and their co-hosts see a guest&apos;s address; it is
+            never shown on the invitation page.
+          </li>
+          <li>
             <strong>Delivery records:</strong> when an invitation email was sent, and when the guest first and last
             opened their invitation.
           </li>

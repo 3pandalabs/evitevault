@@ -4,8 +4,18 @@ import { z } from "zod";
 import { requireAuth } from "../auth/plugin.js";
 import { verifySecret } from "../auth/password.js";
 import { db } from "../db/index.js";
-import { eventTemplates, events, gifts, greetings, passwordResetTokens, sessions, users } from "../db/schema.js";
+import {
+  eventTemplates,
+  events,
+  gifts,
+  greetings,
+  hostAddresses,
+  passwordResetTokens,
+  sessions,
+  users,
+} from "../db/schema.js";
 import { rateLimiter } from "../lib/rateLimit.js";
+import { addressFieldsSchema, fromBody, normalizeUsAddress } from "../lib/print/address.js";
 import { deleteEventObjects, deleteGreetingObjects, deletePandaVideoObjects } from "../plugins/r2.js";
 
 // Self-serve account deletion (the web's /delete-account page).
@@ -30,7 +40,69 @@ import { deleteEventObjects, deleteGreetingObjects, deletePandaVideoObjects } fr
 // password confirmation.
 const attempts = rateLimiter(5, 15 * 60_000);
 
+const hostAddressBody = z.object({
+  name: z.string().max(200).nullish(),
+  ...addressFieldsSchema,
+});
+
+function toHostAddressView(row: typeof hostAddresses.$inferSelect | undefined) {
+  if (!row) return { address: null };
+  return {
+    address: {
+      name: row.name,
+      addressLine1: row.line1,
+      addressLine2: row.line2,
+      city: row.city,
+      region: row.region,
+      postalCode: row.postalCode,
+      country: row.country,
+      updatedAt: row.updatedAt,
+    },
+  };
+}
+
 export async function accountRoutes(app: FastifyInstance) {
+  // The host's own postal address (printed cards, migration 0025): where
+  // ship-to-host orders go. Only ever the caller's own row.
+  app.get("/me/address", { preHandler: requireAuth }, async (req) => {
+    const [row] = await db.select().from(hostAddresses).where(eq(hostAddresses.userId, req.userId!)).limit(1);
+    return toHostAddressView(row);
+  });
+
+  // All blank = delete it. Otherwise a name and a complete US address.
+  app.put(
+    "/me/address",
+    { preHandler: requireAuth, schema: { body: hostAddressBody } },
+    async (req, reply) => {
+      const me = req.userId!;
+      const body = req.body as z.infer<typeof hostAddressBody>;
+      const r = normalizeUsAddress(fromBody(body));
+      if (!r.ok) return reply.code(400).send({ error: r.error });
+      if (!r.address) {
+        await db.delete(hostAddresses).where(eq(hostAddresses.userId, me));
+        return { address: null };
+      }
+      const name = (body.name ?? "").replace(/\s+/g, " ").trim();
+      if (!name) return reply.code(400).send({ error: "name_required" });
+      const values = {
+        name,
+        line1: r.address.line1,
+        line2: r.address.line2,
+        city: r.address.city,
+        region: r.address.region,
+        postalCode: r.address.postalCode,
+        country: r.address.country,
+        updatedAt: new Date(),
+      };
+      const [row] = await db
+        .insert(hostAddresses)
+        .values({ userId: me, ...values })
+        .onConflictDoUpdate({ target: hostAddresses.userId, set: values })
+        .returning();
+      return toHostAddressView(row);
+    },
+  );
+
   app.post(
     "/me/delete",
     {
@@ -88,6 +160,7 @@ export async function accountRoutes(app: FastifyInstance) {
           .where(eq(greetings.hostId, me))
           .returning({ id: greetings.id });
         await tx.delete(eventTemplates).where(eq(eventTemplates.createdBy, me));
+        await tx.delete(hostAddresses).where(eq(hostAddresses.userId, me));
         await tx.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, me));
         await tx.delete(sessions).where(eq(sessions.userId, me));
         await tx.delete(users).where(eq(users.id, me));

@@ -168,6 +168,7 @@ export type EventSummary = {
   datePollStatus?: "open" | "closed" | null;
   albumEnabled?: boolean;
   albumGuestUploads?: boolean;
+  askMailingAddress?: boolean;
 };
 
 export type RsvpQuestion = {
@@ -201,6 +202,25 @@ export type GuestRow = {
   inviteToken: string;
   respondedAt: string | null;
   firstViewedAt: string | null;
+  // Mailing address for printed cards (migration 0025). Host-only.
+  addressLine1?: string | null;
+  addressLine2?: string | null;
+  city?: string | null;
+  region?: string | null;
+  postalCode?: string | null;
+  country?: string | null;
+  addressVerifiedAt?: string | null;
+  addressDeliverable?: boolean | null;
+};
+
+/** The six address fields the API accepts (lib/print/address.ts there). */
+export type MailingAddress = {
+  addressLine1: string | null;
+  addressLine2: string | null;
+  city: string | null;
+  region: string | null;
+  postalCode: string | null;
+  country?: string | null;
 };
 
 export type Analytics = {
@@ -293,6 +313,7 @@ export type EventInput = {
   potluckEnabled?: boolean;
   albumEnabled?: boolean;
   albumGuestUploads?: boolean;
+  askMailingAddress?: boolean;
   // An empty object clears every override and restores the design's own look.
   themeOverrides?: ThemeOverrides | null;
 };
@@ -619,7 +640,7 @@ export const getAnalytics = (id: string) => hostFetch<Analytics>(`/events/${id}/
 
 export const addGuests = (
   id: string,
-  guests: { name: string; email?: string | null; phone?: string | null }[],
+  guests: ({ name: string; email?: string | null; phone?: string | null } & Partial<MailingAddress>)[],
   opts: { sendInvites?: boolean } = {},
 ) =>
   hostFetch<{
@@ -694,6 +715,12 @@ export async function downloadGuestCsv(eventId: string, slug: string) {
 // is re-confirmed server-side; 403 `wrong_password` means it didn't match.
 export const deleteAccount = (password: string) =>
   hostFetch<void>("/me/delete", { method: "POST", body: JSON.stringify({ password }) });
+
+// The host's own postal address (printed cards). All blank deletes it.
+export type HostAddress = MailingAddress & { name: string; updatedAt?: string };
+export const getHostAddress = () => hostFetch<{ address: HostAddress | null }>("/me/address");
+export const saveHostAddress = (a: MailingAddress & { name: string }) =>
+  hostFetch<{ address: HostAddress | null }>("/me/address", { method: "PUT", body: JSON.stringify(a) });
 
 // --- Video invites (paid; off unless the API has VIDEO_INVITES=on) ----------
 
