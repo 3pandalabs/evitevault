@@ -6,6 +6,7 @@
 // picker — this page exists to show the moving version of the card the
 // emailed attachment flattened, and nothing else.
 
+import { findAnimatedBg, isLightClip } from "@/lib/animatedBg";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Template, ThemeOverrides } from "@/lib/api/host";
 import { ensureCardFonts, loadImage, rasterizeSvg } from "@/lib/card/assets";
@@ -56,6 +57,7 @@ export function GreetingView({
   // Whether the card draws over a moving backdrop — drives the renderer's
   // transparent fill + light ink, same as the preview.
   const animated = Boolean(animatedBackgroundUrl);
+  const darkInk = animated && isLightClip(findAnimatedBg(themeOverrides?.animatedBg)?.accent);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const artHostRef = useRef<HTMLDivElement>(null);
   const [artImg, setArtImg] = useState<HTMLImageElement | null>(null);
@@ -158,12 +160,12 @@ export function GreetingView({
       canvas,
       { design, palette, fonts, content, assets: { photo: photoImg, art: artImg, qr: null } },
       (cssWidth * dpr) / W,
-      { transparentBg: animated, heroArt: Boolean(themeOverrides?.art) },
+      { transparentBg: animated, heroArt: Boolean(themeOverrides?.art), darkInk },
     );
     canvas.style.width = "100%";
     canvas.style.height = "auto";
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [title, message, hostDisplayName, animated, artImg, photoImg, themeKey]);
+  }, [title, message, hostDisplayName, animated, artImg, photoImg, themeKey, darkInk]);
 
   useEffect(() => {
     redraw();
