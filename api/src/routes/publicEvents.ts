@@ -27,6 +27,8 @@ import { eventEndsAt, hasEventEnded } from "../lib/eventTime.js";
 import { buildIcs, googleCalendarUrl, outlookCalendarUrl } from "../lib/ics.js";
 import { cleanAnswers, parseQuestions } from "../lib/features/questions.js";
 import { decideRsvp } from "../lib/features/rsvpRules.js";
+import { eventGuestCap } from "../lib/upgrades/access.js";
+import { guestCapExceeded } from "../lib/upgrades/policy.js";
 import { publicExtras } from "./publicExtras.js";
 import { buildRsvpConfirmationEmail } from "../lib/emails/rsvpConfirmation.js";
 import { mailerConfigured, sendMail } from "../lib/mailer.js";
@@ -584,6 +586,20 @@ export async function publicEventRoutes(app: FastifyInstance) {
           .limit(1);
         if (clash) {
           return reply.code(409).send({ error: "already_invited" });
+        }
+      }
+
+      // Free guest cap (PAID_UPGRADES on for the host, event not upgraded):
+      // an open RSVP is a new guest row, so it can't take the list past the
+      // cap. Invited guests answering with their token are never affected.
+      const cap = await eventGuestCap(event);
+      if (cap !== null) {
+        const [{ n }] = await db
+          .select({ n: sql<number>`count(*)::int` })
+          .from(guests)
+          .where(eq(guests.eventId, event.id));
+        if (guestCapExceeded({ existing: n, adding: 1, cap, upgraded: false })) {
+          return reply.code(409).send({ error: "guest_list_full" });
         }
       }
 

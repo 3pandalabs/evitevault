@@ -30,6 +30,9 @@ const CHOICES: { value: Status; label: string; icon: typeof Check }[] = [
 
 const ERROR_COPY: Record<string, string> = {
   at_capacity: "This event just reached capacity.",
+  // Free guest cap (paid upgrades): the host's list is full for open replies.
+  guest_list_full:
+    "This invitation's guest list is full, so new replies can't be added. Please contact the host directly.",
   rsvp_closed: "RSVPs for this event have closed.",
   // The tab was open across the end of the event and the answer arrived too
   // late. Says what happened rather than "try again", which would be a lie.

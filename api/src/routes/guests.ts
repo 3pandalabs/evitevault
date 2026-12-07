@@ -11,6 +11,8 @@ import {
 } from "../lib/invitations.js";
 import { mailerConfigured } from "../lib/mailer.js";
 import { loadManagedEvent } from "../lib/eventAccess.js";
+import { eventGuestCap } from "../lib/upgrades/access.js";
+import { guestCapExceeded } from "../lib/upgrades/policy.js";
 
 const eventParams = z.object({ eventId: z.string().uuid() });
 const guestParams = eventParams.extend({ guestId: z.string().uuid() });
@@ -119,6 +121,23 @@ export async function guestRoutes(app: FastifyInstance) {
           // below, from the send result. See markInvited's own comment.
           invitedAt: null,
         }));
+
+      // Free guest cap (PAID_UPGRADES on for the OWNER, event not upgraded):
+      // counted against the rows that would really be new. Re-pasting an
+      // address already on the list adds nothing, so it never trips the cap,
+      // and guests already over the cap stay (grandfathered).
+      const cap = await eventGuestCap(event);
+      if (cap !== null) {
+        const existingRows = await db
+          .select({ email: guests.email })
+          .from(guests)
+          .where(eq(guests.eventId, eventId));
+        const known = new Set(existingRows.map((g) => g.email?.toLowerCase()).filter(Boolean));
+        const adding = values.filter((v) => !v.email || !known.has(v.email)).length;
+        if (guestCapExceeded({ existing: existingRows.length, adding, cap, upgraded: false })) {
+          return reply.code(402).send({ error: "guest_cap", cap, current: existingRows.length });
+        }
+      }
 
       const inserted = await db
         .insert(guests)

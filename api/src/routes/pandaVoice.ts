@@ -11,6 +11,8 @@ import { buildPandaVideoEmail } from "../lib/emails/pandaVideo.js";
 import { mergeSentRecipients } from "../lib/greetingRecipients.js";
 import { mailerConfigured } from "../lib/mailer.js";
 import { sendGuestMail } from "../lib/testMode/index.js";
+import { hostHas, paidUpgradesOn } from "../lib/upgrades/access.js";
+import { PANDA_FREE_PER_DAY, pandaDailyCap } from "../lib/upgrades/policy.js";
 import { ffmpegAvailable } from "../lib/videoInvites/compose.js";
 import { CARD_TEXT_MAX, composeVoiceoverVideo, musicPath } from "../lib/pandaVoice/compose.js";
 import { edgeTtsAvailable, pandaSpeak, PANDA_RATES, type PandaRate } from "../lib/pandaVoice/tts.js";
@@ -38,8 +40,11 @@ import {
 
 // Exports cost a few seconds of ffmpeg CPU each and are free, so they are
 // capped per host per UTC day (429 free_daily_limit), like free Simple
-// video invites — generous for a host, boring for a loop.
-export const PANDA_FREE_PER_DAY = 10;
+// video invites — generous for a host, boring for a loop. With PAID_UPGRADES
+// on for the host and an active Festival pack the cap is 100/day (fair use,
+// lib/upgrades); over that the error is `daily_limit`, not the free one, so
+// the web doesn't offer a pack the host already has.
+export { PANDA_FREE_PER_DAY };
 
 const voiceBody = z.object({
   text: z.string().min(1).max(PANDA_MAX_CHARS),
@@ -134,7 +139,11 @@ export async function pandaVoiceRoutes(app: FastifyInstance) {
         .select({ n: sql<number>`count(*)::int` })
         .from(pandaVideos)
         .where(and(eq(pandaVideos.hostId, req.userId!), gte(pandaVideos.createdAt, dayStart)));
-      if (n >= PANDA_FREE_PER_DAY) return reply.code(429).send({ error: "free_daily_limit" });
+      if (n >= PANDA_FREE_PER_DAY) {
+        const pack = (await paidUpgradesOn(req.userId!)) && (await hostHas(req.userId!, "festival_pack"));
+        if (!pack) return reply.code(429).send({ error: "free_daily_limit" });
+        if (n >= pandaDailyCap(true)) return reply.code(429).send({ error: "daily_limit" });
+      }
 
       const occ = occasion?.toLowerCase();
       const own = occ && PANDA_OCCASIONS.includes(occ)

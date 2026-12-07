@@ -17,6 +17,7 @@ import { GreetingCard } from "../greetings/greeting-card";
 import { useMe } from "../me-context";
 import { HUES, INK, PRESS, STICKER } from "../palette";
 import { PageHeader } from "../ui";
+import { FestivalPackCard } from "../upgrade-card";
 
 // Quick share: the minimum-effort path. Tap an occasion and a wish — a card
 // and a video greeting are ready with the words already written; Share opens
@@ -78,6 +79,7 @@ export default function QuickSharePage() {
   const [videoId, setVideoId] = useState<string | null>(null);
   const videoBlob = useRef<Blob | null>(null);
   const [videoError, setVideoError] = useState<string | null>(null);
+  const [dailyCapHit, setDailyCapHit] = useState(false);
 
   useEffect(() => {
     listTemplates()
@@ -182,12 +184,17 @@ export default function QuickSharePage() {
       setVideoUrl(URL.createObjectURL(blob));
       setVideoId(headers.get("x-panda-video-id"));
     } catch (err) {
+      // The free daily cap also offers the Festival pack (renders nothing
+      // unless paid upgrades are on for this account).
+      if (err instanceof ApiError && err.code === "free_daily_limit") setDailyCapHit(true);
       setVideoError(
         err instanceof ApiError && err.status === 503
           ? "The voiceover service isn't available right now."
-          : err instanceof ApiError && err.status === 429
-            ? "You've made today's free videos — more tomorrow!"
-            : "Couldn't make the video. Please try again.",
+          : err instanceof ApiError && err.code === "daily_limit"
+            ? "You've made today's videos — more tomorrow!"
+            : err instanceof ApiError && err.status === 429
+              ? "You've made today's free videos — more tomorrow!"
+              : "Couldn't make the video. Please try again.",
       );
     } finally {
       setMaking(false);
@@ -435,6 +442,11 @@ export default function QuickSharePage() {
             </div>
           )}
           {videoError ? <p className="mt-2 text-sm font-medium text-red-600">{videoError}</p> : null}
+          {dailyCapHit ? (
+            <div className="mt-3">
+              <FestivalPackCard returnPath="/dashboard/quick" />
+            </div>
+          ) : null}
         </section>
       </div>
 

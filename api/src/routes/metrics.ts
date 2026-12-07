@@ -55,6 +55,8 @@ type CountsRow = {
   gift_volume_cents: number;
   gift_platform_fee_cents: number;
   gift_hosts_ready: number;
+  upgrades_active: number;
+  upgrade_revenue_cents: number;
 };
 
 type DatabaseRow = {
@@ -115,7 +117,15 @@ export async function metricsRoutes(app: FastifyInstance) {
         (select count(*) from gifts where not test_mode and status = 'disputed')::int as gifts_disputed,
         (select coalesce(sum(amount_cents), 0) from gifts where not test_mode and status = 'paid')::int as gift_volume_cents,
         (select coalesce(sum(platform_fee_cents), 0) from gifts where not test_mode and status = 'paid')::int as gift_platform_fee_cents,
-        (select count(*) from users where stripe_account_status = 'ready')::int as gift_hosts_ready
+        (select count(*) from users where stripe_account_status = 'ready')::int as gift_hosts_ready,
+        -- Paid upgrades (lib/upgrades), real customers only, never test mode.
+        -- Active = paid and still in its window; revenue = every paid row not refunded.
+        (select count(*) from entitlements e join users u on u.id = e.host_id
+           where e.status = 'active' and not e.test_mode and e.starts_at <= now() and (e.ends_at is null or e.ends_at > now())
+             and u.role = 'host' and u.test_owner_id is null and not u.is_internal and not u.marked_test)::int as upgrades_active,
+        (select coalesce(sum(e.amount_cents), 0) from entitlements e join users u on u.id = e.host_id
+           where e.status = 'active' and not e.test_mode
+             and u.role = 'host' and u.test_owner_id is null and not u.is_internal and not u.marked_test)::int as upgrade_revenue_cents
     `);
 
     const database = await db.execute<DatabaseRow>(sql`
@@ -161,6 +171,8 @@ export async function metricsRoutes(app: FastifyInstance) {
         giftVolumeCents: c.gift_volume_cents,
         giftPlatformFeeCents: c.gift_platform_fee_cents,
         giftHostsReady: c.gift_hosts_ready,
+        upgradesActive: c.upgrades_active,
+        upgradeRevenueCents: c.upgrade_revenue_cents,
       },
       traffic: {
         // Rolling 60 minutes, in-process — see metrics/collector.ts. Resets on

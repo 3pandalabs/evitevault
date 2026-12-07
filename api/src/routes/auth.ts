@@ -18,6 +18,7 @@ import { notifyNewUser } from "../lib/newUserAlert.js";
 import { inTestMode, isTestHost, isUndeliverableEmail, mayToggleTestMode } from "../lib/testMode/policy.js";
 import { videoInvitesVisible } from "../lib/videoInvites/access.js";
 import { giftsVisible } from "../lib/gifts/access.js";
+import { paidUpgradesOn } from "../lib/upgrades/access.js";
 import { clientIp } from "../lib/analytics.js";
 import { verifyTurnstile } from "../lib/turnstile.js";
 
@@ -331,6 +332,7 @@ export async function authRoutes(app: FastifyInstance) {
       features: {
         videoInvites: await videoInvitesVisible(req.userId!),
         cashGifts: await giftsVisible(req.userId!),
+        paidUpgrades: await paidUpgradesOn(req.userId!),
       },
     };
   });

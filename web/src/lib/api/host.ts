@@ -793,10 +793,27 @@ export type Me = {
    * of their test hosts. The video invite card also asks the API itself and
    * renders nothing on a 404, so the two always agree.
    */
-  features?: { videoInvites: boolean; cashGifts?: boolean };
+  features?: { videoInvites: boolean; cashGifts?: boolean; paidUpgrades?: boolean };
 };
 
 export const getMe = () => hostFetch<Me>("/auth/me");
+
+// Paid upgrades (PAID_UPGRADES on | admins | off; routes 404 when off).
+export type UpgradeKind = "festival_pack" | "event_upgrade" | "yearly";
+
+export type UpgradesInfo = {
+  available: boolean;
+  testMode: boolean;
+  prices: Record<UpgradeKind, number>;
+  freeGuestCap: number;
+  pandaPerDay: { free: number; festivalPack: number };
+  entitlements: { id: string; kind: UpgradeKind; eventId: string | null; startsAt: string; endsAt: string | null; testMode: boolean }[];
+};
+
+export const getUpgrades = () => hostFetch<UpgradesInfo>("/upgrades");
+
+export const startUpgradeCheckout = (input: { kind: UpgradeKind; eventId?: string; returnPath?: string }) =>
+  hostFetch<{ checkoutUrl: string }>("/upgrades/checkout", { method: "POST", body: JSON.stringify(input) });
 
 export const setTestMode = (on: boolean) =>
   hostFetch<{ testAsHost: boolean }>("/auth/me/test-mode", { method: "PATCH", body: JSON.stringify({ on }) });

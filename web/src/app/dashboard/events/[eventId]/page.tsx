@@ -73,6 +73,7 @@ import { PandaVideoPanel } from "./panda-video-panel";
 import { DatePollEditor } from "./date-poll-editor";
 import { ExtrasSettings } from "./extras-settings";
 import { GuestImport } from "./guest-import";
+import { UpgradeCard } from "../../upgrade-card";
 import { PotluckEditor } from "./potluck-editor";
 import { answersSummary, QuestionsEditor } from "./questions-editor";
 import { WaitlistPanel } from "./waitlist-panel";
@@ -113,6 +114,8 @@ export default function EventDetailPage() {
   const [bulkGuests, setBulkGuests] = useState("");
   const [addingGuests, setAddingGuests] = useState(false);
   const [addResult, setAddResult] = useState<string | null>(null);
+  // Set when the API refused new guests over the free cap (402 guest_cap, PAID_UPGRADES).
+  const [guestCapHit, setGuestCapHit] = useState(false);
   const [failedGuests, setFailedGuests] = useState<FailedGuest[]>([]);
   const [retrying, setRetrying] = useState(false);
   const [inviting, setInviting] = useState(false);
@@ -349,8 +352,11 @@ export default function EventDetailPage() {
       setAddResult(parts.join(" "));
       setFailedGuests(res.failedGuests ?? []);
       await load();
-    } catch {
-      setError("Couldn't add those guests.");
+    } catch (err) {
+      // Free guest cap (paid upgrades): nothing was added; the upgrade card
+      // below the box explains it. Any other failure is the generic message.
+      if (err instanceof ApiError && err.code === "guest_cap") setGuestCapHit(true);
+      else setError("Couldn't add those guests.");
     } finally {
       setAddingGuests(false);
     }
@@ -880,6 +886,23 @@ export default function EventDetailPage() {
                     a guest gets exactly one invitation, and the API enforces it. */}
               </div>
 
+              {/* Free guest cap reached (PAID_UPGRADES; renders nothing when off). */}
+              {guestCapHit ? (
+                <UpgradeCard
+                  title="This event has reached the free guest list"
+                  body={(info) =>
+                    `Free events hold up to ${info?.freeGuestCap ?? 25} guests. Everyone already on the list stays; upgrade this event to add more, or upgrade every event for a year.`
+                  }
+                  offers={[
+                    { kind: "event_upgrade", text: "Upgrade this event" },
+                    { kind: "yearly", text: "All events for a year" },
+                  ]}
+                  eventId={eventId}
+                  returnPath={`/dashboard/events/${eventId}?tab=guests`}
+                  canBuy={isOwner}
+                />
+              ) : null}
+
               {/* A non-zero count here means a send did not land (the day's
                   mail allowance, the gateway, a rejected address): a standing
                   statement of who is still waiting, and a way to try again. */}
@@ -934,6 +957,7 @@ export default function EventDetailPage() {
             <GuestImport
               eventId={eventId}
               existing={guests}
+              onGuestCap={() => setGuestCapHit(true)}
               onImported={(msg) => {
                 setAddResult(msg);
                 void load();

@@ -903,3 +903,37 @@ export type Guest = typeof guests.$inferSelect;
 export type GuestbookPost = typeof guestbookPosts.$inferSelect;
 export type EventTemplate = typeof eventTemplates.$inferSelect;
 export type Announcement = typeof announcements.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Paid upgrades (migration 0024, lib/upgrades): what a host bought. A row is
+// created `pending` with its Checkout session and only the signed Stripe
+// webhook moves it to `active` (with its window). festival_pack = 60 days,
+// yearly = 365 days (every event), event_upgrade = one event, no end date.
+// Ops refunds in Stripe and sets the row `refunded`.
+export const entitlements = pgTable(
+  "entitlements",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    hostId: uuid("host_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    eventId: uuid("event_id").references(() => events.id, { onDelete: "cascade" }),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull().defaultNow(),
+    endsAt: timestamp("ends_at", { withTimezone: true }),
+    stripeSessionId: text("stripe_session_id").unique(),
+    stripePaymentIntent: text("stripe_payment_intent"),
+    amountCents: integer("amount_cents").notNull(),
+    testMode: boolean("test_mode").notNull().default(false),
+    status: text("status").notNull().default("pending"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("idx_entitlements_host").on(t.hostId, t.status),
+    check("entitlements_kind_check", sql`${t.kind} in ('festival_pack','event_upgrade','yearly')`),
+    check("entitlements_status_check", sql`${t.status} in ('pending','active','refunded')`),
+    check("entitlements_event_check", sql`${t.kind} <> 'event_upgrade' or ${t.eventId} is not null`),
+  ],
+);
+
+export type Entitlement = typeof entitlements.$inferSelect;
