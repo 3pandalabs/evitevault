@@ -160,6 +160,15 @@ order end-to-end, then `PRINT_US=admins` and one real 50-cent order to Anil's ow
 7. **Lob account + keys.** Anil creates the Lob account; I add the keys on Coolify.
 8. Should the Event upgrade ($9.99) include anything printed (e.g. 10% off)? Default: no.
 
+## Decisions (Anil, 2026-12-07): defaults accepted
+- US only; India out for now.
+- US mail-to-guest = 6x9 postcard via Lob at $2.49.
+- Lob Developer (free) plan first; Startup ($260/mo) at ~1,000 cards/month.
+- Sales tax: price tax-inclusive and absorb it for now (no Stripe Tax yet).
+- Ship-to-host: $1.99 per 5x7 card with envelope, minimum 10, until a real Gelato quote.
+- Anil creates the Lob and Gelato accounts; build against mocked HTTP until keys arrive.
+- No print discount in the Event upgrade.
+
 ## Not verified
 - Gelato docs site returned 403. Its facts come from the OpenAPI copy and help articles.
   Product UIDs for 5x7 flat + envelope, bleed, price and India delivery times all
