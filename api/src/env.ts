@@ -88,6 +88,18 @@ export const env = {
   // FREE_GUEST_CAP (25), UPGRADE_PRICE_FESTIVAL_PACK_CENTS (499),
   // UPGRADE_PRICE_EVENT_CENTS (999), UPGRADE_PRICE_YEARLY_CENTS (2900).
   // Checkout uses STRIPE_SECRET_KEY + STRIPE_WEBHOOK_SECRET like video invites.
+  // Printed cards (lib/print, infra/plans/printed-cards.md), also read directly
+  // from process.env and all optional (nothing is required to boot):
+  // PRINT_US (on | admins | off, default off), PRINT_PROVIDER_LOB and
+  // PRINT_PROVIDER_GELATO (on | off, default off), LOB_API_KEY_TEST (test-mode
+  // orders; without it test mode refuses Lob, never a live fallback),
+  // LOB_API_KEY_LIVE, LOB_WEBHOOK_SECRET (POST /webhooks/lob signature),
+  // LOB_POSTCARD_COST_CENTS (103, our cost per 6x9 First Class postcard),
+  // GELATO_API_KEY (test mode = draft orders, same key), GELATO_WEBHOOK_TOKEN
+  // (secret in the Gelato webhook URL; Gelato does not sign), GELATO_PRODUCT_UID_5X7
+  // (5x7 flat card + envelope; still to be looked up), PRINT_PRICE_MAIL_CENTS
+  // (249 a postcard), PRINT_PRICE_SHIP_CENTS (199 a card, min 10),
+  // PRINT_CUTOFF_MAIL_DAYS (7), PRINT_CUTOFF_SHIP_DAYS (5).
   // Also read directly by lib/videoInvites (kept out of this object so those
   // modules stay importable from tests): GOOGLE_SA_KEY_B64 (Vertex AI service
   // account JSON, base64; Google is tried first), VERTEX_OMNI_MODEL,
