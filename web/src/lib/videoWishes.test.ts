@@ -35,6 +35,13 @@ describe("video greeting wishes", () => {
     expect(pickIdea("general")).toBeNull();
   });
 
+  it("offers the December festivals next to Christmas", () => {
+    const ids = wishIdeas("christmas").map((i) => i.id);
+    expect(ids[0]).toBe("christmas-wish");
+    for (const id of ["hanukkah", "kwanzaa", "winter"]) expect(ids, id).toContain(id);
+    expect(pickIdea("christmas", "winter")?.label).toBe("Happy Holidays");
+  });
+
   it("reads Hindi for the Hindi voice, English otherwise", () => {
     const d = pickIdea("festival")!;
     expect(ideaSpeech(d, "hi")).toBe(d.speakHi);
