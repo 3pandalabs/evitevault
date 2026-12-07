@@ -446,6 +446,7 @@ function buildBlocks(
   scale: number,
   includeMessage: boolean,
   lightInk: boolean,
+  glow = false,
 ): Block[] {
   const { design, palette, fonts, content } = input;
   const { W, H } = box;
@@ -457,7 +458,9 @@ function buildBlocks(
   const pad = W * 0.1;
   const contentW = W - pad * 2;
   const ink = onPhoto ? "#ffffff" : palette.text;
-  const inkMuted = onPhoto ? "rgba(255,255,255,0.82)" : palette.muted;
+  // Over a bright clip the palette's muted ink is usually pale too and
+  // vanishes into the video; the main ink (with the glow) stays readable.
+  const inkMuted = onPhoto ? "rgba(255,255,255,0.82)" : glow ? palette.text : palette.muted;
   const accent = onPhoto ? "#ffffff" : palette.accent;
 
   const heading = fontStack(fonts.heading);
@@ -617,7 +620,7 @@ function drawTextStack(
   // of the QR code. Nothing is dropped silently now; it is scaled until it fits.
   let scale = 1;
   let includeMessage = true;
-  let blocks = buildBlocks(ctx, input, box, scale, includeMessage, lightInk);
+  let blocks = buildBlocks(ctx, input, box, scale, includeMessage, lightInk, glow);
 
   for (let i = 0; i < 8; i++) {
     const total = stackHeight(blocks);
@@ -636,7 +639,7 @@ function drawTextStack(
     } else {
       break;
     }
-    blocks = buildBlocks(ctx, input, box, scale, includeMessage, lightInk);
+    blocks = buildBlocks(ctx, input, box, scale, includeMessage, lightInk, glow);
   }
 
   const total = stackHeight(blocks);
