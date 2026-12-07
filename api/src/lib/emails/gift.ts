@@ -111,7 +111,7 @@ export function buildGiftReceiptEmail(g: GiftReceiptInput): Mail {
     "",
     ...rows.map(([k, v]) => `${k}: ${v}`),
     "",
-    `${host} receives the full gift amount. The charge shows on your statement as RsvpVault.`,
+    `${host} will receive the full gift amount. The charge shows on your statement as RsvpVault.`,
     "Gifts can't be refunded, except for a mistake or fraud. Reply to this email if something is wrong.",
     g.testMode ? TEST_NOTE : null,
     "",
@@ -130,7 +130,7 @@ export function buildGiftReceiptEmail(g: GiftReceiptInput): Mail {
     "Your gift receipt",
     `<p style="margin:0 0 16px;font-size:16px;">Thank you. Your gift for ${esc(g.eventTitle)} was sent.</p>
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:15px;margin:0 0 16px;">${table}</table>
-            <p style="margin:0 0 12px;font-size:14px;color:#4b5563;">${esc(host)} receives the full gift amount. The charge shows on your statement as RsvpVault.</p>
+            <p style="margin:0 0 12px;font-size:14px;color:#4b5563;">${esc(host)} will receive the full gift amount. The charge shows on your statement as RsvpVault.</p>
             <p style="margin:0 0 12px;font-size:13px;color:#6b7280;">Gifts can't be refunded, except for a mistake or fraud. Reply to this email if something is wrong.</p>
             ${g.testMode ? `<p style="margin:0 0 12px;font-size:13px;color:#b45309;">${TEST_NOTE}</p>` : ""}
             <p style="margin:16px 0 0;"><a href="${esc(link)}" style="color:#b45309;font-weight:600;">Back to the invitation</a></p>`,
