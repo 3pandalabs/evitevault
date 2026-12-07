@@ -1,11 +1,12 @@
 "use client";
 
-import { Check, Copy, ExternalLink, Gift, Loader2, RefreshCw, Share2, Video } from "lucide-react";
+import { Check, Copy, ExternalLink, Gift, Loader2, RefreshCw, Share2, Sparkles, Video } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
 import { hostFetchBlob, listTemplates, type Template } from "@/lib/api/host";
-import { PANDA_BG_SLUGS } from "@/lib/animatedBg";
+import { ANIMATED_BACKGROUNDS, clipAccentInk, clipAccentSoft, PANDA_BG_SLUGS } from "@/lib/animatedBg";
 import { resolveCardDesign, type CardContent } from "@/lib/card/spec";
 import { CATEGORY_LABELS } from "@/lib/templateCategories";
 import { MONEY_AMOUNTS, MONEY_APPS, normaliseHandle, parseAmount, parseContact, payLink, type MoneyApp } from "@/lib/sendMoney";
@@ -27,6 +28,25 @@ import { PageHeader } from "../ui";
 
 const CATEGORIES = Object.keys(CATEGORY_LABELS).filter((c) => c !== "general");
 
+// The moving background a wish starts on, when the occasion has a clip that
+// matches it better than the first one (Holi gets colour, not diyas).
+const IDEA_CLIP: Record<string, string> = {
+  diwali: "diyas",
+  holi: "holi-colors",
+  ganesh: "temple-bells",
+  navratri: "rangoli-bloom",
+  rakhi: "marigold-garlan",
+  eid: "marigold-garlan",
+};
+
+/** The occasion's animated clips, the idea's best match first. */
+function clipsFor(category: string, ideaId: string | null): { category: string; slug: string; accent: string }[] {
+  const own = ANIMATED_BACKGROUNDS[category] ?? [];
+  const first = ideaId ? IDEA_CLIP[ideaId] : undefined;
+  const ordered = first ? [...own.filter((c) => c.slug === first), ...own.filter((c) => c.slug !== first)] : own;
+  return ordered.map((c) => ({ category, slug: c.slug, accent: c.accent }));
+}
+
 const TEXTAREA =
   "w-full rounded-2xl border border-zinc-200 bg-white p-3 text-sm text-zinc-900 shadow-sm focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:outline-none";
 
@@ -44,6 +64,10 @@ export default function QuickSharePage() {
 
   const [templates, setTemplates] = useState<Template[]>([]);
   const [designIndex, setDesignIndex] = useState(0);
+  // Cards start animated (a moving background behind the design); "Still card"
+  // turns it off. bgIndex walks the occasion's clips.
+  const [animated, setAnimated] = useState(true);
+  const [bgIndex, setBgIndex] = useState(0);
 
   const [clipIndex, setClipIndex] = useState(0);
   const [making, setMaking] = useState(false);
@@ -77,6 +101,7 @@ export default function QuickSharePage() {
   function chooseCategory(c: string) {
     setCategory(c);
     setDesignIndex(0);
+    setBgIndex(0);
     setClipIndex(0);
     apply(c, null);
   }
@@ -95,6 +120,21 @@ export default function QuickSharePage() {
     return own.length ? own : templates;
   }, [templates, category]);
   const template = designs.length ? designs[designIndex % designs.length] : null;
+
+  const clips = clipsFor(category, ideaId);
+  const clip = animated && clips.length ? clips[bgIndex % clips.length] : null;
+  // Over a clip, the artwork and text recolour to the clip's own colour so the
+  // card sits naturally on the video — the same rule as the Greetings editor.
+  const palette = template
+    ? clip
+      ? {
+          ...template.theme.palette,
+          accent: clipAccentInk(clip.accent),
+          text: clipAccentInk(clip.accent),
+          muted: clipAccentSoft(clip.accent),
+        }
+      : template.theme.palette
+    : null;
 
   const design = template
     ? resolveCardDesign(template.theme.card, { showQr: false, eyebrow: "" })
@@ -128,6 +168,9 @@ export default function QuickSharePage() {
           rate: "normal",
           category,
           video: PANDA_BG_SLUGS[clipIndex % PANDA_BG_SLUGS.length],
+          // Festivals with their own panda clips (Holi, Eid...); the API
+          // falls back to the occasion's shared set when there are none yet.
+          occasion: ideaId ?? undefined,
           card_text: title.trim().slice(0, 80) || undefined,
           from_name: fromName.trim() || undefined,
         }),
@@ -203,7 +246,10 @@ export default function QuickSharePage() {
               <button
                 key={i.id}
                 type="button"
-                onClick={() => apply(category, i.id)}
+                onClick={() => {
+                  apply(category, i.id);
+                  setBgIndex(0);
+                }}
                 aria-pressed={!custom && ideaId === i.id}
                 className={cn(
                   "min-h-11 rounded-full border px-3 text-sm font-semibold",
@@ -280,16 +326,43 @@ export default function QuickSharePage() {
               </Button>
             ) : null}
           </div>
+          {clips.length ? (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {animated && clips.length > 1 ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setBgIndex((i) => i + 1)}
+                  className={cn("rounded-full", PRESS)}
+                >
+                  <Sparkles className="size-4" />
+                  Another animation
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-pressed={!animated}
+                onClick={() => setAnimated((a) => !a)}
+                className={cn("rounded-full", PRESS)}
+              >
+                {animated ? "Still card" : "Make it move"}
+              </Button>
+            </div>
+          ) : null}
           <div className="mt-3">
-            {template && design ? (
+            {template && design && palette ? (
               <GreetingCard
                 key={template.id}
                 design={design}
-                palette={template.theme.palette}
+                palette={palette}
                 fonts={{ heading: template.theme.fonts.heading, body: template.theme.fonts.body }}
                 content={content}
                 art={template.theme.art ?? "plain"}
                 templateId={template.id}
+                animatedBg={clip ? { category: clip.category, slug: clip.slug } : null}
               />
             ) : (
               <div className="flex aspect-[4/5] items-center justify-center rounded-2xl bg-zinc-100">
@@ -363,6 +436,41 @@ export default function QuickSharePage() {
       </div>
 
       <SendMoney note={title.trim()} />
+
+      {/* Quick share is the fast lane; the full tools live on their own tabs. */}
+      <section className={cn(STICKER, "mt-5 p-4")}>
+        <h2 className="text-sm font-bold text-zinc-900">Want more?</h2>
+        <p className="mt-1 text-sm text-zinc-700">
+          The Greetings tab has every design, your own photo, your own colours, and can email the card to a whole list
+          or send it on a date you choose. The Videos tab lets you pick the clip, voice and music.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Link
+            href="/dashboard/greetings/new"
+            className={cn(
+              "inline-flex min-h-11 items-center gap-2 rounded-full px-5 text-sm font-bold",
+              HUES.rose.solid,
+              INK.border,
+              PRESS,
+            )}
+          >
+            <Gift className="size-4" aria-hidden />
+            Open Greetings
+          </Link>
+          <Link
+            href="/dashboard/panda-video"
+            className={cn(
+              "inline-flex min-h-11 items-center gap-2 rounded-full px-5 text-sm font-bold",
+              HUES.violet.solid,
+              INK.border,
+              PRESS,
+            )}
+          >
+            <Video className="size-4" aria-hidden />
+            Open Videos
+          </Link>
+        </div>
+      </section>
     </div>
   );
 }
