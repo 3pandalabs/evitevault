@@ -108,6 +108,24 @@ export const COVER_ART = [
 // ---------------------------------------------------------------------------
 
 export const CARD_RATIOS = ["4:5", "1:1", "9:16"] as const;
+
+// Print render targets (printed cards plan, PR 2). Not a ratio a design can
+// store — a design is drawn onto these at 300 DPI — so they are not in
+// cardSchema. Each is the trimmed size plus 0.125in bleed on every edge; the
+// layout keeps a further 0.125in inside the trim (PRINT_SAFE_INSET_IN).
+// Mirrored by web/src/lib/card/spec.ts PRINT_SIZES (pixels) and
+// web/src/lib/card/print.ts PRINT_TRIM_IN; this is the authority.
+export const PRINT_PRODUCTS = ["print-5x7", "print-6x9", "print-6x9-landscape"] as const;
+export type PrintProduct = (typeof PRINT_PRODUCTS)[number];
+export const PRINT_DPI = 300;
+export const PRINT_BLEED_IN = 0.125;
+export const PRINT_SAFE_INSET_IN = 0.25; // bleed + 0.125in safety
+/** Finished (trimmed) size in inches, width x height. */
+export const PRINT_TRIM_IN: Record<PrintProduct, { width: number; height: number }> = {
+  "print-5x7": { width: 5, height: 7 },
+  "print-6x9": { width: 6, height: 9 },
+  "print-6x9-landscape": { width: 9, height: 6 },
+};
 // How the photo is masked. "full" is the full-bleed variant: the photo becomes
 // the whole card and the text sits on a scrim over it.
 export const CARD_FRAMES = ["arch", "circle", "rounded", "full", "none"] as const;

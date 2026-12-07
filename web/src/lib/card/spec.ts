@@ -118,10 +118,43 @@ export const DEFAULT_CARD: CardDesign = {
 //   4:5  — the portrait ratio that survives a feed crop intact
 //   1:1  — safest for a WhatsApp status thumbnail
 //   9:16 — full-screen stories
-export const CARD_SIZES: Record<CardRatio, { width: number; height: number }> = {
+//
+// The print sizes are render targets, not a ratio a design can store: a host
+// designs at 4:5 (or 1:1 / 9:16) and the same design is drawn onto a print
+// canvas at 300 DPI. Each print size includes 0.125in bleed on every edge
+// (the strip the printer cuts off) and carries a `safeInset` — bleed plus a
+// further 0.125in safety margin — that text, frames and the QR code stay
+// inside, so trimming a little off-register never cuts into a word. The
+// geometry (trim/bleed/safe rects, inches ↔ px) lives in ./print.ts.
+export type PrintProduct = "print-5x7" | "print-6x9" | "print-6x9-landscape";
+export type CardSizeId = CardRatio | PrintProduct;
+export type CardSize = {
+  width: number;
+  height: number;
+  /** Card units kept clear on every edge for layout. 0 (absent) for screen sizes. */
+  safeInset?: number;
+};
+
+/** 300 DPI, 0.125in bleed, 0.125in safety: the US print norm (Lob, Gelato). */
+export const PRINT_DPI = 300;
+export const PRINT_BLEED_IN = 0.125;
+export const PRINT_SAFETY_IN = 0.125;
+const PRINT_SAFE_INSET = Math.round((PRINT_BLEED_IN + PRINT_SAFETY_IN) * PRINT_DPI); // 75 px
+
+export const PRINT_SIZES: Record<PrintProduct, Required<CardSize>> = {
+  // 5x7 flat card: 5.25 x 7.25 in with bleed.
+  "print-5x7": { width: 1575, height: 2175, safeInset: PRINT_SAFE_INSET },
+  // 6x9 postcard front, portrait: 6.25 x 9.25 in with bleed.
+  "print-6x9": { width: 1875, height: 2775, safeInset: PRINT_SAFE_INSET },
+  // The same postcard front, landscape: 9.25 x 6.25 in with bleed.
+  "print-6x9-landscape": { width: 2775, height: 1875, safeInset: PRINT_SAFE_INSET },
+};
+
+export const CARD_SIZES: Record<CardSizeId, CardSize> = {
   "4:5": { width: 1080, height: 1350 },
   "1:1": { width: 1080, height: 1080 },
   "9:16": { width: 1080, height: 1920 },
+  ...PRINT_SIZES,
 };
 
 export const RATIO_LABELS: Record<CardRatio, string> = {
@@ -234,4 +267,25 @@ export function cardDateLines(
     dateLine: date,
     timeLine: end ? `${time(start)} – ${time(end)}` : time(start),
   };
+}
+
+/**
+ * The stored ratio whose layout fits a box of this shape best, by aspect
+ * (width / height). The layout's only ratio-specific knob is the hero's share
+ * of the height, so a print canvas (5x7 is ~0.70, a landscape postcard ~1.5)
+ * borrows the nearest screen ratio's proportions.
+ */
+export function nearestCardRatio(width: number, height: number): CardRatio {
+  const aspect = width / height;
+  let best: CardRatio = "4:5";
+  let bestDiff = Infinity;
+  for (const ratio of ["4:5", "1:1", "9:16"] as const) {
+    const { width: w, height: h } = CARD_SIZES[ratio];
+    const diff = Math.abs(Math.log(aspect / (w / h)));
+    if (diff < bestDiff) {
+      best = ratio;
+      bestDiff = diff;
+    }
+  }
+  return best;
 }
