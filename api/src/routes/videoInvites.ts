@@ -34,6 +34,8 @@ import { createCheckoutSession, stripeConfigured, verifyStripeSignature } from "
 import { videoInvitesVisible } from "../lib/videoInvites/access.js";
 import { routeGiftEvent } from "../lib/gifts/policy.js";
 import { applyGiftEvent } from "../lib/gifts/webhook.js";
+import { routeUpgradeEvent } from "../lib/upgrades/policy.js";
+import { applyUpgradeEvent } from "../lib/upgrades/webhook.js";
 
 /** Every configured Stripe webhook signing secret (live/test, platform/Connect). */
 function webhookSecrets(): string[] {
@@ -314,12 +316,21 @@ export async function videoInviteRoutes(app: FastifyInstance) {
     }
     const event = JSON.parse(raw);
 
-    // Cash gifts and Connect accounts first (lib/gifts); anything else falls
-    // through to video invites.
+    // Cash gifts and Connect accounts first (lib/gifts), then paid upgrades;
+    // anything else falls through to video invites.
     const giftAction = routeGiftEvent(event);
     if (giftAction.kind !== "none") {
       const outcome = await applyGiftEvent(giftAction, req.log);
       return { ok: true, gift: outcome };
+    }
+
+    // Paid upgrades (lib/upgrades): Checkout sessions tagged kind=upgrade.
+    const upgradeAction = routeUpgradeEvent(event);
+    if (upgradeAction.kind !== "none") {
+      const outcome = await applyUpgradeEvent(upgradeAction, req.log);
+      // A wrong amount is answered 400, the same as a video invite's mismatch.
+      if (outcome === "amount_mismatch") return reply.code(400).send({ error: "amount_mismatch" });
+      return { ok: true, upgrade: outcome };
     }
 
     const action = routeStripeEvent(event);

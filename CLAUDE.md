@@ -535,6 +535,45 @@ host features".
   migration only if its journal `when` is later than the last applied one, so
   0014-0016 are deployed before 0017.
 
+## Paid upgrades, Phase 1 (2026-12-06, migration 0024, `api/src/lib/upgrades`)
+
+Plan + Anil's decisions: `infra/plans/paid-upgrades.md`. Rules are pure in
+`lib/upgrades/policy.ts` (tested); routes in `api/ROUTES.md` "Paid upgrades";
+web card `web/src/app/dashboard/upgrade-card.tsx`.
+
+- **`PAID_UPGRADES` = `on` | `admins` | off** (default off), the same shape as
+  `VIDEO_INVITES` / `CASH_GIFTS` (`featureMode` + `adminStanding`,
+  `lib/upgrades/access.ts`). Off for an account = NO gate at all (unlimited
+  guests, 10 videos a day as before), `/upgrades*` 404, no card.
+  `/auth/me` `features.paidUpgrades`. Gates follow the EVENT OWNER, so a
+  co-host adding guests is held to the owner's plan (and can't buy).
+- **`entitlements`** (host, kind `festival_pack` | `event_upgrade` |
+  `yearly`, event_id for event upgrades, window, Stripe ids, `amount_cents`,
+  `test_mode`, status `pending` | `active` | `refunded`). `hasEntitlement(rows,
+  kind, eventId, now)`: only `active` rows inside their window; yearly
+  answers every `event_upgrade`. Festival pack 60 days, yearly 365 (a second
+  one starts where the running one ends), event upgrade has no end.
+- **Money first:** `POST /upgrades/checkout` inserts `pending` + a Checkout
+  session (`metadata.app=rsvpvault, kind=upgrade, upgrade_kind,
+  entitlement_id`, STRIPE_SECRET_KEY like video invites); only the signed
+  webhook (`POST /webhooks/stripe`, after gifts, before video invites) makes
+  it `active`, conditional on `pending`, amount checked. Expired sessions
+  delete the pending row. Refunds: ops refunds in Stripe and sets the row
+  `refunded` (no automatic refund handling yet). Test mode = 50 cents,
+  `test_mode=1`, never revenue.
+- **Gates (only while on):** free guest cap `FREE_GUEST_CAP` (25) per event:
+  adding NEW guests past it = 402 `guest_cap` (existing guests are never
+  removed, re-pasted addresses don't count); an open RSVP past it = 409
+  `guest_list_full` (invited guests with a token always answer). With a
+  Festival pack `/make-video` allows 100/day (`daily_limit` over that)
+  instead of 10 (`free_daily_limit`). The web shows the upgrade card on those
+  errors only.
+- Not built yet (later PRs): premium designs, no-branding, custom slug, SMS,
+  full-res album; admin revenue page + 3pandalabs/admin timeline row; Android
+  TWA hiding (the card is website-only by intent).
+- `/metrics` counts: `upgradesActive`, `upgradeRevenueCents` (real customers,
+  not test mode, not refunded).
+
 ## Quick share + ready-made wishes (2026-12-04)
 
 Minimum-effort greetings for WhatsApp. **Signed-in only** (Anil's call).

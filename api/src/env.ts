@@ -83,6 +83,11 @@ export const env = {
   // = real hosts use STRIPE_SECRET_KEY; anything else, unset included = EVERY
   // host uses STRIPE_TEST_SECRET_KEY), GIFTS_STRIPE_ACCOUNTS_API (v2 default | v1),
   // STRIPE_V2_API_VERSION (Stripe-Version for v2 calls).
+  // Paid upgrades (lib/upgrades), also read directly from process.env:
+  // PAID_UPGRADES (on | admins | off, default off = no gates at all),
+  // FREE_GUEST_CAP (25), UPGRADE_PRICE_FESTIVAL_PACK_CENTS (499),
+  // UPGRADE_PRICE_EVENT_CENTS (999), UPGRADE_PRICE_YEARLY_CENTS (2900).
+  // Checkout uses STRIPE_SECRET_KEY + STRIPE_WEBHOOK_SECRET like video invites.
   // Also read directly by lib/videoInvites (kept out of this object so those
   // modules stay importable from tests): GOOGLE_SA_KEY_B64 (Vertex AI service
   // account JSON, base64; Google is tried first), VERTEX_OMNI_MODEL,

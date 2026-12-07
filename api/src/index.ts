@@ -30,6 +30,7 @@ import { publicGreetingRoutes } from "./routes/publicGreetings.js";
 import { storageRoutes } from "./routes/storage.js";
 import { templateRoutes } from "./routes/templates.js";
 import { testHostRoutes } from "./routes/testHosts.js";
+import { upgradeRoutes } from "./routes/upgrades.js";
 import { videoInviteRoutes } from "./routes/videoInvites.js";
 import { serializeRequest } from "./lib/logRedact.js";
 
@@ -156,6 +157,9 @@ await app.register(giftRoutes);
 // Paid video invites (off unless VIDEO_INVITES=on). Its host routes are behind
 // requireAuth inside the plugin; POST /webhooks/stripe is signature-checked.
 await app.register(videoInviteRoutes);
+// Paid upgrades (PAID_UPGRADES=on|admins|off; 404 when off for the caller).
+// Activated only by the signed webhook in videoInviteRoutes.
+await app.register(upgradeRoutes);
 // Panda voiceover maker (free edge-tts narration over the panda clips).
 await app.register(pandaVoiceRoutes);
 // Anonymous by design — registered last so it's obvious in this list that

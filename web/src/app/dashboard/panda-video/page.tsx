@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { HUES, INK, PRESS, STICKER } from "../palette";
 import { PageHeader } from "../ui";
+import { FestivalPackCard } from "../upgrade-card";
 import { PandaEmailPanel } from "./email-panel";
 
 // Panda video greeting: pick one of the occasion's panda clips, type the
@@ -77,6 +78,7 @@ function PandaVideoMaker() {
   const [previewing, setPreviewing] = useState(false);
   const [making, setMaking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [dailyCapHit, setDailyCapHit] = useState(false);
   const [resultUrl, setResultUrl] = useState<string | null>(null);
   const [resultId, setResultId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -275,12 +277,17 @@ function PandaVideoMaker() {
         setSaved((cur) => (cur ?? []).filter((v) => v.id !== oldId));
       }
     } catch (err) {
+      // The free daily cap also offers the Festival pack (renders nothing
+      // unless paid upgrades are on for this account).
+      if (err instanceof ApiError && err.code === "free_daily_limit") setDailyCapHit(true);
       setError(
         err instanceof ApiError && err.status === 503
           ? "The voiceover service isn't available right now."
-          : err instanceof ApiError && err.status === 429
-            ? "You've made today's 10 free videos — more tomorrow!"
-            : "Couldn't make the video. Please try again.",
+          : err instanceof ApiError && err.code === "daily_limit"
+            ? "You've made today's videos — more tomorrow!"
+            : err instanceof ApiError && err.status === 429
+              ? "You've made today's 10 free videos — more tomorrow!"
+              : "Couldn't make the video. Please try again.",
       );
     } finally {
       setMaking(false);
@@ -560,6 +567,7 @@ function PandaVideoMaker() {
           ) : null}
 
           {error ? <p className="text-sm font-medium text-red-600">{error}</p> : null}
+          {dailyCapHit ? <FestivalPackCard returnPath="/dashboard/panda-video" /> : null}
 
           <Button
             type="button"

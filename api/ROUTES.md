@@ -48,7 +48,7 @@ credentials. See `CLAUDE.md` for the rules those routes must follow.
 | | Method | Path | Notes |
 |---|---|---|---|
 | H | GET | `/events/:eventId/guests` | `?status=` filter |
-| H | POST | `/events/:eventId/guests` | Single add and bulk import (≤500); duplicate emails skipped, never overwritten |
+| H | POST | `/events/:eventId/guests` | Single add and bulk import (≤500); duplicate emails skipped, never overwritten. With paid upgrades on for the owner and the event not upgraded: 402 `{error: "guest_cap", cap, current}` when the NEW rows would pass `FREE_GUEST_CAP` (25); nothing is added, existing guests stay |
 | H | PATCH | `/events/:eventId/guests/:guestId` | Host can record an RSVP received by phone/text |
 | H | DELETE | `/events/:eventId/guests/:guestId` | |
 | H | POST | `/events/:eventId/guests/:guestId/rotate-token` | For a personal link that leaked to a group chat |
@@ -108,7 +108,7 @@ match the agreed reference `app.py` — do not rename them.
 | H | GET | `/voices` | `{voices, max_chars, card_text_max, available}` (`available` = the edge-tts CLI runs here) |
 | H | GET | `/panda-videos` | The host's saved exports, newest first (≤24): `{videos: [{id, category, cardText, createdAt, sentRecipients, videoUrl (presigned)}]}` |
 | H | POST | `/preview-voice` | `{text (≤300), voice, rate?: normal\|slow}` → the voice MP3, cached in R2 by sha256(voice\|text\|rate). 400 `unknown_voice`/`empty_text`, 503 `voiceover_unavailable` |
-| H | POST | `/make-video` | `{text, voice, rate?, category, video: "panda-1..5", card_text? (≤80, drawn onto the clip), music_volume?}` → the final MP4 (voice narrates over the looping clip + `api/music/<category>.mp3` sidechain-ducked; no music file = voice-only). Saved to R2 `panda-videos/<hostId>/<id>.mp4` + a `panda_videos` row (migration 0020); the saved id comes back in the `x-panda-video-id` header (exposed via CORS) and powers the public `/p/<id>` page. 10 per host per UTC day → 429 `free_daily_limit`. Clip keys are allowlisted, 404 `video_not_found` otherwise |
+| H | POST | `/make-video` | `{text, voice, rate?, category, video: "panda-1..5", card_text? (≤80, drawn onto the clip), music_volume?}` → the final MP4 (voice narrates over the looping clip + `api/music/<category>.mp3` sidechain-ducked; no music file = voice-only). Saved to R2 `panda-videos/<hostId>/<id>.mp4` + a `panda_videos` row (migration 0020); the saved id comes back in the `x-panda-video-id` header (exposed via CORS) and powers the public `/p/<id>` page. 10 per host per UTC day → 429 `free_daily_limit`; with paid upgrades on and an active Festival pack, 100/day → 429 `daily_limit`. Clip keys are allowlisted, 404 `video_not_found` otherwise |
 | P | GET | `/public/panda-videos/:id` | The id (random UUID) is the whole credential, like event slugs. → `{videoUrl (presigned), category}` — never the host or the wishes text |
 | H | POST | `/panda-videos/:id/send` | Email the video (greeting-card send flow, no attachment — a watch button to `/p/<id>`). `{recipients (≤200), subject?, message?}` via `sendGuestMail` (test-mode guard + daily allowance) → delivery counts + the accumulated `sentRecipients` ("Already sent to", migration 0022 — scheduled dispatches append too) |
 | H | POST | `/panda-videos/:id/schedule` | Same email, queued: `+{scheduledAt}` (≥1 min out, ≤1 year; 400 `schedule_in_past`/`schedule_too_far`) → a `scheduled_sends` row (`panda_video_id`, migration 0021) dispatched by the same interval job as greeting sends |
@@ -164,6 +164,18 @@ All four point at `https://api.rsvpvault.3pandalabs.com/webhooks/stripe`: a host
 
 Any configured secret that verifies the signature is accepted; events not tagged rsvpvault are answered 200 and ignored.
 
+## Paid upgrades (404 unless `PAID_UPGRADES=on`, or `=admins` and the caller is a real admin / an admin's test host)
+
+`routes/upgrades.ts`, rules in `lib/upgrades/policy.ts`. `/auth/me` returns `features.paidUpgrades`. Prices `UPGRADE_PRICE_FESTIVAL_PACK_CENTS` (499), `UPGRADE_PRICE_EVENT_CENTS` (999), `UPGRADE_PRICE_YEARLY_CENTS` (2900); test mode = 50 cents, tagged `test_mode=1`.
+
+| | Method | Path | Notes |
+|---|---|---|---|
+| H | GET | `/upgrades` | `{available, testMode, prices, freeGuestCap, pandaPerDay: {free, festivalPack}, entitlements: [{id, kind, eventId, startsAt, endsAt, testMode}]}` (active and in their window only) |
+| H | POST | `/upgrades/checkout` | `{kind: festival_pack\|event_upgrade\|yearly, eventId? (required for event_upgrade, owner only), returnPath? (/dashboard/... only)}` → `{checkoutUrl}`. Creates a `pending` entitlement + Checkout session (`metadata.app=rsvpvault, kind=upgrade, upgrade_kind, entitlement_id`). 400 `event_required`, 409 `already_upgraded`, 503 `upgrades_unavailable` (no Stripe), 502 `checkout_failed` |
+| P | POST | `/webhooks/stripe` | (shared route) `checkout.session.completed` / `async_payment_succeeded` for `kind=upgrade` → entitlement `active` (conditional on `pending`; amount checked, 400 on mismatch); festival pack 60 days, yearly 365 days (a second one stacks after the running one), event upgrade no end. `checkout.session.expired` deletes the pending row |
+
+Gates (only while PAID_UPGRADES is on for the event owner / host): `POST /events/:eventId/guests` 402 `guest_cap`; `POST /public/events/:slug/rsvp` (open RSVP, no token) 409 `guest_list_full` once the list is at the cap; `/make-video` 10 → 100 a day with a Festival pack. A yearly upgrade counts as an event upgrade on every event.
+
 ## Free host features (migration 0017; `routes/extras.ts` host, `routes/publicExtras.ts` guest)
 
 Host routes accept the event **owner or an accepted co-host** (`lib/eventAccess.ts` `loadManagedEvent`; permissions in
@@ -211,7 +223,7 @@ if ticked) with an email and `reminder_sent_at` null; marked from the send resul
 | | Method | Path | Notes |
 |---|---|---|---|
 | P | GET | `/public/events/:slug` | `?t=<inviteToken>` personalises. Published events only; records a view (deduped hourly) |
-| P | POST | `/public/events/:slug/rsvp` | Token → updates that guest. No token → creates one, but only if the event allows public RSVP, and never over an existing invitee's email |
+| P | POST | `/public/events/:slug/rsvp` | Token → updates that guest. No token → creates one, but only if the event allows public RSVP, and never over an existing invitee's email (409 `guest_list_full` at the free guest cap, paid upgrades only) |
 | P | GET | `/public/events/:slug/calendar.ics` | RFC 5545, CRLF + folded (Outlook rejects LF) |
 | P | GET | `/public/events/:slug/guestbook` | Visible posts only, with presigned photo URLs |
 | P | POST | `/public/events/:slug/guestbook` | Image key must be under this event's guestbook prefix |

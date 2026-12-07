@@ -3,6 +3,7 @@
 import { FileUp, Loader2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { addGuests, type GuestRow } from "@/lib/api/host";
+import { ApiError } from "@/lib/api/browser";
 import { buildImport, type ImportPreview } from "@/lib/guestImport";
 import { Button } from "@/components/ui/button";
 import { ExtraPanel } from "../../extra-panel";
@@ -20,7 +21,18 @@ const REASONS: Record<ImportPreview["skipped"][number]["reason"], string> = {
 // sees a preview, then the chosen rows go through the normal add-guests path
 // (which dedupes again) — so, exactly like typing them in, guests with an
 // address are invited (the hourly job finishes what the daily limit can't).
-export function GuestImport({ eventId, existing, onImported }: { eventId: string; existing: GuestRow[]; onImported: (msg: string) => void }) {
+export function GuestImport({
+  eventId,
+  existing,
+  onImported,
+  onGuestCap,
+}: {
+  eventId: string;
+  existing: GuestRow[];
+  onImported: (msg: string) => void;
+  /** The API refused new guests over the free cap (402 guest_cap, paid upgrades). */
+  onGuestCap?: () => void;
+}) {
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [fileName, setFileName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -52,7 +64,12 @@ export function GuestImport({ eventId, existing, onImported }: { eventId: string
       onImported(`Imported ${added} guest${added === 1 ? "" : "s"}, ${emailed} emailed so far.`);
       setPreview(null);
       if (input.current) input.current.value = "";
-    } catch {
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "guest_cap") {
+        setError("That would take this event past the free guest list. See the upgrade offer under Invite guests.");
+        onGuestCap?.();
+        return;
+      }
       setError("Couldn't import. Please try again.");
     } finally {
       setBusy(false);
