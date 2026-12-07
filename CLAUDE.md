@@ -574,6 +574,27 @@ web card `web/src/app/dashboard/upgrade-card.tsx`.
 - `/metrics` counts: `upgradesActive`, `upgradeRevenueCents` (real customers,
   not test mode, not refunded).
 
+## Printed cards, PR 1: postal addresses (2026-12-07, migration 0025)
+
+Plan: `infra/plans/printed-cards.md` (branch `plan/printed-cards`). US only.
+No ordering, provider calls or payments yet.
+
+- `guests` gained `address_line1/2`, `city`, `region`, `postal_code`,
+  `country` (ISO-2), `address_verified_at`, `address_deliverable`;
+  `host_addresses` (one row per user); `events.ask_mailing_address` (off).
+- Rules are pure in `api/src/lib/print/address.ts` (tested;
+  `normalizeUsAddress`, `isCompleteAddress`), mirrored for the browser in
+  `web/src/lib/mailingAddress.ts` (which also maps full state names). An
+  address is all blank or complete (2-letter state, 5/9-digit ZIP); any change
+  clears the verification columns.
+- **Host-only data.** Returned by the host guest routes and `guests.csv`
+  (owner + co-hosts, who all have edit rights), NEVER by a public route:
+  `toPublicEvent()` sends only `rsvp.askMailingAddress`. The RSVP route reads
+  address fields only while the switch is on; blank keeps the stored address.
+- Host address: `GET/PUT /me/address` (account page); deleted with the account.
+- CSV import reads optional address columns (plain or Google Contacts); a bad
+  address drops the address, never the guest.
+
 ## Quick share + ready-made wishes (2026-12-04)
 
 Minimum-effort greetings for WhatsApp. **Signed-in only** (Anil's call).

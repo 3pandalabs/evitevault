@@ -22,6 +22,8 @@ credentials. See `CLAUDE.md` for the rules those routes must follow.
 | | Method | Path | Notes |
 |---|---|---|---|
 | H | POST | `/me/delete` | `{ password }` re-confirmation (403 `wrong_password`; 5 tries / 15 min per account). Deletes the host, their events (guests, RSVPs, guestbook, announcements, views), host templates, sessions and reset tokens in one transaction; R2 objects under each `events/<id>/` are swept best-effort after commit |
+| H | GET | `/me/address` | The host's own postal address (printed cards, migration 0025): `{address: {name, addressLine1, addressLine2, city, region, postalCode, country, updatedAt} \| null}` |
+| H | PUT | `/me/address` | Same fields. All blank = delete it; otherwise `name` + a complete US address (2-letter state, 5/9-digit ZIP). 400 `name_required` / `address_incomplete` / `invalid_state` / `invalid_zip` / `unsupported_country` |
 
 ## Contact
 
@@ -50,6 +52,8 @@ credentials. See `CLAUDE.md` for the rules those routes must follow.
 | H | GET | `/events/:eventId/guests` | `?status=` filter |
 | H | POST | `/events/:eventId/guests` | Single add and bulk import (≤500); duplicate emails skipped, never overwritten. With paid upgrades on for the owner and the event not upgraded: 402 `{error: "guest_cap", cap, current}` when the NEW rows would pass `FREE_GUEST_CAP` (25); nothing is added, existing guests stay |
 | H | PATCH | `/events/:eventId/guests/:guestId` | Host can record an RSVP received by phone/text |
+
+Mailing address (printed cards, migration 0025): guest rows carry `addressLine1`, `addressLine2`, `city`, `region`, `postalCode`, `country` (ISO-2, null until set), `addressVerifiedAt`, `addressDeliverable`. POST (per guest) and PATCH accept the six input fields; an address must be all blank or a complete US address (`lib/print/address.ts`), else 400 with the problem (POST adds `index`). PATCH merges the fields sent over the stored address; any change clears the verification. Host-only: listed here and in `guests.csv`, never by a public route.
 | H | DELETE | `/events/:eventId/guests/:guestId` | |
 | H | POST | `/events/:eventId/guests/:guestId/rotate-token` | For a personal link that leaked to a group chat |
 | H | GET | `/events/:eventId/rsvp-log` | Append-only history of status changes |
@@ -223,7 +227,7 @@ if ticked) with an email and `reminder_sent_at` null; marked from the send resul
 | | Method | Path | Notes |
 |---|---|---|---|
 | P | GET | `/public/events/:slug` | `?t=<inviteToken>` personalises. Published events only; records a view (deduped hourly) |
-| P | POST | `/public/events/:slug/rsvp` | Token → updates that guest. No token → creates one, but only if the event allows public RSVP, and never over an existing invitee's email (409 `guest_list_full` at the free guest cap, paid upgrades only) |
+| P | POST | `/public/events/:slug/rsvp` | Token → updates that guest. No token → creates one, but only if the event allows public RSVP, and never over an existing invitee's email (409 `guest_list_full` at the free guest cap, paid upgrades only). When the event's `askMailingAddress` is on (`rsvp.askMailingAddress` on GET), takes optional address fields: blank keeps what is stored, partial = 400. The stored address is never returned |
 | P | GET | `/public/events/:slug/calendar.ics` | RFC 5545, CRLF + folded (Outlook rejects LF) |
 | P | GET | `/public/events/:slug/guestbook` | Visible posts only, with presigned photo URLs |
 | P | POST | `/public/events/:slug/guestbook` | Image key must be under this event's guestbook prefix |

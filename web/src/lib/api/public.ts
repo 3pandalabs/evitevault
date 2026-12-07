@@ -75,6 +75,8 @@ export type PublicEvent = {
     allowPlusOnes: boolean;
     maxPlusOnes: number;
     collectDietary: boolean;
+    /** The host asks for a mailing address (printed cards). Optional for the guest. */
+    askMailingAddress?: boolean;
     canRespond: boolean;
     requiresToken: boolean;
   };

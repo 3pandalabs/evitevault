@@ -63,6 +63,8 @@ const eventBody = z.object({
   potluckEnabled: z.boolean().optional(),
   albumEnabled: z.boolean().optional(),
   albumGuestUploads: z.boolean().optional(),
+  // Printed cards (migration 0025): the RSVP form asks for a mailing address.
+  askMailingAddress: z.boolean().optional(),
 });
 
 const eventPatch = eventBody.partial().extend({
@@ -468,6 +470,14 @@ export async function eventRoutes(app: FastifyInstance) {
           "Invited at",
           "First viewed at",
           "Responded at",
+          // Mailing address (migration 0025). This export is for the event's
+          // owner and co-hosts, who all have edit rights (lib/features/cohosts.ts).
+          "Address line 1",
+          "Address line 2",
+          "City",
+          "State",
+          "ZIP",
+          "Country",
           // Custom questions (migration 0017), one column each, in order.
           ...questions.map((q) => q.label),
         ],
@@ -488,6 +498,12 @@ export async function eventRoutes(app: FastifyInstance) {
           g.invitedAt,
           g.firstViewedAt,
           g.respondedAt,
+          g.addressLine1,
+          g.addressLine2,
+          g.city,
+          g.region,
+          g.postalCode,
+          g.country,
           ...answerColumns(questions, g.answers),
         ]),
       );

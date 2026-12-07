@@ -4,13 +4,40 @@
 // host reviews a preview, and only the chosen rows are sent to the existing
 // POST /events/:id/guests (which dedupes again against the database).
 
-export type ImportRow = { name: string; email: string | null; phone: string | null };
+import { normalizeUsAddress, type UsAddress } from "./mailingAddress";
+
+/** Address fields are present only when the file had a complete, valid US address for that row. */
+export type ImportRow = { name: string; email: string | null; phone: string | null } & Partial<UsAddress>;
 
 export type ImportPreview = {
   rows: ImportRow[];
   /** Rows dropped, and why, so the preview can say so. */
   skipped: { line: number; reason: "no_name" | "duplicate" | "already_invited" | "bad_email" }[];
   columns: { name: string; email: string | null; phone: string | null };
+  /** The file has mailing-address columns (printed cards). */
+  hasAddressColumns?: boolean;
+  /** Lines whose address was incomplete or not US: the guest is kept, the address is not. */
+  badAddress?: number[];
+};
+
+// Exact header names only: a prefix match on "address" would grab Google's
+// "Address 1 - Type" or "Address 1 - City" for the street.
+function findExact(headers: string[], candidates: string[]): number {
+  const hs = headers.map(norm);
+  for (const c of candidates) {
+    const i = hs.indexOf(c);
+    if (i >= 0) return i;
+  }
+  return -1;
+}
+
+const ADDRESS_HEADERS = {
+  line1: ["address line 1", "address 1", "street", "street address", "address", "mailing address", "address 1 street"],
+  line2: ["address line 2", "address 2", "apt", "apartment", "unit", "suite", "address 1 extended address"],
+  city: ["city", "town", "address 1 city"],
+  region: ["state", "region", "province", "state province", "address 1 region"],
+  postal: ["zip", "zip code", "zipcode", "postal code", "postcode", "address 1 postal code"],
+  country: ["country", "address 1 country"],
 };
 
 export const MAX_IMPORT_ROWS = 500;
@@ -97,6 +124,16 @@ export function buildImport(text: string, existingEmails: Iterable<string> = [])
   const emailCol = findCol(headers, ["email", "e mail", "email address", "e mail address", "e mail 1 value", "email 1 value"]);
   const phoneCol = findCol(headers, ["phone", "mobile", "phone number", "phone 1 value", "mobile phone", "cell"]);
   const hasHeader = nameCol >= 0 || firstCol >= 0 || emailCol >= 0;
+  const addr = {
+    line1: hasHeader ? findExact(headers, ADDRESS_HEADERS.line1) : -1,
+    line2: hasHeader ? findExact(headers, ADDRESS_HEADERS.line2) : -1,
+    city: hasHeader ? findExact(headers, ADDRESS_HEADERS.city) : -1,
+    region: hasHeader ? findExact(headers, ADDRESS_HEADERS.region) : -1,
+    postal: hasHeader ? findExact(headers, ADDRESS_HEADERS.postal) : -1,
+    country: hasHeader ? findExact(headers, ADDRESS_HEADERS.country) : -1,
+  };
+  const hasAddressColumns = addr.line1 >= 0 && addr.city >= 0;
+  const badAddress: number[] = [];
 
   let body = table;
   let eCol = emailCol;
@@ -130,12 +167,27 @@ export function buildImport(text: string, existingEmails: Iterable<string> = [])
       if (seen.has(email)) return skipped.push({ line, reason: "duplicate" });
       seen.add(email);
     }
-    if (rows.length < MAX_IMPORT_ROWS) rows.push({ name: name.slice(0, 200), email, phone: phone ? phone.slice(0, 40) : null });
+    let address: UsAddress | null = null;
+    if (hasAddressColumns) {
+      const r = normalizeUsAddress({
+        addressLine1: cell(addr.line1),
+        addressLine2: cell(addr.line2),
+        city: cell(addr.city),
+        region: cell(addr.region),
+        postalCode: cell(addr.postal),
+        country: cell(addr.country),
+      });
+      if (r.ok) address = r.address;
+      else badAddress.push(line);
+    }
+    if (rows.length < MAX_IMPORT_ROWS)
+      rows.push({ name: name.slice(0, 200), email, phone: phone ? phone.slice(0, 40) : null, ...(address ?? {}) });
   });
 
   return {
     rows,
     skipped,
+    ...(hasAddressColumns ? { hasAddressColumns, badAddress } : {}),
     columns: {
       name: nameCol >= 0 ? (headers[nameCol] ?? "") : [headers[firstCol], headers[lastCol]].filter(Boolean).join(" + "),
       email: eCol >= 0 && hasHeader ? headers[eCol] : eCol >= 0 ? "(detected)" : null,

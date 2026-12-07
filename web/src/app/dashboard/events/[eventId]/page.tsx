@@ -73,6 +73,8 @@ import { PandaVideoPanel } from "./panda-video-panel";
 import { DatePollEditor } from "./date-poll-editor";
 import { ExtrasSettings } from "./extras-settings";
 import { GuestImport } from "./guest-import";
+import { GuestAddress } from "./guest-address";
+import { MailingAddressToggle } from "./mailing-address-toggle";
 import { UpgradeCard } from "../../upgrade-card";
 import { PotluckEditor } from "./potluck-editor";
 import { answersSummary, QuestionsEditor } from "./questions-editor";
@@ -492,6 +494,7 @@ export default function EventDetailPage() {
   const filteredGuests = guests.filter((g) => rsvpFilter === "all" || g.rsvpStatus === rsvpFilter);
   const statusPill = <StatusPill status={phase === "past" ? "past" : event.status} />;
   const guestLink = (g: GuestRow) => `${invitationUrl}?t=${g.inviteToken}`;
+  const onGuestSaved = (u: GuestRow) => setGuests((list) => list.map((x) => (x.id === u.id ? { ...x, ...u } : x)));
   const notesOf = (g: GuestRow) =>
     [answersSummary(questions, g.answers), g.dietaryNotes, g.message].filter(Boolean).join(" · ");
   const invitationState = (g: GuestRow) =>
@@ -1085,6 +1088,7 @@ export default function EventDetailPage() {
                         {g.plusOneNames?.length ? ` (+ ${g.plusOneNames.join(", ")})` : ""}
                       </p>
                       {notes ? <p className="mt-1 text-xs break-words text-zinc-600">{notes}</p> : null}
+                      <GuestAddress eventId={eventId} guest={g} onSaved={onGuestSaved} />
                       <div className="mt-2">{shareFor(g)}</div>
                     </li>
                   );
@@ -1113,6 +1117,7 @@ export default function EventDetailPage() {
                               <span className="font-medium text-zinc-900">{g.name}</span>
                             </div>
                             {g.email ? <div className="text-xs text-zinc-500">{g.email}</div> : null}
+                            <GuestAddress eventId={eventId} guest={g} onSaved={onGuestSaved} />
                           </td>
                           <td className="py-3 pr-4 text-xs whitespace-nowrap">
                             <span className={inv.cls}>{inv.text}</span>
@@ -1177,6 +1182,11 @@ export default function EventDetailPage() {
             onToggled={(on) => setEvent((e) => (e ? { ...e, potluckEnabled: on } : e))}
           />
           <DatePollEditor eventId={eventId} timezone={event.timezone} onPicked={() => void load()} />
+          <MailingAddressToggle
+            eventId={eventId}
+            enabled={event.askMailingAddress ?? false}
+            onToggled={(on) => setEvent((e) => (e ? { ...e, askMailingAddress: on } : e))}
+          />
         </ExtrasGroup>
 
         <ExtrasGroup title="Gifts and links">

@@ -11,6 +11,7 @@ import { Input, Label, Textarea } from "@/components/ui/input";
 import { cn, formatEventDate, formatEventTime } from "@/lib/utils";
 import { Confetti } from "./confetti";
 import { missingRequired, RsvpQuestions } from "./rsvp-questions";
+import { ADDRESS_PROBLEM_TEXT, normalizeUsAddress } from "@/lib/mailingAddress";
 
 type Status = "attending" | "declined" | "maybe";
 
@@ -46,6 +47,10 @@ const ERROR_COPY: Record<string, string> = {
   request_declined: "The host wasn't able to confirm a place for you this time.",
   answer_required: "Please answer the required questions.",
   invalid_answer: "One of your answers isn't one of the options — please pick again.",
+  address_incomplete: ADDRESS_PROBLEM_TEXT.address_incomplete,
+  invalid_state: ADDRESS_PROBLEM_TEXT.invalid_state,
+  invalid_zip: ADDRESS_PROBLEM_TEXT.invalid_zip,
+  unsupported_country: ADDRESS_PROBLEM_TEXT.unsupported_country,
 };
 
 export function RsvpForm({
@@ -85,6 +90,9 @@ export function RsvpForm({
   const [plusOneNames, setPlusOneNames] = useState<string[]>(you?.plusOneNames ?? []);
   const [dietaryNotes, setDietaryNotes] = useState(you?.dietaryNotes ?? "");
   const [message, setMessage] = useState(you?.message ?? "");
+  // Mailing address (only when the host asks). Never prefilled: a stored
+  // address is not sent back to the page. Blank keeps what the host has.
+  const [mail, setMail] = useState({ addressLine1: "", addressLine2: "", city: "", region: "", postalCode: "" });
   const questions = extras?.questions ?? [];
   const [answers, setAnswers] = useState<Record<string, string>>(extras?.mine?.answers ?? {});
   // A full event with the waitlist on still takes "going" (as a waitlist
@@ -318,6 +326,11 @@ export function RsvpForm({
       setError(`Please answer: ${missing.label}`);
       return;
     }
+    const mailing = rsvp.askMailingAddress ? normalizeUsAddress(mail) : null;
+    if (mailing && !mailing.ok) {
+      setError(ADDRESS_PROBLEM_TEXT[mailing.error]);
+      return;
+    }
 
     // Captured before the request: what the server last had on record, which is
     // this session's confirmation if there was one, otherwise what the page
@@ -337,6 +350,7 @@ export function RsvpForm({
         dietaryNotes: rsvp.collectDietary ? dietaryNotes.trim() || null : null,
         message: message.trim() || null,
         ...(questions.length ? { answers } : {}),
+        ...(mailing?.ok && mailing.address ? mailing.address : {}),
         ...(isPublic && turnstileToken ? { "cf-turnstile-response": turnstileToken } : {}),
       });
 
@@ -512,6 +526,59 @@ export function RsvpForm({
 
           {status !== "declined" ? (
             <RsvpQuestions questions={questions} answers={answers} onChange={setAnswers} attending={status === "attending"} />
+          ) : null}
+
+          {rsvp.askMailingAddress ? (
+            <fieldset className="space-y-1.5">
+              <legend className="text-sm font-medium">Mailing address (optional)</legend>
+              <p className="ev-muted text-xs">The host wants to mail you a printed card. US addresses only.</p>
+              <Input
+                aria-label="Street address"
+                placeholder="Street address"
+                autoComplete="address-line1"
+                maxLength={200}
+                value={mail.addressLine1}
+                onChange={(e) => setMail((m) => ({ ...m, addressLine1: e.target.value }))}
+              />
+              <Input
+                aria-label="Apt, suite (optional)"
+                placeholder="Apt, suite (optional)"
+                autoComplete="address-line2"
+                maxLength={200}
+                value={mail.addressLine2}
+                onChange={(e) => setMail((m) => ({ ...m, addressLine2: e.target.value }))}
+              />
+              <div className="grid grid-cols-[1fr_4.5rem_6.5rem] gap-2">
+                <Input
+                  aria-label="City"
+                  placeholder="City"
+                  autoComplete="address-level2"
+                  maxLength={100}
+                  className="min-w-0"
+                  value={mail.city}
+                  onChange={(e) => setMail((m) => ({ ...m, city: e.target.value }))}
+                />
+                <Input
+                  aria-label="State"
+                  placeholder="State"
+                  autoComplete="address-level1"
+                  maxLength={2}
+                  className="min-w-0"
+                  value={mail.region}
+                  onChange={(e) => setMail((m) => ({ ...m, region: e.target.value.toUpperCase() }))}
+                />
+                <Input
+                  aria-label="ZIP"
+                  placeholder="ZIP"
+                  autoComplete="postal-code"
+                  inputMode="numeric"
+                  maxLength={10}
+                  className="min-w-0"
+                  value={mail.postalCode}
+                  onChange={(e) => setMail((m) => ({ ...m, postalCode: e.target.value }))}
+                />
+              </div>
+            </fieldset>
           ) : null}
 
           <div className="space-y-1.5">

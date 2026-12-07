@@ -70,3 +70,45 @@ describe("buildImport", () => {
     expect(p.rows).toEqual([{ name: "jo", email: "jo@x.com", phone: null }]);
   });
 });
+
+describe("buildImport mailing addresses", () => {
+  it("reads address columns and keeps the guest when an address is bad", () => {
+    const csv = [
+      "Name,Email,Address,Apt,City,State,ZIP",
+      "Meera,meera@x.com,1 Main St,Apt 2,Springfield,Illinois,62701",
+      "Sam,sam@x.com,2 Oak Ave,,Austin,TX,7870",
+      "Lee,lee@x.com,,,,,",
+    ].join("\n");
+    const p = buildImport(csv);
+    expect(p.hasAddressColumns).toBe(true);
+    expect(p.rows[0]).toEqual({
+      name: "Meera",
+      email: "meera@x.com",
+      phone: null,
+      addressLine1: "1 Main St",
+      addressLine2: "Apt 2",
+      city: "Springfield",
+      region: "IL",
+      postalCode: "62701",
+      country: "US",
+    });
+    expect(p.rows[1]).toEqual({ name: "Sam", email: "sam@x.com", phone: null });
+    expect(p.rows[2]).toEqual({ name: "Lee", email: "lee@x.com", phone: null });
+    expect(p.badAddress).toEqual([3]);
+  });
+
+  it("understands Google Contacts address columns and ignores the Type column", () => {
+    const csv = [
+      "First Name,Last Name,E-mail 1 - Value,Address 1 - Type,Address 1 - Street,Address 1 - City,Address 1 - Region,Address 1 - Postal Code,Address 1 - Country",
+      "Ana,Diaz,ana@x.com,Home,5 Elm St,Brooklyn,NY,11201,United States",
+    ].join("\n");
+    const p = buildImport(csv);
+    expect(p.rows[0]).toMatchObject({ name: "Ana Diaz", addressLine1: "5 Elm St", city: "Brooklyn", region: "NY", postalCode: "11201" });
+  });
+
+  it("files without address columns are unchanged", () => {
+    const p = buildImport("Name,Email\nA,a@x.com\n");
+    expect(p.hasAddressColumns).toBeUndefined();
+    expect(p.rows).toEqual([{ name: "A", email: "a@x.com", phone: null }]);
+  });
+});
