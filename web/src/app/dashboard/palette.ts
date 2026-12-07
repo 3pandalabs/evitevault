@@ -139,6 +139,7 @@ export const EXTRA_HUE = {
   questions: "sky",
   potluck: "amber",
   poll: "teal",
+  mailingAddress: "violet",
   // Gifts and links
   registry: "violet",
   chipIn: "emerald",

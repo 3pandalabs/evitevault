@@ -21,10 +21,12 @@
 import { fontStack } from "../fontStacks";
 import {
   CARD_SIZES,
+  nearestCardRatio,
   type CardContent,
   type CardDesign,
   type CardPalette,
   type CardRatio,
+  type CardSize,
 } from "./spec";
 
 export type CardFonts = { heading: string; body: string };
@@ -40,6 +42,21 @@ export type CardAssets = {
    * QR is a pure function of the URL and `qrcode` already does it well.
    */
   qr: CanvasImageSource | null;
+};
+
+export type DrawCardOptions = {
+  transparentBg?: boolean;
+  heroArt?: boolean;
+  darkInk?: boolean;
+  /**
+   * Draw onto a canvas of this size instead of the design's own ratio — the
+   * print sizes (spec.ts PRINT_SIZES). The background, a full-art frieze and
+   * a full-bleed photo cover the whole canvas, bleed included; everything
+   * laid out (hero frame, text, QR, footer) is drawn inside the `safeInset`
+   * margin, with the hero proportions of the nearest screen ratio. Absent =
+   * the design's own CARD_SIZES entry, drawn exactly as before.
+   */
+  size?: CardSize;
 };
 
 export type CardInput = {
@@ -59,13 +76,26 @@ type Rect = { x: number; y: number; w: number; h: number };
  */
 export function drawCard(
   ctx: CanvasRenderingContext2D,
-  input: CardInput,
-  opts?: { transparentBg?: boolean; heroArt?: boolean; darkInk?: boolean },
+  cardInput: CardInput,
+  opts?: DrawCardOptions,
 ) {
+  const size = opts?.size ?? CARD_SIZES[cardInput.design.ratio];
+  // FW x FH is the whole canvas (bleed included for print); W x H is the box
+  // the layout runs in, `inset` in from every edge. For the screen sizes the
+  // inset is 0 and the two are the same, so the drawing is unchanged.
+  const inset = size.safeInset ?? 0;
+  const FW = size.width;
+  const FH = size.height;
+  const W = FW - inset * 2;
+  const H = FH - inset * 2;
+  // A print canvas has its own aspect: lay it out with the nearest stored
+  // ratio's hero proportions (heroRect reads design.ratio for that only).
+  const input: CardInput = opts?.size
+    ? { ...cardInput, design: { ...cardInput.design, ratio: nearestCardRatio(W, H) } }
+    : cardInput;
   const { design, palette } = input;
-  const { width: W, height: H } = CARD_SIZES[design.ratio];
 
-  ctx.clearRect(0, 0, W, H);
+  ctx.clearRect(0, 0, FW, FH);
   // The one deliberate exception to "preview and export are identical": a live
   // preview sitting over an animated backdrop (AnimatedBackdrop) skips the
   // flat fill so the card's empty background shows the video through instead
@@ -74,7 +104,7 @@ export function drawCard(
   // can't contain a playing video and must look right on its own.
   if (!opts?.transparentBg) {
     ctx.fillStyle = palette.bg;
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(0, 0, FW, FH);
   }
 
   const fullBleed = design.frame === "full";
@@ -117,8 +147,16 @@ export function drawCard(
   // than being clipped to the frame's own shape. drawHero skips redrawing it
   // inside the frame's clip once this is done.
   if (fullArt && input.assets.art && !noHero) {
-    drawArtFrieze(ctx, input.assets.art, W, H);
+    drawArtFrieze(ctx, input.assets.art, FW, FH);
   }
+
+  // From here on, card units are the layout box: (0,0) is the safe area's
+  // top-left corner. Restored at the end.
+  ctx.save();
+  ctx.translate(inset, inset);
+  // A full-bleed photo runs to the canvas edge (into the bleed), not just to
+  // the safe area: a white band at the trim is exactly what bleed prevents.
+  if (fullBleed && inset > 0) hero = { x: -inset, y: -inset, w: FW, h: FH };
 
   if (!noHero) drawHero(ctx, input, hero, W, H, artOverVideo);
 
@@ -131,7 +169,7 @@ export function drawCard(
   // same treatment "Full photo" already uses for text over a busy image.
   if (fullArt && !fullBleed && !noHero) {
     ctx.fillStyle = palette.bg;
-    ctx.fillRect(0, hero.y + hero.h, W, H - (hero.y + hero.h));
+    ctx.fillRect(-inset, hero.y + hero.h, FW, H + inset - (hero.y + hero.h));
   }
 
   // Text sits below the hero, or over the lower half of a full-bleed photo —
@@ -147,6 +185,7 @@ export function drawCard(
   const lightInk = Boolean(opts?.transparentBg) && !glow;
   drawTextStack(ctx, input, { top, bottom: H - footerH, W, H }, lightInk, glow);
   drawFooter(ctx, input, W, H, lightInk);
+  ctx.restore();
 }
 
 // ---------------------------------------------------------------------------
@@ -303,12 +342,14 @@ function drawHero(
   // thing standing between the message and an unreadable card, so it is always
   // drawn — the host controls how heavy it is, not whether it exists.
   if (design.frame === "full") {
-    const scrim = ctx.createLinearGradient(0, H * 0.25, 0, H);
+    // Spans the hero rect: for "full" that is the whole card (0,0,W,H), or on
+    // a print canvas the whole canvas including the bleed.
+    const scrim = ctx.createLinearGradient(0, r.y + r.h * 0.25, 0, r.y + r.h);
     scrim.addColorStop(0, `rgba(0,0,0,${design.overlay * 0.25})`);
     scrim.addColorStop(0.45, `rgba(0,0,0,${design.overlay * 0.85})`);
     scrim.addColorStop(1, `rgba(0,0,0,${Math.min(0.92, design.overlay * 1.15)})`);
     ctx.fillStyle = scrim;
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(r.x, r.y, r.w, r.h);
   }
   ctx.restore();
 
@@ -901,9 +942,9 @@ export function drawCardToCanvas(
   canvas: HTMLCanvasElement,
   input: CardInput,
   scale: number,
-  opts?: { transparentBg?: boolean; heroArt?: boolean; darkInk?: boolean },
+  opts?: DrawCardOptions,
 ): void {
-  const { width: W, height: H } = CARD_SIZES[input.design.ratio];
+  const { width: W, height: H } = opts?.size ?? CARD_SIZES[input.design.ratio];
   canvas.width = Math.round(W * scale);
   canvas.height = Math.round(H * scale);
 

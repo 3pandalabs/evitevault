@@ -29,6 +29,13 @@ import { cleanAnswers, parseQuestions } from "../lib/features/questions.js";
 import { decideRsvp } from "../lib/features/rsvpRules.js";
 import { eventGuestCap } from "../lib/upgrades/access.js";
 import { guestCapExceeded } from "../lib/upgrades/policy.js";
+import {
+  addressFieldsSchema,
+  fromBody,
+  guestAddressColumns,
+  normalizeUsAddress,
+  type AddressBody,
+} from "../lib/print/address.js";
 import { publicExtras } from "./publicExtras.js";
 import { buildRsvpConfirmationEmail } from "../lib/emails/rsvpConfirmation.js";
 import { mailerConfigured, sendMail } from "../lib/mailer.js";
@@ -234,6 +241,9 @@ async function toPublicEvent(row: EventWithTemplate, guest: Guest | null) {
       allowPlusOnes: event.allowPlusOnes,
       maxPlusOnes: event.maxPlusOnes,
       collectDietary: event.collectDietary,
+      // Printed cards (migration 0025): show optional address fields. Only the
+      // switch: a stored address is NEVER sent back to anyone on this route.
+      askMailingAddress: event.askMailingAddress,
       // An open event lets a stranger holding the link respond; otherwise a
       // valid invite token is the only way in.
       canRespond: !rsvpClosed && (event.allowPublicRsvp || guest !== null),
@@ -394,6 +404,9 @@ export async function publicEventRoutes(app: FastifyInstance) {
           message: z.string().max(2000).nullish(),
           // Answers to the host's custom questions (lib/features/questions.ts).
           answers: z.record(z.string().max(40), z.string().max(1000)).optional(),
+          // Mailing address, only read when the host switched on "Ask guests
+          // for a mailing address". Optional: blank keeps what is stored.
+          ...addressFieldsSchema,
           // Turnstile token — required only on the open-public path, checked below.
           "cf-turnstile-response": z.string().max(2048).optional(),
         }),
@@ -412,7 +425,7 @@ export async function publicEventRoutes(app: FastifyInstance) {
         dietaryNotes?: string | null;
         message?: string | null;
         "cf-turnstile-response"?: string;
-      };
+      } & AddressBody;
 
       const row = await loadPublishedEvent(slug);
       if (!row) return reply.code(404).send({ error: "not_found" });
@@ -505,11 +518,22 @@ export async function publicEventRoutes(app: FastifyInstance) {
 
       const answered = cleanAnswers(parseQuestions(event.rsvpQuestions), body.answers, body.status === "attending");
       if (!answered.ok) return reply.code(400).send({ error: answered.error, questionId: answered.questionId });
+      // Mailing address (printed cards): read only while the host asks for
+      // it. Blank = leave whatever is stored (never clear the host's copy);
+      // partial or malformed = a specific 400 the form shows.
+      let mailing: ReturnType<typeof guestAddressColumns> | Record<string, never> = {};
+      if (event.askMailingAddress) {
+        const addr = normalizeUsAddress(fromBody(body));
+        if (!addr.ok) return reply.code(400).send({ error: addr.error });
+        if (addr.address) mailing = guestAddressColumns(addr.address);
+      }
+
       const extra = {
         rsvpStatus: decision.status,
         approvalStatus: decision.approvalStatus,
         waitlistReason: decision.waitlistReason,
         answers: Object.keys(answered.answers).length ? answered.answers : null,
+        ...mailing,
       };
 
       const now = new Date();

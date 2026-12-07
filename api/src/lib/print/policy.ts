@@ -1,0 +1,248 @@
+// Printed cards (infra/plans/printed-cards.md): the pure rules. No db, no env
+// reads (overrides are passed in), so the tests import this directly.
+//
+//   mail_to_guests  Lob 6x9 postcard to each guest     $2.49 a card
+//   ship_to_host    Gelato 5x7 card + envelope, boxed  $1.99 a card, min 10
+//
+// Prices are TAX-INCLUSIVE (Anil, 2026-12-07: absorb sales tax for now, no
+// Stripe Tax): the host pays exactly retail x quantity, no tax line. Test mode
+// charges the 50-cent TEST_PRICE_CENTS through chargeCents(), as every paid
+// feature does.
+
+import { chargeCents } from "../testMode/policy.js";
+import type { DeliveryMode, ProviderStatus } from "./providers/types.js";
+
+export const DEFAULT_PRINT_PRICE_CENTS: Record<DeliveryMode, number> = {
+  mail_to_guests: 249,
+  ship_to_host: 199,
+};
+
+/** The env var that overrides each mode's per-card price. */
+export const PRINT_PRICE_ENV: Record<DeliveryMode, string> = {
+  mail_to_guests: "PRINT_PRICE_MAIL_CENTS",
+  ship_to_host: "PRINT_PRICE_SHIP_CENTS",
+};
+
+export const MIN_CARDS: Record<DeliveryMode, number> = { mail_to_guests: 1, ship_to_host: 10 };
+/** A sanity cap per order (well above any real guest list). */
+export const MAX_CARDS = 2000;
+
+/** Per-card price from the env override when it is a sane integer (50..10000 cents), else the default. */
+export function printPriceCents(mode: DeliveryMode, override: string | undefined): number {
+  const n = Number((override ?? "").trim());
+  if (!override || !override.trim() || !Number.isInteger(n) || n < 50 || n > 10_000) {
+    return DEFAULT_PRINT_PRICE_CENTS[mode];
+  }
+  return n;
+}
+
+export type PricedOrder =
+  | {
+      ok: true;
+      unitCents: number;
+      quantity: number;
+      /** What the order is worth at real prices (tax included). */
+      retailCents: number;
+      /** What Stripe actually charges: retail, or 50 cents in test mode. */
+      chargeCents: number;
+      taxCents: 0;
+      taxInclusive: true;
+      testMode: boolean;
+    }
+  | { ok: false; reason: "bad_quantity" | "below_minimum" | "above_maximum"; min: number; max: number };
+
+export function priceOrder(args: { mode: DeliveryMode; quantity: number; unitCents: number; testMode: boolean }): PricedOrder {
+  const min = MIN_CARDS[args.mode];
+  const q = args.quantity;
+  if (!Number.isInteger(q) || q < 1) return { ok: false, reason: "bad_quantity", min, max: MAX_CARDS };
+  if (q < min) return { ok: false, reason: "below_minimum", min, max: MAX_CARDS };
+  if (q > MAX_CARDS) return { ok: false, reason: "above_maximum", min, max: MAX_CARDS };
+  const retailCents = args.unitCents * q;
+  return {
+    ok: true,
+    unitCents: args.unitCents,
+    quantity: q,
+    retailCents,
+    chargeCents: chargeCents(retailCents, args.testMode),
+    taxCents: 0,
+    taxInclusive: true,
+    testMode: args.testMode,
+  };
+}
+
+/** Margin = retail - provider cost. marginBps is of retail; 0 retail = 0 bps. */
+export function margin(retailCents: number, providerCostCents: number): { marginCents: number; marginBps: number } {
+  const marginCents = retailCents - providerCostCents;
+  const marginBps = retailCents > 0 ? Math.round((marginCents * 10_000) / retailCents) : 0;
+  return { marginCents, marginBps };
+}
+
+/** Markup over cost in basis points (cost 103, retail 249 -> 14175). 0 cost = 0. */
+export function markupBps(retailCents: number, providerCostCents: number): number {
+  if (providerCostCents <= 0) return 0;
+  return Math.round(((retailCents - providerCostCents) * 10_000) / providerCostCents);
+}
+
+/** Retail from a provider cost plus a markup, rounded UP to the cent (never under the markup). */
+export function retailFromCost(providerCostCents: number, bps: number): number {
+  return Math.ceil((providerCostCents * (10_000 + bps)) / 10_000);
+}
+
+// ---------------------------------------------------------------------------
+// Cutoffs and delivery windows.
+// ---------------------------------------------------------------------------
+
+export const DEFAULT_CUTOFF_DAYS: Record<DeliveryMode, number> = { mail_to_guests: 7, ship_to_host: 5 };
+export const CUTOFF_ENV: Record<DeliveryMode, string> = {
+  mail_to_guests: "PRINT_CUTOFF_MAIL_DAYS",
+  ship_to_host: "PRINT_CUTOFF_SHIP_DAYS",
+};
+/** Lob First Class: send date + 4-6 business days. */
+export const LOB_DELIVERY_DAYS = { min: 4, max: 6 } as const;
+/** Ship-to-host fallback when no Gelato quote is at hand (UNVERIFIED estimate). */
+export const DEFAULT_SHIP_DELIVERY_DAYS = { min: 3, max: 7 } as const;
+/** Arriving fewer than this many days before the event is a warning. */
+export const WARN_BUFFER_DAYS = 3;
+
+export function cutoffDays(mode: DeliveryMode, override: string | undefined): number {
+  const n = Number((override ?? "").trim());
+  if (!override || !override.trim() || !Number.isInteger(n) || n < 0 || n > 90) return DEFAULT_CUTOFF_DAYS[mode];
+  return n;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function utcDay(d: Date): number {
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+}
+
+/** Adds business days (Mon-Fri; US holidays are NOT skipped) to a date's UTC day. */
+export function addBusinessDays(from: Date, days: number): Date {
+  let t = utcDay(from);
+  let left = days;
+  while (left > 0) {
+    t += DAY_MS;
+    const dow = new Date(t).getUTCDay();
+    if (dow !== 0 && dow !== 6) left--;
+  }
+  return new Date(t);
+}
+
+export type CutoffCheck = {
+  result: "ok" | "warn" | "block";
+  reason: null | "send_after_event" | "inside_cutoff" | "arrives_too_late" | "tight";
+  earliestArrival: Date;
+  latestArrival: Date;
+  /** Whole UTC days from the send date to the event day. */
+  daysBeforeEvent: number;
+};
+
+/**
+ * Can an order sent on `sendDate` arrive before the event? Days compare as
+ * UTC calendar days. Blocks when the send date is not before the event, when
+ * it is inside the mode's cutoff, or when the latest estimated arrival is on
+ * or after the event day; warns when it lands within WARN_BUFFER_DAYS.
+ * `providerMaxDays` (business days) comes from the quote; Lob's is 6.
+ */
+export function checkCutoff(
+  eventStart: Date,
+  sendDate: Date,
+  mode: DeliveryMode,
+  providerMaxDays?: number | null,
+  opts: { providerMinDays?: number | null; cutoffDays?: number } = {},
+): CutoffCheck {
+  const fallback = mode === "mail_to_guests" ? LOB_DELIVERY_DAYS : DEFAULT_SHIP_DELIVERY_DAYS;
+  const maxDays = providerMaxDays ?? fallback.max;
+  const minDays = Math.min(opts.providerMinDays ?? fallback.min, maxDays);
+  const earliestArrival = addBusinessDays(sendDate, minDays);
+  const latestArrival = addBusinessDays(sendDate, maxDays);
+  const eventDay = utcDay(eventStart);
+  const daysBeforeEvent = Math.round((eventDay - utcDay(sendDate)) / DAY_MS);
+  const base = { earliestArrival, latestArrival, daysBeforeEvent };
+  const cutoff = opts.cutoffDays ?? DEFAULT_CUTOFF_DAYS[mode];
+
+  if (daysBeforeEvent <= 0) return { result: "block", reason: "send_after_event", ...base };
+  if (daysBeforeEvent < cutoff) return { result: "block", reason: "inside_cutoff", ...base };
+  if (latestArrival.getTime() >= eventDay) return { result: "block", reason: "arrives_too_late", ...base };
+  if (eventDay - latestArrival.getTime() < WARN_BUFFER_DAYS * DAY_MS) return { result: "warn", reason: "tight", ...base };
+  return { result: "ok", reason: null, ...base };
+}
+
+// ---------------------------------------------------------------------------
+// Order status transitions.
+// ---------------------------------------------------------------------------
+
+export const PRINT_ORDER_STATUSES = [
+  "pending_payment",
+  "paid",
+  "submitting",
+  "submitted",
+  "printed",
+  "shipped",
+  "delivered",
+  "failed",
+  "cancelled",
+  "returned",
+  "refund_needed",
+] as const;
+export type PrintOrderStatus = (typeof PRINT_ORDER_STATUSES)[number];
+
+const ALLOWED: Record<PrintOrderStatus, readonly PrintOrderStatus[]> = {
+  pending_payment: ["paid", "cancelled"],
+  paid: ["submitting", "cancelled", "refund_needed"],
+  // submitting -> paid = a transient failure released back for a retry.
+  submitting: ["submitted", "paid", "failed"],
+  // Provider events can skip steps (a postcard has no "printed" event).
+  submitted: ["printed", "shipped", "delivered", "returned", "cancelled", "failed"],
+  printed: ["shipped", "delivered", "returned", "failed"],
+  shipped: ["delivered", "returned"],
+  delivered: [],
+  failed: ["refund_needed"],
+  cancelled: ["refund_needed"],
+  returned: ["refund_needed"],
+  refund_needed: [],
+};
+
+/** Forward progress after submission; a late event for an earlier step is a no-op, not an error. */
+const PROGRESS: Partial<Record<PrintOrderStatus, number>> = { submitted: 1, printed: 2, shipped: 3, delivered: 4 };
+
+/**
+ * apply  = make the move.
+ * noop   = a replay (same status) or a stale provider event for a step already
+ *          passed (in_transit after delivered): answer 200, change nothing.
+ * reject = not a legal move.
+ */
+export function transitionDecision(from: PrintOrderStatus, to: PrintOrderStatus): "apply" | "noop" | "reject" {
+  if (from === to) return "noop";
+  if (ALLOWED[from].includes(to)) return "apply";
+  const a = PROGRESS[from];
+  const b = PROGRESS[to];
+  if (a !== undefined && b !== undefined && b < a) return "noop";
+  return "reject";
+}
+
+export function canTransition(from: PrintOrderStatus, to: PrintOrderStatus): boolean {
+  return transitionDecision(from, to) === "apply";
+}
+
+/** A provider's normalized status as an order status (mailed / in transit = shipped). */
+export function orderStatusFor(s: ProviderStatus): PrintOrderStatus {
+  switch (s) {
+    case "submitted":
+      return "submitted";
+    case "printed":
+      return "printed";
+    case "mailed":
+    case "shipped":
+    case "in_transit":
+      return "shipped";
+    case "delivered":
+      return "delivered";
+    case "returned":
+      return "returned";
+    case "cancelled":
+      return "cancelled";
+    case "failed":
+      return "failed";
+  }
+}
