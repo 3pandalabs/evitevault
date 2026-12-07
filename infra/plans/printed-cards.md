@@ -1,6 +1,6 @@
 # Plan: printed cards and invites (Gelato + Lob, Printo later)
 
-Status: PLAN ONLY (2026-12-07). Nothing built. Waiting for Anil's approval and the
+Status: PLAN ONLY (2026-12-07). US only. Nothing built. Waiting for Anil's approval and the
 decisions at the end. Owner: RsvpVault session.
 
 ## What the repo has today (facts that shape the plan)
@@ -126,9 +126,9 @@ policy.ts            pricing, markup, cutoffs, status transitions (pure, tested)
   $0.91) next to the real numbers.
 - Costs view gets Lob and Gelato; admin timeline gets a row when it ships.
 
-### 8. India
-Interface and flag only (`PRINT_IN=off`), plus the Printo stub. No INR payments until
-the gateway decision below.
+### 8. India: OUT for now (Anil, 2026-12-07)
+Not built. The provider interface keeps a country field so India can be added later
+(Gelato India production, Printo, an INR gateway). No `PRINT_IN` flag, no Printo stub yet.
 
 ## PRs (small, each behind the flags)
 1. Addresses: migration, guest/host address UI, CSV columns, RSVP switch, privacy text.
@@ -137,17 +137,15 @@ the gateway decision below.
 4. Orders: Stripe `kind=print`, worker, webhooks, host order page, emails.
 5. Gelato adapter + ship-to-host flow.
 6. Admin print dashboard + metrics.
-7. Printo stub + `PRINTING.md`.
+7. `PRINTING.md` (setup, env vars, switching providers, how to add India/Printo later).
 
 Then: Lob test key end-to-end (test pieces appear in the Lob dashboard), Gelato draft
 order end-to-end, then `PRINT_US=admins` and one real 50-cent order to Anil's own address.
 
 ## Decisions needed from Anil
 
-1. **India vs the US-first rule.** Memory says India is only for free apps. Printing in
-   India is paid. Keep India as a stub only for now (recommended), or make an exception?
-2. **India payment gateway**, if (1) is yes: Razorpay (recommended; Stripe India is
-   invite-only for new accounts) or something else.
+1. ~~India~~: DECIDED, leave India for now (2026-12-07).
+2. ~~India gateway~~: not needed yet.
 3. **Postcard, not card, for mail-to-guest.** OK to sell US mail-to-guest as a 6x9
    postcard at $2.49? (6x9 costs $1.03 on Developer, so the margin is $1.46; 4x6 is
    $0.909 but small for an invitation.)
