@@ -25,10 +25,10 @@ const ERRORS: Record<string, string> = {
 };
 
 const STATUS: Record<GiftAccount["status"], string> = {
-  none: "Not set up",
-  needs_info: "Stripe needs a few more details",
-  pending: "Stripe is checking your details",
-  ready: "Ready to receive gifts",
+  none: "Bank not connected yet",
+  needs_info: "Stripe needs a few more details from you",
+  pending: "Stripe is checking your details (usually a few minutes)",
+  ready: "Bank connected. You can receive gifts",
 };
 
 /**
@@ -137,9 +137,9 @@ export function CashGiftsCard({ eventId }: { eventId: string }) {
   return (
     // Opens by itself when Stripe onboarding sends the host back (?gifts=…).
     <ExtraPanel
-      title="Cash gifts"
+      title="Accept cash gifts"
       icon={Gift} hue={EXTRA_HUE.cashGifts}
-      description="Guests can send a gift with their RSVP."
+      description="Let guests send you money as a gift, by card, from the invitation."
       status={data.enabled ? "On" : ready ? "Off" : "Not set up"}
       on={data.enabled}
       defaultOpen={backFromStripeOrLink()}
@@ -159,14 +159,19 @@ export function CashGiftsCard({ eventId }: { eventId: string }) {
           </p>
         ) : !ready ? (
           <div className="space-y-3">
-            <p className="text-slate-600">
-              Let guests send you a cash gift with their RSVP. Set up payouts once with Stripe (it checks your identity
-              and bank details); gifts arrive in your bank account about 7 days after they&apos;re sent.
-            </p>
+            <p className="font-medium text-slate-900">How it works</p>
+            <ol className="list-decimal space-y-1 pl-5 text-slate-600">
+              <li>Connect your bank account with Stripe, our payment partner. One time, about 5 minutes; Stripe checks your ID.</li>
+              <li>A &ldquo;Send a gift&rdquo; button appears on your invitation.</li>
+              <li>
+                Guests pay by card. You get the full gift in your bank about 7 days later; the guest pays the small card
+                fee.
+              </li>
+            </ol>
             <p className="text-xs text-slate-500">Status: {STATUS[account.status]}</p>
             <Button onClick={() => void onSetup()} disabled={busy}>
               {busy ? <Loader2 className="size-4 animate-spin" /> : <Gift className="size-4" />}
-              {account.status === "none" ? "Turn on gifts" : "Continue setup with Stripe"}
+              {account.status === "none" ? "Connect my bank with Stripe" : "Finish connecting with Stripe"}
             </Button>
           </div>
         ) : (
@@ -175,12 +180,23 @@ export function CashGiftsCard({ eventId }: { eventId: string }) {
               <span className="text-slate-600">{STATUS.ready}.</span>
               <Button variant="outline" size="sm" onClick={() => void onDashboard()} disabled={busy}>
                 <ExternalLink className="size-3.5" />
-                Open my Stripe dashboard
+                Payouts and bank details
               </Button>
+            </div>
+            <div
+              className={
+                data.enabled
+                  ? "rounded-lg bg-emerald-50 p-3 text-emerald-900"
+                  : "rounded-lg bg-slate-50 p-3 text-slate-700"
+              }
+            >
+              {data.enabled
+                ? "Guests can now send you cash gifts from this invitation."
+                : "The gift button is not on your invitation yet. Pick the options below, then add it."}
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="gift-suggested">Suggested amounts (optional, in dollars)</Label>
+              <Label htmlFor="gift-suggested">Amount buttons guests see (optional)</Label>
               <Input
                 id="gift-suggested"
                 value={suggested}
@@ -188,11 +204,12 @@ export function CashGiftsCard({ eventId }: { eventId: string }) {
                 placeholder="25, 50, 100"
               />
               <p className="text-xs text-slate-500">
-                Guests can give {dollars(data.limits.minCents)} to {dollars(data.limits.maxCents)}.
+                Dollars, separated by commas. Guests can also type any amount from {dollars(data.limits.minCents)} to{" "}
+                {dollars(data.limits.maxCents)}.
               </p>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="gift-message">Note to guests (optional)</Label>
+              <Label htmlFor="gift-message">Message above the gift button (optional)</Label>
               <Textarea
                 id="gift-message"
                 rows={2}
@@ -206,24 +223,25 @@ export function CashGiftsCard({ eventId }: { eventId: string }) {
               {data.enabled ? (
                 <>
                   <Button onClick={() => void onSave(true)} disabled={busy}>
-                    Save
+                    Save changes
                   </Button>
                   <Button variant="outline" onClick={() => void onSave(false)} disabled={busy}>
-                    Turn off gifts for this event
+                    Remove the gift button
                   </Button>
                 </>
               ) : (
                 <Button onClick={() => void onSave(true)} disabled={busy}>
                   <Gift className="size-4" />
-                  Show gifts on this invitation
+                  Add the gift button to my invitation
                 </Button>
               )}
             </div>
 
             <div className="space-y-2">
               <p className="font-medium">
-                Received: {dollars(data.receivedCents)} from {paid.length} guest{paid.length === 1 ? "" : "s"}
+                Gifts received: {dollars(data.receivedCents)} from {paid.length} guest{paid.length === 1 ? "" : "s"}
               </p>
+              {data.gifts.length === 0 ? <p className="text-slate-500">No gifts yet.</p> : null}
               {data.gifts.map((g) => (
                 <div key={g.id} className="rounded-lg border border-slate-200 p-3">
                   <div className="flex flex-wrap items-center gap-2">

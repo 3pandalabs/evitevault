@@ -186,13 +186,13 @@ export function ExtrasSettings({
 
       {shows("chipIn") ? (
       <ExtraPanel
-        title="Chip in"
+        title="Your Venmo, Cash App or PayPal"
         icon={HandCoins} hue={EXTRA_HUE.chipIn}
-        description="Your Venmo, Cash App or PayPal.me on the invitation."
+        description="Show your own payment usernames on the invitation."
         status={event.chipIn?.venmo || event.chipIn?.cashapp || event.chipIn?.paypal ? "On" : "Off"}
         on={Boolean(event.chipIn?.venmo || event.chipIn?.cashapp || event.chipIn?.paypal)}
       >
-        <p className="mb-3 text-sm text-zinc-500">Guests pay you directly in their app. RsvpVault never sees or holds the money, and the invitation says so.</p>
+        <p className="mb-3 text-sm text-zinc-500">Guests pay you directly in their own app, with no fees; the money never goes through RsvpVault. Want guests to pay by card instead? Use &ldquo;Accept cash gifts&rdquo;.</p>
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="space-y-1.5">
             <Label htmlFor="venmo">Venmo</Label>
