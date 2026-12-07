@@ -1,0 +1,136 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { deflateSync } from "node:zlib";
+import { PDFDocument, StandardFonts } from "pdf-lib";
+import {
+  LOB_6X9_ADDRESS_ZONE_IN,
+  buildCardPdf,
+  buildPostcardBackPdf,
+  expectedPngSize,
+  pngSize,
+  postcardMessageBoxIn,
+  printableText,
+  rectsOverlap,
+  wrapLines,
+} from "./pdf.js";
+import { PRINT_PRODUCTS } from "../theme.js";
+
+// A real (tiny-to-encode) PNG: solid colour, 8-bit RGB, one zlib stream.
+function crc32(buf: Uint8Array): number {
+  let c = ~0;
+  for (const b of buf) {
+    c ^= b;
+    for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1;
+  }
+  return ~c >>> 0;
+}
+function chunk(type: string, data: Uint8Array): Buffer {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length);
+  const td = Buffer.concat([Buffer.from(type, "ascii"), Buffer.from(data)]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(td));
+  return Buffer.concat([len, td, crc]);
+}
+function solidPng(width: number, height: number): Uint8Array {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 2; // RGB
+  const row = Buffer.alloc(1 + width * 3, 0xcc);
+  row[0] = 0; // filter: none
+  const raw = Buffer.concat(Array.from({ length: height }, () => row));
+  return new Uint8Array(
+    Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      chunk("IHDR", ihdr),
+      chunk("IDAT", deflateSync(raw)),
+      chunk("IEND", new Uint8Array()),
+    ]),
+  );
+}
+
+test("expected PNG sizes match the web's PRINT_SIZES", () => {
+  assert.deepEqual(expectedPngSize("print-5x7"), { width: 1575, height: 2175 });
+  assert.deepEqual(expectedPngSize("print-6x9"), { width: 1875, height: 2775 });
+  assert.deepEqual(expectedPngSize("print-6x9-landscape"), { width: 2775, height: 1875 });
+});
+
+test("pngSize reads IHDR and rejects non-PNG bytes", () => {
+  assert.deepEqual(pngSize(solidPng(3, 2)), { width: 3, height: 2 });
+  assert.throws(() => pngSize(new Uint8Array([1, 2, 3])), /print_png_invalid/);
+});
+
+const PAGE_PT: Record<string, [number, number]> = {
+  "print-5x7": [378, 522], // 5.25 x 7.25in
+  "print-6x9": [450, 666], // 6.25 x 9.25in
+  "print-6x9-landscape": [666, 450],
+};
+
+for (const product of PRINT_PRODUCTS) {
+  test(`buildCardPdf ${product}: one page at trim + bleed, parses back`, async () => {
+    const { width, height } = expectedPngSize(product);
+    const bytes = await buildCardPdf(solidPng(width, height), product);
+    const doc = await PDFDocument.load(bytes);
+    assert.equal(doc.getPageCount(), 1);
+    const page = doc.getPage(0);
+    const [w, h] = PAGE_PT[product];
+    assert.equal(page.getWidth(), w);
+    assert.equal(page.getHeight(), h);
+    const trim = page.getTrimBox();
+    assert.deepEqual(trim, { x: 9, y: 9, width: w - 18, height: h - 18 }); // 0.125in = 9pt
+    assert.deepEqual(page.getBleedBox(), { x: 0, y: 0, width: w, height: h });
+  });
+}
+
+test("buildCardPdf refuses a PNG of the wrong pixel size", async () => {
+  await assert.rejects(buildCardPdf(solidPng(1080, 1350), "print-5x7"), /print_png_wrong_size/);
+});
+
+test("postcard back: 9.25 x 6.25in landscape, parses back", async () => {
+  for (const product of ["print-6x9", "print-6x9-landscape"] as const) {
+    const bytes = await buildPostcardBackPdf({ message: "Can't wait to see you!\nLove, Ana", product });
+    const doc = await PDFDocument.load(bytes);
+    assert.equal(doc.getPageCount(), 1);
+    assert.equal(doc.getPage(0).getWidth(), 666);
+    assert.equal(doc.getPage(0).getHeight(), 450);
+  }
+});
+
+test("postcard back: only for the 6x9 postcard", async () => {
+  await assert.rejects(buildPostcardBackPdf({ message: "hi", product: "print-5x7" }), /unsupported/);
+});
+
+test("postcard back: survives a long message, emoji and non-Latin text", async () => {
+  const message = `${"Join us for a night of music and food. ".repeat(40)} 🎉 नमस्ते Supercalifragilisticexpialidocious${"x".repeat(200)}`;
+  const bytes = await buildPostcardBackPdf({ message, product: "print-6x9" });
+  assert.equal((await PDFDocument.load(bytes)).getPageCount(), 1);
+  // Empty message: the mark alone.
+  await buildPostcardBackPdf({ message: "   ", product: "print-6x9" });
+});
+
+test("the message box never touches Lob's address zone and stays in the safe area", () => {
+  const box = postcardMessageBoxIn();
+  assert.equal(rectsOverlap(box, LOB_6X9_ADDRESS_ZONE_IN), false);
+  assert.ok(box.x >= 0.25 && box.y >= 0.25);
+  assert.ok(box.x + box.width <= LOB_6X9_ADDRESS_ZONE_IN.x - 0.25 + 1e-9);
+  assert.ok(box.y + box.height <= 6.25 - 0.25 + 1e-9);
+});
+
+test("Lob 6x9 address zone: 4 x 2.375in, 0.275in from the right, 0.25in from the bottom", () => {
+  const z = LOB_6X9_ADDRESS_ZONE_IN;
+  assert.equal(z.width, 4);
+  assert.equal(z.height, 2.375);
+  assert.ok(Math.abs(9.25 - (z.x + z.width) - 0.275) < 1e-9);
+  assert.equal(z.y, 0.25);
+});
+
+test("printableText drops what Helvetica can't draw; wrapLines fits the width", async () => {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  assert.equal(printableText(font, "Party 🎉 time — café\r\nsee you"), "Party time — café\nsee you");
+  const lines = wrapLines(font, "one two three four five six seven", 12, 60);
+  assert.ok(lines.length > 1);
+  for (const l of lines) assert.ok(font.widthOfTextAtSize(l, 12) <= 60);
+});
