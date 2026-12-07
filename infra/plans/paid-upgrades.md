@@ -25,7 +25,7 @@ Stripe + Tremendous written approval; see the greeting-gift-cards plan).
 - Premium and animated card designs (the animated backdrops and designer templates marked premium).
 - No "Made with RsvpVault" footer on the invitation and emails.
 - Custom link: `/e/maya-arjun` (slug alias; the random slug still works).
-- More than 100 guests (free = 100 guests per event).
+- More than 25 guests (free = 25 guests per event).
 - SMS invitations and reminders (Twilio; capped per event to protect cost).
 - Full-resolution album download (free = web-size).
 
@@ -66,9 +66,10 @@ Event upgrade = 1-2 PRs (~2 days, SMS is the biggest part and can ship last).
   the TWA hides them (or links out to the site).
 - Prices are env-configurable like `VIDEO_INVITE_PRICE_*`, so they can change without a deploy.
 
-## Decisions needed from Anil
+## Decisions (Anil, 2026-12-06)
 
-1. Prices: Pro $5, Festival pack $4.99/season, Event upgrade $9.99 or $29/year. OK?
-2. Google spend for Pro video (Omni from the AdVault Google credit, or a new key).
-3. SMS in the Event upgrade now, or later (Twilio cost ~1-2 cents per US message)?
-4. Free guest cap: 100 per event?
+1. Prices APPROVED: Pro video $5, Festival pack $4.99/season, Event upgrade $9.99/event or $29/year.
+2. Pro video uses the AdVault Google credit (Omni on Vertex, expires 2027-01-26).
+3. SMS is IN the Event upgrade from the start (Twilio, capped per event).
+4. **Free guest list = 25 guests per event** (not 100). Existing events already over 25
+   keep their guests (grandfathered); the cap applies to adding new guests.
