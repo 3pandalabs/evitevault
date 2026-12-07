@@ -137,15 +137,17 @@ export default function EventDetailPage() {
   const [look, setLook] = useState<Look>(() => fallbackLook(eventId));
 
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<void> => {
     try {
       // Three independent reads — run them together rather than waterfalling,
       // the detail view is useless until all three land anyway.
-      const [ev, gs, an] = await Promise.all([
-        getEvent(eventId),
-        listGuests(eventId),
-        getAnalytics(eventId),
-      ]);
+      const fetchAll = () => Promise.all([getEvent(eventId), listGuests(eventId), getAnalytics(eventId)]);
+      // One quiet retry: coming back from Stripe (or waking a sleeping tab)
+      // can race the session refresh, and the second try then succeeds.
+      const [ev, gs, an] = await fetchAll().catch(async () => {
+        await new Promise((r) => setTimeout(r, 1200));
+        return fetchAll();
+      });
       // Functional form so this only takes effect on the first load and
       // doesn't need to be a dependency of the callback.
       setSeenBaseline((prev) => (prev === undefined ? ev.responsesSeenAt ?? null : prev));

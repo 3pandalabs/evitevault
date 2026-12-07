@@ -152,7 +152,7 @@ export function SendGift({ slug, hostName, gifts, thanks }: { slug: string; host
         {b ? `Send ${dollars(b.giftCents)} gift` : "Send a gift"}
       </button>
       <p className="ev-muted mt-3 text-xs">
-        Paid securely with Stripe. {hostName ?? "The host"} receives the full gift amount. Gifts are non-refundable,
+        Paid securely with Stripe. {hostName ?? "The host"} will receive the full gift amount. Gifts are non-refundable,
         except in case of error or fraud.
       </p>
     </section>

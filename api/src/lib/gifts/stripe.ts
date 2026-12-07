@@ -188,6 +188,10 @@ export function giftCheckoutForm(g: GiftCheckout): URLSearchParams {
   const form = new URLSearchParams({
     mode: "payment",
     submit_type: "pay",
+    // Card only (Apple/Google Pay ride on card). Klarna, Cash App Pay and bank
+    // debits can fail or be clawed back days later, after the gift email went
+    // out, and the platform is liable for every gift reversal.
+    "payment_method_types[0]": "card",
     success_url: g.successUrl,
     cancel_url: g.cancelUrl,
     client_reference_id: g.giftId,
