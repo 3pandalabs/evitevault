@@ -7,7 +7,7 @@ import {
   gelatoReference,
   isDue,
   isoDay,
-  lobIdempotencyKey,
+  lobPieceRequest,
   lobSendDate,
   piecesToSubmit,
   STALE_SUBMITTING_MS,
@@ -25,7 +25,8 @@ import { presignProviderDownload } from "../plugins/r2.js";
 //   - Only `paid` rows are claimed, and only the signed Stripe webhook writes
 //     `paid`. The claim is a conditional UPDATE (paid -> submitting), so two
 //     overlapping ticks (or two API copies) never take the same order.
-//   - Lob: one postcard per guest with Idempotency-Key = orderId:guestId. Each
+//   - Lob: one postcard per guest (or contact, holiday cards) with
+//     Idempotency-Key = orderId:guestId (orderId:contactId). Each
 //     created piece id is stored at once, and a retry only creates the pieces
 //     still without one, so nothing is mailed twice.
 //   - Gelato: one order with orderReferenceId = rsvpvault-<orderId>. Before
@@ -132,25 +133,8 @@ async function submitLob(order: PrintOrder, now: Date, log: Log): Promise<void> 
   const sendDate = lobSendDate(order.sendDate, now);
   for (const item of piecesToSubmit(items)) {
     try {
-      const piece = await lob.createOrder({
-        testMode: order.testMode,
-        idempotencyKey: lobIdempotencyKey(order.id, item.guestId ?? item.id),
-        orderId: order.id,
-        guestId: item.guestId ?? item.id,
-        to: {
-          name: item.name,
-          line1: item.line1,
-          line2: item.line2,
-          city: item.city,
-          region: item.region,
-          postalCode: item.postalCode,
-          country: item.country,
-        },
-        quantity: 1,
-        frontUrl,
-        backUrl,
-        sendDate,
-      });
+      // Guest items (an event) and contact items (holiday cards) alike.
+      const piece = await lob.createOrder(lobPieceRequest(order, item, { frontUrl, backUrl }, sendDate));
       await db
         .update(printOrderItems)
         .set({ providerPieceId: piece.providerOrderId, status: "submitted", lastError: null, updatedAt: new Date() })

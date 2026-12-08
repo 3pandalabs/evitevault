@@ -82,6 +82,30 @@ providers, Stripe checkout, order job and emails; no new env vars.
 - Admin report: holiday orders count in revenue and margin and are listed on
   their own; the attach rate stays events-only.
 
+How a host orders (`web/src/app/dashboard/greetings/[greetingId]/print/page.tsx`):
+
+1. Greetings → **Mail as printed cards** on a saved greeting.
+2. The browser draws the greeting at print size (same renderer, no QR) and
+   uploads the PNG under `greetings/<id>/print/art/`.
+3. Mail to each contact: pick contacts (select all / search; those missing an
+   address are listed with a link to fix them). Ship to me: address + packs.
+4. Send date and an optional **arrive by** date: a window that can't make it
+   is blocked (`checkArriveBy`). One total, then Stripe Checkout
+   (`metadata.greeting_id`). Webhook, job, provider webhooks and emails are
+   the event ones ("mailed to your contacts", links to the greeting's order page).
+5. The order page lists every contact's postcard status.
+
+**Holiday calendar (estimate, not verified with Lob):** delivery windows skip
+Lob's closed days (Dec 24-25, Dec 31-Jan 1) during the first 2 business days
+(production) and the fixed-date USPS holidays (Jan 1, Jul 4, Nov 11, Dec 25)
+throughout (`addDeliveryDays` in `policy.ts`; event orders use it too). The
+Greetings page banner "Mail Happy New Year cards: order by X to arrive by Jan 1
+(estimate)" takes X from that calendar (`holidaySeason`): Dec 21 for 2026-27
+with Lob's 6-business-day maximum.
+
+A greeting with an order not yet at the provider can't be deleted (its PDFs
+live under its R2 prefix, which a delete sweeps).
+
 ## Environment variables (API, on Coolify)
 
 All optional: the API starts without any of them, and printing stays off.

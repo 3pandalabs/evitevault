@@ -669,6 +669,29 @@ existing print flags (`PRINT_US`); no new env. See PRINTING.md "Holiday cards".
   `features.printCards`): add, edit, delete, CSV import (`lib/guestImport`,
   Google Contacts address columns), "Add guests from an event".
 
+## Holiday cards, PR B: mail a greeting (2026-12-08)
+
+- Greetings: "Mail as printed cards" (list card, edit page) →
+  `/dashboard/greetings/[greetingId]/print`: the greeting's card at print size
+  (`greetingCardParts` in `web/src/lib/printOrder.ts`, same merge as the
+  recipient view), mail to each chosen contact (Lob 6x9) or ship to me
+  (Gelato 5x7 packs of 10), send date, optional "arrive by" (blocks a window
+  that can't make it), one total, Stripe `kind=print`, per-contact status.
+  Greetings page: "Holiday cards" box + the seasonal banner (`GET
+  /print/season`, computed, not hardcoded). All hidden in the Android app and
+  when `features.printCards` is off.
+- API: greeting routes in `routes/print.ts` share the event code
+  (`buildPrintFiles`, `resolveShipTo`, `insertOrderAndCheckout`,
+  `cancelOrder`); the job builds each Lob piece with `lobPieceRequest`
+  (key `orderId:guestId` or `orderId:contactId`).
+- Delivery windows skip Lob's closed days (Dec 24-25, Dec 31-Jan 1) in the
+  first 2 business days and fixed USPS holidays (`addDeliveryDays`), for
+  event orders too.
+- A greeting can't be deleted (409 `print_order_in_progress`) while one of its
+  print orders is not yet at the provider: its PDFs live under `greetings/<id>/`.
+- **No greeting gift cards or money of any kind** (the greeting-money blocker
+  still applies): holiday cards are paper only.
+
 ## Quick share + ready-made wishes (2026-12-04)
 
 Minimum-effort greetings for WhatsApp. **Signed-in only** (Anil's call).

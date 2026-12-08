@@ -1,28 +1,32 @@
 import crypto from "node:crypto";
-import { and, desc, eq, inArray } from "drizzle-orm";
-import type { FastifyInstance } from "fastify";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../auth/plugin.js";
 import { db } from "../db/index.js";
 import {
+  contacts,
   guests,
   hostAddresses,
   printOrderItems,
   printOrders,
   users,
   type Event,
+  type Greeting,
   type PrintAddressSnapshot,
   type PrintOrder,
   type PrintOrderItem,
 } from "../db/schema.js";
 import { env } from "../env.js";
-import { loadOwnedEvent } from "../lib/ownership.js";
+import { loadOwnedEvent, loadOwnedGreeting } from "../lib/ownership.js";
+import { contactOrderItems, splitContacts } from "../lib/print/contacts.js";
 import { normalizeUsAddress } from "../lib/print/address.js";
 import { gelatoProvider, lobProvider, printVisible, providerFor, providerByName } from "../lib/print/access.js";
 import {
   cancelPlan,
   checkoutGate,
   defaultBackMessage,
+  defaultGreetingBackMessage,
   hostOrderState,
   isoDay,
   MODE_PRODUCTS,
@@ -40,6 +44,7 @@ import {
 import { gelatoEstimate } from "../lib/print/providers/gelato.js";
 import {
   CARD_STEP,
+  checkArriveBy,
   checkCutoff,
   cutoffDays,
   CUTOFF_ENV,
@@ -47,6 +52,7 @@ import {
   MAX_CARDS,
   printPriceCents,
   PRINT_PRICE_ENV,
+  holidaySeason,
   priceOrder,
   type PrintOrderStatus,
 } from "../lib/print/policy.js";
@@ -59,6 +65,8 @@ import type { PrintProduct } from "../lib/theme.js";
 import {
   deleteObject,
   getObjectBytes,
+  greetingPrintArtworkKey,
+  greetingPrintPdfKey,
   headObject,
   presignUpload,
   printArtworkKey,
@@ -101,6 +109,14 @@ const checkoutBody = z.object({
   quantity: z.number().int().min(1).max(MAX_CARDS).nullish(),
   /** Ship to host: where to (default: the saved host address). Saved back. */
   shipTo: addressBody.nullish(),
+});
+
+/** Holiday cards: a greeting printed for the host's contacts (or shipped to the host). */
+const greetingCheckoutBody = checkoutBody.omit({ guestIds: true }).extend({
+  /** Mail to contacts: a subset of the ready contacts (default: all of them). */
+  contactIds: z.array(z.string().uuid()).max(MAX_CARDS).nullish(),
+  /** Optional YYYY-MM-DD the cards must arrive by; blocks a window that can't make it. */
+  arriveBy: z.string().max(10).nullish(),
 });
 
 const ORDER_STATUSES_OPEN = ["paid", "submitting"] as const;
@@ -163,8 +179,11 @@ async function providerQuote(mode: DeliveryMode, quantity: number, testMode: boo
   }
 }
 
+/** An event's start (the cards must arrive before it), or a holiday card's optional "arrive by". */
+type Deadline = { eventStart: Date } | { arriveBy: Date | null };
+
 function quoteView(args: {
-  event: Event;
+  deadline: Deadline;
   mode: DeliveryMode;
   quantity: number;
   sendDate: string;
@@ -172,10 +191,14 @@ function quoteView(args: {
   quote: Quote | null;
 }) {
   const priced = priceOrder({ mode: args.mode, quantity: args.quantity, unitCents: unitPrice(args.mode), testMode: args.testMode });
-  const cutoff = checkCutoff(new Date(args.event.startsAt), new Date(`${args.sendDate}T12:00:00Z`), args.mode, args.quote?.maxDays ?? null, {
-    providerMinDays: args.quote?.minDays ?? null,
-    cutoffDays: cutoffDays(args.mode, process.env[CUTOFF_ENV[args.mode]]),
-  });
+  const send = new Date(`${args.sendDate}T12:00:00Z`);
+  const cutoff =
+    "eventStart" in args.deadline
+      ? checkCutoff(new Date(args.deadline.eventStart), send, args.mode, args.quote?.maxDays ?? null, {
+          providerMinDays: args.quote?.minDays ?? null,
+          cutoffDays: cutoffDays(args.mode, process.env[CUTOFF_ENV[args.mode]]),
+        })
+      : checkArriveBy(send, args.mode, args.deadline.arriveBy, args.quote?.maxDays ?? null, args.quote?.minDays ?? null);
   return {
     priced,
     cutoff,
@@ -209,6 +232,7 @@ function orderView(o: PrintOrder, items: PrintOrderItem[]) {
   const plan = cancelPlan(status);
   return {
     id: o.id,
+    source: o.source,
     mode: o.deliveryMode,
     product: o.product,
     quantity: o.quantity,
@@ -223,10 +247,11 @@ function orderView(o: PrintOrder, items: PrintOrderItem[]) {
     cancellable: plan === "local" || plan === "provider",
     createdAt: o.createdAt,
     shipTo: o.shipTo ? { name: o.shipTo.name, city: o.shipTo.city, region: o.shipTo.region } : null,
-    // Host-only: names and towns, not full addresses (they are on the guest list).
+    // Host-only: names and towns, not full addresses (they are on the guest list / in contacts).
     items: items.map((i) => ({
       id: i.id,
       guestId: i.guestId,
+      contactId: i.contactId,
       name: i.name,
       city: i.city,
       region: i.region,
@@ -236,11 +261,13 @@ function orderView(o: PrintOrder, items: PrintOrderItem[]) {
   };
 }
 
-async function ordersFor(eventId: string, orderId?: string) {
+/** The newest orders of an event or a greeting (owner already checked), with their pieces. */
+async function ordersFor(owner: { eventId: string } | { greetingId: string }, orderId?: string) {
+  const base = "eventId" in owner ? eq(printOrders.eventId, owner.eventId) : eq(printOrders.greetingId, owner.greetingId);
   const rows = await db
     .select()
     .from(printOrders)
-    .where(orderId ? and(eq(printOrders.eventId, eventId), eq(printOrders.id, orderId)) : eq(printOrders.eventId, eventId))
+    .where(orderId ? and(base, eq(printOrders.id, orderId)) : base)
     .orderBy(desc(printOrders.createdAt))
     .limit(20);
   // Abandoned checkouts are noise on the host's list.
@@ -255,6 +282,270 @@ async function hostShipTo(userId: string): Promise<PrintAddressSnapshot | null> 
   const [a] = await db.select().from(hostAddresses).where(eq(hostAddresses.userId, userId)).limit(1);
   if (!a) return null;
   return { name: a.name, line1: a.line1, line2: a.line2, city: a.city, region: a.region, postalCode: a.postalCode, country: a.country };
+}
+
+type Reply = FastifyReply;
+type Log = FastifyRequest["log"];
+
+/** The browser's PNG: under the owner's print/art prefix, present and not too big. Null = fine. */
+async function artworkProblem(artworkKey: string, prefix: string): Promise<string | null> {
+  if (!artworkKey.startsWith(`${prefix}/print/art/`) || !artworkKey.endsWith(".png")) return "artwork_required";
+  const head = await headObject(artworkKey);
+  if (!head) return "artwork_required";
+  if (head.size > PRINT_ART_MAX_BYTES) return "artwork_too_large";
+  return null;
+}
+
+/**
+ * Ship to host: the address typed now (saved back as the host's address) or
+ * the saved one, with the host's email for the carrier.
+ */
+async function resolveShipTo(
+  userId: string,
+  typed: z.infer<typeof addressBody> | null | undefined,
+  email: string,
+): Promise<{ ok: true; shipTo: PrintAddressSnapshot } | { ok: false; error: string }> {
+  let shipTo: PrintAddressSnapshot | null = null;
+  if (typed) {
+    const n = normalizeUsAddress({
+      line1: typed.addressLine1,
+      line2: typed.addressLine2,
+      city: typed.city,
+      region: typed.region,
+      postalCode: typed.postalCode,
+      country: typed.country,
+    });
+    if (!n.ok) return { ok: false, error: n.error };
+    if (!n.address) return { ok: false, error: "address_incomplete" };
+    shipTo = { name: typed.name, ...n.address };
+    const values = { name: shipTo.name, line1: shipTo.line1, line2: shipTo.line2, city: shipTo.city, region: shipTo.region, postalCode: shipTo.postalCode, country: "US" };
+    await db
+      .insert(hostAddresses)
+      .values({ userId, ...values })
+      .onConflictDoUpdate({ target: hostAddresses.userId, set: { ...values, updatedAt: new Date() } });
+  } else {
+    shipTo = await hostShipTo(userId);
+  }
+  if (!shipTo) return { ok: false, error: "ship_address_required" };
+  if (!isUndeliverableEmail(email)) shipTo = { ...shipTo, email };
+  return { ok: true, shipTo };
+}
+
+/**
+ * The browser's PNG becomes print PDFs the provider fetches. Mail: front +
+ * postcard back, two files (Lob). Ship: ONE 2-page PDF (front, card back) at
+ * Gelato's size, stored as the front file. Throws print_png_* for a bad PNG.
+ */
+async function buildPrintFiles(a: { mode: DeliveryMode; product: string; artworkKey: string; message: string; frontKey: string; backKey: string | null }) {
+  const png = await getObjectBytes(a.artworkKey);
+  if (a.mode === "ship_to_host") {
+    const front = await buildCardPdf(new Uint8Array(png), a.product as PrintProduct);
+    const back = await buildCardBackPdf5x7({ message: a.message });
+    const twoSided = await buildTwoSidedPdf(front, back, { cropToMm: GELATO_5X7_FILE_MM });
+    await putObject(a.frontKey, Buffer.from(twoSided), "application/pdf");
+  } else {
+    // Lob renders only landscape 6x9 pages: a portrait design is turned on the page.
+    const front = await buildPostcardFrontPdf(new Uint8Array(png), a.product as PrintProduct);
+    await putObject(a.frontKey, Buffer.from(front), "application/pdf");
+  }
+  if (a.backKey) {
+    const back = await buildPostcardBackPdf({ message: a.message, product: a.product as PrintProduct });
+    await putObject(a.backKey, Buffer.from(back), "application/pdf");
+  }
+}
+
+type NewOrder = {
+  orderId: string;
+  hostId: string;
+  source: "event" | "greeting";
+  eventId: string | null;
+  greetingId: string | null;
+  provider: string;
+  mode: DeliveryMode;
+  product: string;
+  quantity: number;
+  priced: Extract<ReturnType<typeof priceOrder>, { ok: true }>;
+  quote: Quote | null;
+  sendDate: string;
+  backMessage: string | null;
+  shipTo: PrintAddressSnapshot | null;
+  testMode: boolean;
+  frontKey: string;
+  backKey: string | null;
+  items: (typeof printOrderItems.$inferInsert)[];
+  artworkKey: string;
+  hostEmail: string;
+  productName: string;
+  /** Where Stripe sends the host back (print=paid|cancelled is appended). */
+  returnUrl: (result: "paid" | "cancelled") => string;
+};
+
+/**
+ * Inserts the pending_payment order + its pieces and opens the Stripe
+ * Checkout session (kind=print). Shared by event and holiday-card orders.
+ */
+async function insertOrderAndCheckout(o: NewOrder, log: Log, reply: Reply) {
+  await db.insert(printOrders).values({
+    id: o.orderId,
+    hostId: o.hostId,
+    source: o.source,
+    eventId: o.eventId,
+    greetingId: o.greetingId,
+    provider: o.provider,
+    deliveryMode: o.mode,
+    product: o.product,
+    quantity: o.quantity,
+    unitCents: o.priced.unitCents,
+    retailCents: o.priced.retailCents,
+    chargeCents: o.priced.chargeCents,
+    providerCostCents: o.quote?.costCents ?? null,
+    status: "pending_payment",
+    sendDate: o.sendDate,
+    backMessage: o.backMessage,
+    shipTo: o.shipTo,
+    shipmentMethodUid: o.quote?.shipmentMethodUid ?? null,
+    testMode: o.testMode,
+    frontKey: o.frontKey,
+    backKey: o.backKey,
+  });
+  if (o.items.length) await db.insert(printOrderItems).values(o.items);
+  // The browser's PNG has done its job.
+  await deleteObject(o.artworkKey).catch(() => undefined);
+  try {
+    const session = await createPrintCheckoutSession({
+      orderId: o.orderId,
+      eventId: o.eventId,
+      greetingId: o.greetingId,
+      hostEmail: isUndeliverableEmail(o.hostEmail) ? null : o.hostEmail,
+      amountCents: o.priced.chargeCents,
+      testMode: o.testMode,
+      productName: o.productName,
+      successUrl: o.returnUrl("paid"),
+      cancelUrl: o.returnUrl("cancelled"),
+    });
+    await db.update(printOrders).set({ stripeSessionId: session.id, updatedAt: new Date() }).where(eq(printOrders.id, o.orderId));
+    return { checkoutUrl: session.url, orderId: o.orderId };
+  } catch (err) {
+    log.error(err);
+    await db.update(printOrders).set({ status: "cancelled", updatedAt: new Date() }).where(eq(printOrders.id, o.orderId));
+    return reply.code(502).send({ error: "checkout_failed" });
+  }
+}
+
+/**
+ * Cancel while it still can be: before submission here, or at the provider
+ * while it allows (Lob before the send date, Gelato before production). A
+ * paid order that is cancelled is flagged refund_needed: ops refunds it in
+ * Stripe, as with video invites.
+ */
+async function cancelOrder(order: PrintOrder, log: Log, reply: Reply) {
+  const status = order.status as PrintOrderStatus;
+  const plan = cancelPlan(status);
+  if (plan === "busy") return reply.code(409).send({ error: "try_again" });
+  if (plan === "no") return reply.code(409).send({ error: "not_cancellable" });
+
+  if (plan === "local") {
+    const done = await db
+      .update(printOrders)
+      .set({ status: "cancelled", refundNeeded: status === "paid", updatedAt: new Date() })
+      .where(and(eq(printOrders.id, order.id), eq(printOrders.status, status)))
+      .returning({ id: printOrders.id });
+    if (!done.length) return reply.code(409).send({ error: "try_again" });
+    await db.update(printOrderItems).set({ status: "cancelled", updatedAt: new Date() }).where(eq(printOrderItems.orderId, order.id));
+    if (status === "pending_payment" && order.stripeSessionId) await expireCheckout(order.stripeSessionId).catch(() => undefined);
+    return { cancelled: true, refund: status === "paid" };
+  }
+
+  // Submitted: ask the provider.
+  const provider = providerByName(order.provider as "lob" | "gelato");
+  if (order.provider === "gelato") {
+    if (!order.providerOrderId) return reply.code(409).send({ error: "not_cancellable" });
+    try {
+      await provider.cancelOrder(order.providerOrderId, { testMode: order.testMode });
+    } catch (err) {
+      log.warn({ err: String(err) }, "gelato cancel refused");
+      return reply.code(409).send({ error: "not_cancellable" });
+    }
+    await moveOrder(order, "cancelled", log, { refundNeeded: true });
+    return { cancelled: true, refund: true };
+  }
+
+  const items = await db.select().from(printOrderItems).where(eq(printOrderItems.orderId, order.id));
+  let cancelled = 0;
+  let refused = 0;
+  for (const item of items) {
+    if (item.status === "pending") {
+      await db.update(printOrderItems).set({ status: "cancelled", updatedAt: new Date() }).where(and(eq(printOrderItems.id, item.id), eq(printOrderItems.status, "pending")));
+      cancelled++;
+      continue;
+    }
+    if (item.status !== "submitted" || !item.providerPieceId) continue;
+    try {
+      await provider.cancelOrder(item.providerPieceId, { testMode: order.testMode });
+      await db
+        .update(printOrderItems)
+        .set({ status: "cancelled", updatedAt: new Date() })
+        .where(and(eq(printOrderItems.id, item.id), eq(printOrderItems.status, "submitted")));
+      cancelled++;
+    } catch (err) {
+      refused++;
+      if (!(err instanceof PrintProviderError) || err.transient) log.warn({ err: String(err) }, "lob cancel failed");
+    }
+  }
+  if (cancelled === 0) return reply.code(409).send({ error: "not_cancellable" });
+  await db.update(printOrders).set({ refundNeeded: true, updatedAt: new Date() }).where(eq(printOrders.id, order.id));
+  await rollupOrder(order.id, log);
+  return { cancelled: refused === 0, partial: refused > 0, cancelledCards: cancelled, refusedCards: refused, refund: true };
+}
+
+/** What every "Order printed cards" form needs to know per mode. */
+async function modesFor(userId: string) {
+  const modes: Record<string, unknown> = {};
+  for (const mode of DELIVERY_MODES) {
+    const sel = await providerFor(userId, mode);
+    const gate = checkoutGate(sel, printStripeConfigured());
+    modes[mode] = {
+      available: gate === null,
+      reason: gate?.reason ?? null,
+      products: MODE_PRODUCTS[mode],
+      unitCents: unitPrice(mode),
+      minCards: MIN_CARDS[mode],
+      cardStep: CARD_STEP[mode],
+      cutoffDays: cutoffDays(mode, process.env[CUTOFF_ENV[mode]]),
+    };
+  }
+  return modes;
+}
+
+// --- Holiday cards: a greeting mailed to the host's contacts -------------------
+
+async function hostContacts(hostId: string) {
+  return db
+    .select({
+      id: contacts.id,
+      name: contacts.name,
+      addressLine1: contacts.addressLine1,
+      addressLine2: contacts.addressLine2,
+      city: contacts.city,
+      region: contacts.region,
+      postalCode: contacts.postalCode,
+      country: contacts.country,
+      addressDeliverable: contacts.addressDeliverable,
+    })
+    .from(contacts)
+    .where(eq(contacts.hostId, hostId))
+    .orderBy(asc(contacts.name));
+}
+
+function greetingBackMessage(g: Greeting): string {
+  return defaultGreetingBackMessage({ title: g.title, message: g.message, from: g.hostDisplayName });
+}
+
+function arriveByDate(v: string | null | undefined): Date | null | "bad" {
+  if (!v) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return "bad";
+  const d = new Date(`${v}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) || isoDay(d) !== v ? "bad" : d;
 }
 
 export async function printRoutes(app: FastifyInstance) {
@@ -274,20 +565,7 @@ export async function printRoutes(app: FastifyInstance) {
       if (!event) return;
       const { testMode } = await hostIdentity(req.userId!);
       const split = await readyGuests(eventId);
-      const modes: Record<string, unknown> = {};
-      for (const mode of DELIVERY_MODES) {
-        const sel = await providerFor(req.userId!, mode);
-        const gate = checkoutGate(sel, printStripeConfigured());
-        modes[mode] = {
-          available: gate === null,
-          reason: gate?.reason ?? null,
-          products: MODE_PRODUCTS[mode],
-          unitCents: unitPrice(mode),
-          minCards: MIN_CARDS[mode],
-          cardStep: CARD_STEP[mode],
-          cutoffDays: cutoffDays(mode, process.env[CUTOFF_ENV[mode]]),
-        };
-      }
+      const modes = await modesFor(req.userId!);
       return {
         enabled: true,
         testMode,
@@ -301,7 +579,7 @@ export async function printRoutes(app: FastifyInstance) {
         },
         hostAddress: await hostShipTo(req.userId!),
         defaultBackMessage: defaultBackMessage({ title: event.title, whenLine: whenLine(event), rsvpUrl: `${env.WEB_ORIGIN}/e/${event.slug}` }),
-        orders: await ordersFor(eventId),
+        orders: await ordersFor({ eventId }),
       };
     });
 
@@ -330,7 +608,7 @@ export async function printRoutes(app: FastifyInstance) {
         if (quantity < 1) return reply.code(400).send({ error: "no_addresses" });
         const to = q.mode === "ship_to_host" ? await hostShipTo(req.userId!) : undefined;
         const quote = await providerQuote(q.mode, quantity, testMode, to ?? undefined);
-        return quoteView({ event, mode: q.mode, quantity, sendDate: q.sendDate, testMode, quote }).view;
+        return quoteView({ deadline: { eventStart: event.startsAt }, mode: q.mode, quantity, sendDate: q.sendDate, testMode, quote }).view;
       },
     );
 
@@ -386,15 +664,10 @@ export async function printRoutes(app: FastifyInstance) {
       const gate = checkoutGate(sel, printStripeConfigured());
       if (gate || !sel.ok) return reply.code(gate?.code ?? 503).send({ error: gate?.error ?? "print_unavailable", reason: gate?.reason });
       if (!MODE_PRODUCTS[body.mode].includes(body.product)) return reply.code(400).send({ error: "bad_product" });
-      const now = new Date();
-      const dateProblem = sendDateProblem(body.sendDate, now);
+      const dateProblem = sendDateProblem(body.sendDate, new Date());
       if (dateProblem) return reply.code(400).send({ error: dateProblem });
-      if (!body.artworkKey.startsWith(`events/${eventId}/print/art/`) || !body.artworkKey.endsWith(".png")) {
-        return reply.code(400).send({ error: "artwork_required" });
-      }
-      const head = await headObject(body.artworkKey);
-      if (!head) return reply.code(400).send({ error: "artwork_required" });
-      if (head.size > PRINT_ART_MAX_BYTES) return reply.code(400).send({ error: "artwork_too_large" });
+      const art = await artworkProblem(body.artworkKey, `events/${eventId}`);
+      if (art) return reply.code(400).send({ error: art });
 
       // One order per mode in flight: a second one would mail everyone twice.
       const [busy] = await db
@@ -409,73 +682,37 @@ export async function printRoutes(app: FastifyInstance) {
       const identity = await hostIdentity(req.userId!);
 
       // Who / where, snapshotted now: later edits never change a paid order.
-      let recipients: { guestId: string; name: string; address: PrintAddressSnapshot }[] = [];
+      const orderId = crypto.randomUUID();
+      let items: (typeof printOrderItems.$inferInsert)[] = [];
       let shipTo: PrintAddressSnapshot | null = null;
       let quantity: number;
       if (body.mode === "mail_to_guests") {
         const ready = (await readyGuests(eventId)).ready;
         const wanted = body.guestIds ? new Set(body.guestIds) : null;
-        recipients = ready
+        items = ready
           .filter((g) => !wanted || wanted.has(g.id))
-          .map((g) => ({ guestId: g.id, name: g.name, address: { name: g.name, ...g.address } }));
-        if (recipients.length === 0) return reply.code(400).send({ error: "no_addresses" });
-        quantity = recipients.length;
+          .map((g) => ({ orderId, guestId: g.id, name: g.name, ...g.address }));
+        if (items.length === 0) return reply.code(400).send({ error: "no_addresses" });
+        quantity = items.length;
       } else {
-        if (body.shipTo) {
-          const n = normalizeUsAddress({
-            line1: body.shipTo.addressLine1,
-            line2: body.shipTo.addressLine2,
-            city: body.shipTo.city,
-            region: body.shipTo.region,
-            postalCode: body.shipTo.postalCode,
-            country: body.shipTo.country,
-          });
-          if (!n.ok) return reply.code(400).send({ error: n.error });
-          if (!n.address) return reply.code(400).send({ error: "address_incomplete" });
-          shipTo = { name: body.shipTo.name, ...n.address };
-          const values = { name: shipTo.name, line1: shipTo.line1, line2: shipTo.line2, city: shipTo.city, region: shipTo.region, postalCode: shipTo.postalCode, country: "US" };
-          await db
-            .insert(hostAddresses)
-            .values({ userId: req.userId!, ...values })
-            .onConflictDoUpdate({ target: hostAddresses.userId, set: { ...values, updatedAt: new Date() } });
-        } else {
-          shipTo = await hostShipTo(req.userId!);
-        }
-        if (!shipTo) return reply.code(400).send({ error: "ship_address_required" });
-        if (!isUndeliverableEmail(me.email)) shipTo = { ...shipTo, email: me.email };
+        const r = await resolveShipTo(req.userId!, body.shipTo, me.email);
+        if (!r.ok) return reply.code(400).send({ error: r.error });
+        shipTo = r.shipTo;
         quantity = body.quantity ?? MIN_CARDS.ship_to_host;
       }
 
       const quote = await providerQuote(body.mode, quantity, identity.testMode, shipTo ?? undefined);
-      const { priced, cutoff, view } = quoteView({ event, mode: body.mode, quantity, sendDate: body.sendDate, testMode: identity.testMode, quote });
+      const { priced, cutoff, view } = quoteView({ deadline: { eventStart: event.startsAt }, mode: body.mode, quantity, sendDate: body.sendDate, testMode: identity.testMode, quote });
       if (!priced.ok) return reply.code(400).send({ error: priced.reason, min: priced.min, max: priced.max, step: priced.step });
       if (cutoff.result === "block") return reply.code(409).send({ error: "print_cutoff", reason: cutoff.reason, quote: view });
 
-      // Artwork: the browser's PNG becomes print PDFs the provider fetches.
-      const orderId = crypto.randomUUID();
       const frontKey = printPdfKey(eventId, orderId, "front");
-      // Mail: front + postcard back, two files (Lob). Ship: ONE 2-page PDF
-      // (front, card back) at Gelato's size, stored as the front file.
       const backKey = body.mode === "mail_to_guests" ? printPdfKey(eventId, orderId, "back") : null;
       const message =
         body.backMessage?.trim() ||
         defaultBackMessage({ title: event.title, whenLine: whenLine(event), rsvpUrl: `${env.WEB_ORIGIN}/e/${event.slug}` });
       try {
-        const png = await getObjectBytes(body.artworkKey);
-        if (body.mode === "ship_to_host") {
-          const front = await buildCardPdf(new Uint8Array(png), body.product as PrintProduct);
-          const back = await buildCardBackPdf5x7({ message });
-          const twoSided = await buildTwoSidedPdf(front, back, { cropToMm: GELATO_5X7_FILE_MM });
-          await putObject(frontKey, Buffer.from(twoSided), "application/pdf");
-        } else {
-          // Lob renders only landscape 6x9 pages: a portrait design is turned on the page.
-          const front = await buildPostcardFrontPdf(new Uint8Array(png), body.product as PrintProduct);
-          await putObject(frontKey, Buffer.from(front), "application/pdf");
-        }
-        if (backKey) {
-          const back = await buildPostcardBackPdf({ message, product: body.product as PrintProduct });
-          await putObject(backKey, Buffer.from(back), "application/pdf");
-        }
+        await buildPrintFiles({ mode: body.mode, product: body.product, artworkKey: body.artworkKey, message, frontKey, backKey });
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         if (msg === "print_png_wrong_size" || msg === "print_png_invalid") return reply.code(400).send({ error: msg });
@@ -483,73 +720,45 @@ export async function printRoutes(app: FastifyInstance) {
         return reply.code(500).send({ error: "artwork_failed" });
       }
 
-      await db.insert(printOrders).values({
-        id: orderId,
-        hostId: req.userId!,
-        eventId,
-        provider: sel.provider,
-        deliveryMode: body.mode,
-        product: body.product,
-        quantity,
-        unitCents: priced.unitCents,
-        retailCents: priced.retailCents,
-        chargeCents: priced.chargeCents,
-        providerCostCents: quote?.costCents ?? null,
-        status: "pending_payment",
-        sendDate: body.sendDate,
-        backMessage: body.backMessage?.trim() || null,
-        shipTo,
-        shipmentMethodUid: quote?.shipmentMethodUid ?? null,
-        testMode: identity.testMode,
-        frontKey,
-        backKey,
-      });
-      if (recipients.length) {
-        await db.insert(printOrderItems).values(
-          recipients.map((r) => ({
-            orderId,
-            guestId: r.guestId,
-            name: r.name,
-            line1: r.address.line1,
-            line2: r.address.line2,
-            city: r.address.city,
-            region: r.address.region,
-            postalCode: r.address.postalCode,
-            country: r.address.country,
-          })),
-        );
-      }
-      // The browser's PNG has done its job.
-      await deleteObject(body.artworkKey).catch(() => undefined);
-
       const back = `${env.WEB_ORIGIN}/dashboard/events/${eventId}?tab=invitation`;
-      try {
-        const session = await createPrintCheckoutSession({
+      const done = await insertOrderAndCheckout(
+        {
           orderId,
+          hostId: req.userId!,
+          source: "event",
           eventId,
-          hostEmail: isUndeliverableEmail(me.email) ? null : me.email,
-          amountCents: priced.chargeCents,
+          greetingId: null,
+          provider: sel.provider,
+          mode: body.mode,
+          product: body.product,
+          quantity,
+          priced,
+          quote,
+          sendDate: body.sendDate,
+          backMessage: body.backMessage?.trim() || null,
+          shipTo,
           testMode: identity.testMode,
+          frontKey,
+          backKey,
+          items,
+          artworkKey: body.artworkKey,
+          hostEmail: me.email,
           productName:
             body.mode === "mail_to_guests"
               ? `RsvpVault printed postcards: ${quantity} mailed to your guests (tax included)`
               : `RsvpVault printed cards: ${quantity} shipped to you (tax included)`,
-          successUrl: `${back}&print=paid#print`,
-          cancelUrl: `${back}&print=cancelled#print`,
-        });
-        await db.update(printOrders).set({ stripeSessionId: session.id, updatedAt: new Date() }).where(eq(printOrders.id, orderId));
-        return { checkoutUrl: session.url, orderId, quote: view };
-      } catch (err) {
-        req.log.error(err);
-        await db.update(printOrders).set({ status: "cancelled", updatedAt: new Date() }).where(eq(printOrders.id, orderId));
-        return reply.code(502).send({ error: "checkout_failed" });
-      }
+          returnUrl: (r) => `${back}&print=${r}#print`,
+        },
+        req.log,
+        reply,
+      );
+      return "checkoutUrl" in (done as object) ? { ...(done as object), quote: view } : done;
     });
 
     host.get("/events/:eventId/print/orders", { schema: { params } }, async (req, reply) => {
       const { eventId } = req.params as { eventId: string };
       if (!(await loadOwnedEvent(eventId, req.userId!, reply))) return;
-      return { orders: await ordersFor(eventId) };
+      return { orders: await ordersFor({ eventId }) };
     });
 
     const orderParams = z.object({ eventId: z.string().uuid(), orderId: z.string().uuid() });
@@ -557,15 +766,11 @@ export async function printRoutes(app: FastifyInstance) {
     host.get("/events/:eventId/print/orders/:orderId", { schema: { params: orderParams } }, async (req, reply) => {
       const { eventId, orderId } = req.params as { eventId: string; orderId: string };
       if (!(await loadOwnedEvent(eventId, req.userId!, reply))) return;
-      const [order] = await ordersFor(eventId, orderId);
+      const [order] = await ordersFor({ eventId }, orderId);
       if (!order) return reply.code(404).send({ error: "not_found" });
       return order;
     });
 
-    // Cancel while it still can be: before submission here, or at the
-    // provider while it allows (Lob before the send date, Gelato before
-    // production). A paid order that is cancelled is flagged refund_needed:
-    // ops refunds it in Stripe, as with video invites.
     host.post("/events/:eventId/print/orders/:orderId/cancel", { schema: { params: orderParams } }, async (req, reply) => {
       const { eventId, orderId } = req.params as { eventId: string; orderId: string };
       if (!(await loadOwnedEvent(eventId, req.userId!, reply))) return;
@@ -575,63 +780,209 @@ export async function printRoutes(app: FastifyInstance) {
         .where(and(eq(printOrders.id, orderId), eq(printOrders.eventId, eventId)))
         .limit(1);
       if (!order) return reply.code(404).send({ error: "not_found" });
-      const status = order.status as PrintOrderStatus;
-      const plan = cancelPlan(status);
-      if (plan === "busy") return reply.code(409).send({ error: "try_again" });
-      if (plan === "no") return reply.code(409).send({ error: "not_cancellable" });
+      return cancelOrder(order, req.log, reply);
+    });
 
-      if (plan === "local") {
-        const done = await db
-          .update(printOrders)
-          .set({ status: "cancelled", refundNeeded: status === "paid", updatedAt: new Date() })
-          .where(and(eq(printOrders.id, order.id), eq(printOrders.status, status)))
-          .returning({ id: printOrders.id });
-        if (!done.length) return reply.code(409).send({ error: "try_again" });
-        await db.update(printOrderItems).set({ status: "cancelled", updatedAt: new Date() }).where(eq(printOrderItems.orderId, order.id));
-        if (status === "pending_payment" && order.stripeSessionId) await expireCheckout(order.stripeSessionId).catch(() => undefined);
-        return { cancelled: true, refund: status === "paid" };
+    // --- Holiday cards: a greeting mailed to the host's contacts ---------------
+    // Same modes, prices, providers, checkout, job and emails as an event
+    // order; recipients come from the host's contacts (/me/contacts) and an
+    // optional "arrive by" date replaces the event's cutoff.
+
+    // The seasonal banner on the Greetings page (null outside the season).
+    host.get("/print/season", async () => ({ today: isoDay(new Date()), season: holidaySeason(new Date()) }));
+
+    const gParams = z.object({ greetingId: z.string().uuid() });
+
+    host.get("/greetings/:greetingId/print", { schema: { params: gParams } }, async (req, reply) => {
+      const { greetingId } = req.params as { greetingId: string };
+      const greeting = await loadOwnedGreeting(greetingId, req.userId!, reply);
+      if (!greeting) return;
+      const { testMode } = await hostIdentity(req.userId!);
+      const split = splitContacts(await hostContacts(req.userId!));
+      return {
+        enabled: true,
+        testMode,
+        today: isoDay(new Date()),
+        season: holidaySeason(new Date()),
+        modes: await modesFor(req.userId!),
+        contacts: {
+          ready: split.ready.map((c) => ({ id: c.id, name: c.name, city: c.address.city, region: c.address.region, verified: c.verified })),
+          missing: split.missing,
+          undeliverable: split.undeliverable,
+        },
+        hostAddress: await hostShipTo(req.userId!),
+        defaultBackMessage: greetingBackMessage(greeting),
+        orders: await ordersFor({ greetingId }),
+      };
+    });
+
+    host.get(
+      "/greetings/:greetingId/print/quote",
+      {
+        schema: {
+          params: gParams,
+          querystring: z.object({
+            mode: modeSchema,
+            sendDate: z.string().max(10),
+            quantity: z.coerce.number().int().min(1).max(MAX_CARDS).optional(),
+            arriveBy: z.string().max(10).optional(),
+          }),
+        },
+      },
+      async (req, reply) => {
+        const { greetingId } = req.params as { greetingId: string };
+        const q = req.query as { mode: DeliveryMode; sendDate: string; quantity?: number; arriveBy?: string };
+        if (!(await loadOwnedGreeting(greetingId, req.userId!, reply))) return;
+        const problem = sendDateProblem(q.sendDate, new Date());
+        if (problem) return reply.code(400).send({ error: problem });
+        const arriveBy = arriveByDate(q.arriveBy);
+        if (arriveBy === "bad") return reply.code(400).send({ error: "bad_arrive_by" });
+        const { testMode } = await hostIdentity(req.userId!);
+        const quantity =
+          q.mode === "mail_to_guests"
+            ? (q.quantity ?? splitContacts(await hostContacts(req.userId!)).ready.length)
+            : (q.quantity ?? MIN_CARDS.ship_to_host);
+        if (quantity < 1) return reply.code(400).send({ error: "no_addresses" });
+        const to = q.mode === "ship_to_host" ? await hostShipTo(req.userId!) : undefined;
+        const quote = await providerQuote(q.mode, quantity, testMode, to ?? undefined);
+        return quoteView({ deadline: { arriveBy }, mode: q.mode, quantity, sendDate: q.sendDate, testMode, quote }).view;
+      },
+    );
+
+    host.post(
+      "/greetings/:greetingId/print/artwork/presign-upload",
+      { schema: { params: gParams, body: z.object({ contentType: z.literal("image/png") }) } },
+      async (req, reply) => {
+        const { greetingId } = req.params as { greetingId: string };
+        if (!(await loadOwnedGreeting(greetingId, req.userId!, reply))) return;
+        const key = greetingPrintArtworkKey(greetingId);
+        return { key, uploadUrl: await presignUpload(key, "image/png") };
+      },
+    );
+
+    host.post("/greetings/:greetingId/print/checkout", { schema: { params: gParams, body: greetingCheckoutBody } }, async (req, reply) => {
+      const { greetingId } = req.params as { greetingId: string };
+      const body = req.body as z.infer<typeof greetingCheckoutBody>;
+      const greeting = await loadOwnedGreeting(greetingId, req.userId!, reply);
+      if (!greeting) return;
+
+      const sel = await providerFor(req.userId!, body.mode);
+      const gate = checkoutGate(sel, printStripeConfigured());
+      if (gate || !sel.ok) return reply.code(gate?.code ?? 503).send({ error: gate?.error ?? "print_unavailable", reason: gate?.reason });
+      if (!MODE_PRODUCTS[body.mode].includes(body.product)) return reply.code(400).send({ error: "bad_product" });
+      const dateProblem = sendDateProblem(body.sendDate, new Date());
+      if (dateProblem) return reply.code(400).send({ error: dateProblem });
+      const arriveBy = arriveByDate(body.arriveBy);
+      if (arriveBy === "bad") return reply.code(400).send({ error: "bad_arrive_by" });
+      const art = await artworkProblem(body.artworkKey, `greetings/${greetingId}`);
+      if (art) return reply.code(400).send({ error: art });
+
+      const [me] = await db.select({ email: users.email }).from(users).where(eq(users.id, req.userId!)).limit(1);
+      if (!me) return reply.code(401).send({ error: "not_authenticated" });
+      const identity = await hostIdentity(req.userId!);
+
+      const orderId = crypto.randomUUID();
+      let items: (typeof printOrderItems.$inferInsert)[] = [];
+      let shipTo: PrintAddressSnapshot | null = null;
+      let quantity: number;
+      if (body.mode === "mail_to_guests") {
+        const ready = splitContacts(await hostContacts(req.userId!), body.contactIds ?? null).ready;
+        if (ready.length === 0) return reply.code(400).send({ error: "no_addresses" });
+        // The same card to the same person twice while the first is still on its way: refuse.
+        const [dup] = await db
+          .select({ id: printOrderItems.id })
+          .from(printOrderItems)
+          .innerJoin(printOrders, eq(printOrders.id, printOrderItems.orderId))
+          .where(
+            and(
+              eq(printOrders.greetingId, greetingId),
+              inArray(printOrders.status, [...ORDER_STATUSES_OPEN]),
+              inArray(printOrderItems.contactId, ready.map((c) => c.id)),
+            ),
+          )
+          .limit(1);
+        if (dup) return reply.code(409).send({ error: "print_order_in_progress" });
+        items = contactOrderItems(orderId, ready);
+        quantity = items.length;
+      } else {
+        const r = await resolveShipTo(req.userId!, body.shipTo, me.email);
+        if (!r.ok) return reply.code(400).send({ error: r.error });
+        shipTo = r.shipTo;
+        quantity = body.quantity ?? MIN_CARDS.ship_to_host;
       }
 
-      // Submitted: ask the provider.
-      const provider = providerByName(order.provider as "lob" | "gelato");
-      if (order.provider === "gelato") {
-        if (!order.providerOrderId) return reply.code(409).send({ error: "not_cancellable" });
-        try {
-          await provider.cancelOrder(order.providerOrderId, { testMode: order.testMode });
-        } catch (err) {
-          req.log.warn({ err: String(err) }, "gelato cancel refused");
-          return reply.code(409).send({ error: "not_cancellable" });
-        }
-        await moveOrder(order, "cancelled", req.log, { refundNeeded: true });
-        return { cancelled: true, refund: true };
+      const quote = await providerQuote(body.mode, quantity, identity.testMode, shipTo ?? undefined);
+      const { priced, cutoff, view } = quoteView({ deadline: { arriveBy }, mode: body.mode, quantity, sendDate: body.sendDate, testMode: identity.testMode, quote });
+      if (!priced.ok) return reply.code(400).send({ error: priced.reason, min: priced.min, max: priced.max, step: priced.step });
+      if (cutoff.result === "block") return reply.code(409).send({ error: "print_cutoff", reason: cutoff.reason, quote: view });
+
+      const frontKey = greetingPrintPdfKey(greetingId, orderId, "front");
+      const backKey = body.mode === "mail_to_guests" ? greetingPrintPdfKey(greetingId, orderId, "back") : null;
+      const message = body.backMessage?.trim() || greetingBackMessage(greeting);
+      try {
+        await buildPrintFiles({ mode: body.mode, product: body.product, artworkKey: body.artworkKey, message, frontKey, backKey });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (msg === "print_png_wrong_size" || msg === "print_png_invalid") return reply.code(400).send({ error: msg });
+        req.log.error({ err: msg }, "print pdf build failed");
+        return reply.code(500).send({ error: "artwork_failed" });
       }
 
-      const items = await db.select().from(printOrderItems).where(eq(printOrderItems.orderId, order.id));
-      let cancelled = 0;
-      let refused = 0;
-      for (const item of items) {
-        if (item.status === "pending") {
-          await db.update(printOrderItems).set({ status: "cancelled", updatedAt: new Date() }).where(and(eq(printOrderItems.id, item.id), eq(printOrderItems.status, "pending")));
-          cancelled++;
-          continue;
-        }
-        if (item.status !== "submitted" || !item.providerPieceId) continue;
-        try {
-          await provider.cancelOrder(item.providerPieceId, { testMode: order.testMode });
-          await db
-            .update(printOrderItems)
-            .set({ status: "cancelled", updatedAt: new Date() })
-            .where(and(eq(printOrderItems.id, item.id), eq(printOrderItems.status, "submitted")));
-          cancelled++;
-        } catch (err) {
-          refused++;
-          if (!(err instanceof PrintProviderError) || err.transient) req.log.warn({ err: String(err) }, "lob cancel failed");
-        }
-      }
-      if (cancelled === 0) return reply.code(409).send({ error: "not_cancellable" });
-      await db.update(printOrders).set({ refundNeeded: true, updatedAt: new Date() }).where(eq(printOrders.id, order.id));
-      await rollupOrder(order.id, req.log);
-      return { cancelled: refused === 0, partial: refused > 0, cancelledCards: cancelled, refusedCards: refused, refund: true };
+      const back = `${env.WEB_ORIGIN}/dashboard/greetings/${greetingId}/print`;
+      const done = await insertOrderAndCheckout(
+        {
+          orderId,
+          hostId: req.userId!,
+          source: "greeting",
+          eventId: null,
+          greetingId,
+          provider: sel.provider,
+          mode: body.mode,
+          product: body.product,
+          quantity,
+          priced,
+          quote,
+          sendDate: body.sendDate,
+          backMessage: body.backMessage?.trim() || null,
+          shipTo,
+          testMode: identity.testMode,
+          frontKey,
+          backKey,
+          items,
+          artworkKey: body.artworkKey,
+          hostEmail: me.email,
+          productName:
+            body.mode === "mail_to_guests"
+              ? `RsvpVault holiday cards: ${quantity} postcards mailed to your contacts (tax included)`
+              : `RsvpVault holiday cards: ${quantity} cards shipped to you (tax included)`,
+          returnUrl: (r) => `${back}?print=${r}&order=${orderId}`,
+        },
+        req.log,
+        reply,
+      );
+      return "checkoutUrl" in (done as object) ? { ...(done as object), quote: view } : done;
+    });
+
+    const gOrderParams = z.object({ greetingId: z.string().uuid(), orderId: z.string().uuid() });
+
+    host.get("/greetings/:greetingId/print/orders/:orderId", { schema: { params: gOrderParams } }, async (req, reply) => {
+      const { greetingId, orderId } = req.params as { greetingId: string; orderId: string };
+      if (!(await loadOwnedGreeting(greetingId, req.userId!, reply))) return;
+      const [order] = await ordersFor({ greetingId }, orderId);
+      if (!order) return reply.code(404).send({ error: "not_found" });
+      return order;
+    });
+
+    host.post("/greetings/:greetingId/print/orders/:orderId/cancel", { schema: { params: gOrderParams } }, async (req, reply) => {
+      const { greetingId, orderId } = req.params as { greetingId: string; orderId: string };
+      if (!(await loadOwnedGreeting(greetingId, req.userId!, reply))) return;
+      const [order] = await db
+        .select()
+        .from(printOrders)
+        .where(and(eq(printOrders.id, orderId), eq(printOrders.greetingId, greetingId), eq(printOrders.hostId, req.userId!)))
+        .limit(1);
+      if (!order) return reply.code(404).send({ error: "not_found" });
+      return cancelOrder(order, req.log, reply);
     });
   });
 

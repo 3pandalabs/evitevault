@@ -1,10 +1,14 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
+import { Loader2, Printer } from "lucide-react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
 import { getGreeting, updateGreeting, type SentRecipient } from "@/lib/api/host";
+import { Button } from "@/components/ui/button";
+import { useInAndroidApp } from "@/lib/appPayments";
+import { useMe } from "../../../me-context";
 import { PageHeader } from "../../../ui";
 import { GreetingForm, type GreetingFormValues } from "../../greeting-form";
 
@@ -16,6 +20,10 @@ export default function EditGreetingPage() {
   const [recipients, setRecipients] = useState<SentRecipient[]>([]);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Holiday cards: only while printing is on for the account, never in the app.
+  const me = useMe();
+  const inApp = useInAndroidApp();
+  const canPrint = Boolean(me?.features?.printCards) && !inApp;
 
   useEffect(() => {
     getGreeting(greetingId)
@@ -71,6 +79,16 @@ export default function EditGreetingPage() {
         eyebrow="Greetings"
         title="Edit greeting"
         description="Change the card or its message, then download, share or email it from the preview."
+        actions={
+          canPrint ? (
+            <Link href={`/dashboard/greetings/${greetingId}/print`}>
+              <Button variant="outline" className="min-h-11 rounded-full">
+                <Printer className="size-4" />
+                Mail as printed cards
+              </Button>
+            </Link>
+          ) : undefined
+        }
       />
 
       <GreetingForm

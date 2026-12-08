@@ -12,7 +12,10 @@ export function printStripeConfigured(): boolean {
 
 export type PrintCheckoutRequest = {
   orderId: string;
-  eventId: string;
+  /** An event's invitation... */
+  eventId?: string | null;
+  /** ...or a greeting mailed as holiday cards (exactly one is set). */
+  greetingId?: string | null;
   hostEmail: string | null;
   amountCents: number;
   testMode: boolean;
@@ -27,7 +30,8 @@ export function printCheckoutForm(req: PrintCheckoutRequest, now = Date.now()): 
     app: "rsvpvault",
     kind: "print",
     print_order_id: req.orderId,
-    event_id: req.eventId,
+    ...(req.eventId ? { event_id: req.eventId } : {}),
+    ...(req.greetingId ? { greeting_id: req.greetingId, source: "greeting" } : {}),
     ...(req.testMode ? { test_mode: "1" } : {}),
   };
   const form = new URLSearchParams({

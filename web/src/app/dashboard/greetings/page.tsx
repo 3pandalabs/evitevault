@@ -1,11 +1,14 @@
 "use client";
 
-import { Mail, Plus, Search } from "lucide-react";
+import { BookUser, Mail, Plus, Printer, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
-import { listGreetings, type GreetingSummary } from "@/lib/api/host";
+import { getPrintSeason, listGreetings, type GreetingSummary, type HolidaySeason } from "@/lib/api/host";
+import { useInAndroidApp } from "@/lib/appPayments";
+import { seasonBannerText } from "@/lib/printOrder";
+import { useMe } from "../me-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EmptyState, PageHeader, PageSpinner } from "../ui";
@@ -19,6 +22,24 @@ export default function GreetingsPage() {
   const [greetings, setGreetings] = useState<GreetingSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  // Holiday cards: shown only while printing is on for the account (PRINT_US),
+  // and never inside the Android app (no purchases there).
+  const me = useMe();
+  const inApp = useInAndroidApp();
+  const printCards = Boolean(me?.features?.printCards) && !inApp;
+  const [season, setSeason] = useState<HolidaySeason | null>(null);
+  useEffect(() => {
+    if (!printCards) return;
+    let live = true;
+    getPrintSeason()
+      .then((r) => {
+        if (live) setSeason(r?.season ?? null);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [printCards]);
 
   useEffect(() => {
     listGreetings()
@@ -62,6 +83,33 @@ export default function GreetingsPage() {
         description="A designed card with a message: a thank-you, a season's greeting, a hello. No date, place or RSVP. Save it, then email it."
         actions={newButton}
       />
+
+      {printCards ? (
+        <section aria-label="Holiday cards" className="mb-5 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-950">
+          <p className="flex items-center gap-2 font-semibold">
+            <Printer className="size-4" aria-hidden />
+            Holiday cards
+          </p>
+          {season ? <p className="mt-1 font-medium">{seasonBannerText(season)}</p> : null}
+          <p className="mt-1">
+            Mail any card below as a printed postcard to the people in your address book: choose &ldquo;Mail as printed cards&rdquo; on it.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Link href="/dashboard/contacts">
+              <Button variant="outline" className="min-h-11 rounded-full bg-white">
+                <BookUser className="size-4" />
+                My contacts
+              </Button>
+            </Link>
+            <Link href="/dashboard/greetings/new">
+              <Button variant="outline" className="min-h-11 rounded-full bg-white">
+                <Plus className="size-4" />
+                Make a holiday card
+              </Button>
+            </Link>
+          </div>
+        </section>
+      ) : null}
 
       {error ? <p className="text-sm text-red-600">{error}</p> : null}
       {!greetings && !error ? <PageSpinner /> : null}

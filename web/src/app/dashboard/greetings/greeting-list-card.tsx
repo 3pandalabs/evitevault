@@ -1,12 +1,14 @@
 "use client";
 
-import { Pencil } from "lucide-react";
+import { Pencil, Printer } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { GreetingSummary } from "@/lib/api/host";
 import { Button } from "@/components/ui/button";
 import { cn, formatRelative } from "@/lib/utils";
+import { useInAndroidApp } from "@/lib/appPayments";
 import { DeleteGreetingButton } from "./delete-greeting-button";
+import { useMe } from "../me-context";
 import { MiniCover } from "../mini-cover";
 import { HUES, INK, KIND_HUE, STICKER, STICKER_CHIP } from "../palette";
 import { fallbackLook, resolveLook, templatesById, type Look } from "../studio";
@@ -22,6 +24,10 @@ const H = HUES[KIND_HUE.greeting];
  */
 export function GreetingListCard({ g, onDeleted }: { g: GreetingSummary; onDeleted: () => void }) {
   const [look, setLook] = useState<Look>(() => fallbackLook(g.id));
+  // Holiday cards: only while printing is on for the account, never in the app.
+  const me = useMe();
+  const inApp = useInAndroidApp();
+  const canPrint = Boolean(me?.features?.printCards) && !inApp;
   useEffect(() => {
     let live = true;
     if (g.templateId) {
@@ -59,6 +65,14 @@ export function GreetingListCard({ g, onDeleted }: { g: GreetingSummary; onDelet
             Edit &amp; send
           </Button>
         </Link>
+        {canPrint ? (
+          <Link href={`/dashboard/greetings/${g.id}/print`} aria-label={`Mail ${g.title} as printed cards`}>
+            <Button size="sm" variant="outline" className="min-h-11 rounded-full">
+              <Printer className="size-4" />
+              <span className="hidden sm:inline">Mail as printed cards</span>
+            </Button>
+          </Link>
+        ) : null}
         <DeleteGreetingButton greetingId={g.id} title={g.title} onDeleted={onDeleted} />
       </div>
     </article>

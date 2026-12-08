@@ -1096,7 +1096,9 @@ export type PrintOrderView = {
   cancellable: boolean;
   createdAt: string;
   shipTo: { name: string; city: string; region: string } | null;
-  items: { id: string; guestId: string | null; name: string; city: string; region: string; status: string; trackingUrl: string | null }[];
+  items: { id: string; guestId: string | null; contactId?: string | null; name: string; city: string; region: string; status: string; trackingUrl: string | null }[];
+  /** "event" or "greeting" (holiday cards). */
+  source?: string;
 };
 
 export type PrintInfo = {
@@ -1231,3 +1233,70 @@ export const updateContact = (id: string, input: ContactInput) =>
   hostFetch<Contact>(`/me/contacts/${id}`, { method: "PATCH", body: JSON.stringify(input) });
 
 export const deleteContact = (id: string) => hostFetch<void>(`/me/contacts/${id}`, { method: "DELETE" });
+
+// --- Holiday cards: a greeting printed and mailed to contacts (PRINT_US; 404 when off) ---
+
+export type HolidaySeason = { occasion: "new_year"; label: string; arriveBy: string; orderBy: string; estimated: true };
+
+export type GreetingPrintInfo = Omit<PrintInfo, "guests" | "eventStartsAt"> & {
+  season: HolidaySeason | null;
+  contacts: PrintInfo["guests"];
+};
+
+/** Null when printing is off for this account. */
+export async function getPrintSeason(): Promise<{ today: string; season: HolidaySeason | null } | null> {
+  try {
+    return await hostFetch<{ today: string; season: HolidaySeason | null }>("/print/season");
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
+  }
+}
+
+/** Null when printing is off for this account (or the greeting isn't theirs). */
+export async function getGreetingPrintInfo(greetingId: string): Promise<GreetingPrintInfo | null> {
+  try {
+    return await hostFetch<GreetingPrintInfo>(`/greetings/${greetingId}/print`);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
+  }
+}
+
+export const getGreetingPrintQuote = (greetingId: string, mode: PrintMode, sendDate: string, quantity?: number, arriveBy?: string) =>
+  hostFetch<PrintQuote>(
+    `/greetings/${greetingId}/print/quote?${new URLSearchParams({
+      mode,
+      sendDate,
+      ...(quantity ? { quantity: String(quantity) } : {}),
+      ...(arriveBy ? { arriveBy } : {}),
+    })}`,
+  );
+
+export async function uploadGreetingPrintArtwork(greetingId: string, png: Blob): Promise<string> {
+  const { key, uploadUrl } = await hostFetch<{ key: string; uploadUrl: string }>(`/greetings/${greetingId}/print/artwork/presign-upload`, {
+    method: "POST",
+    body: JSON.stringify({ contentType: "image/png" }),
+  });
+  const put = await fetch(uploadUrl, { method: "PUT", headers: { "content-type": "image/png" }, body: png });
+  if (!put.ok) throw new ApiError(put.status, "upload_failed");
+  return key;
+}
+
+export const startGreetingPrintCheckout = (
+  greetingId: string,
+  input: {
+    mode: PrintMode;
+    product: PrintProductId;
+    sendDate: string;
+    arriveBy?: string | null;
+    artworkKey: string;
+    backMessage?: string | null;
+    contactIds?: string[] | null;
+    quantity?: number;
+    shipTo?: { name: string; addressLine1: string; addressLine2: string | null; city: string; region: string; postalCode: string };
+  },
+) => hostFetch<{ checkoutUrl: string; orderId: string }>(`/greetings/${greetingId}/print/checkout`, { method: "POST", body: JSON.stringify(input) });
+
+export const cancelGreetingPrintOrder = (greetingId: string, orderId: string) =>
+  hostFetch<{ cancelled: boolean; partial?: boolean; refund: boolean }>(`/greetings/${greetingId}/print/orders/${orderId}/cancel`, { method: "POST" });

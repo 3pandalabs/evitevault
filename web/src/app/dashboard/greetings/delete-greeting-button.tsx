@@ -65,7 +65,9 @@ export function DeleteGreetingButton({
               setError(
                 err instanceof ApiError && err.status === 401
                   ? "Your session expired. Sign in again."
-                  : "Couldn't delete that. Try again.",
+                  : err instanceof ApiError && err.code === "print_order_in_progress"
+                    ? "Printed cards of this greeting are on their way to the printer. Delete it once they're sent."
+                    : "Couldn't delete that. Try again.",
               );
             }
           }}

@@ -359,6 +359,19 @@ export function printPdfKey(eventId: string, orderId: string, side: "front" | "b
   return `events/${eventId}/print/${orderId}/${side}.pdf`;
 }
 
+// Holiday cards (migration 0027): the same files under the greeting's prefix,
+//   greetings/<greetingId>/print/art/<uuid>.png and greetings/<greetingId>/print/<orderId>/<side>.pdf.
+// Deleting a greeting sweeps greetings/<id>/, so the greeting delete route
+// refuses while one of its print orders is not yet at the provider.
+
+export function greetingPrintArtworkKey(greetingId: string): string {
+  return `greetings/${greetingId}/print/art/${crypto.randomUUID()}.png`;
+}
+
+export function greetingPrintPdfKey(greetingId: string, orderId: string, side: "front" | "back"): string {
+  return `greetings/${greetingId}/print/${orderId}/${side}.pdf`;
+}
+
 /** Print uploads are PNG at print size: a 6x9 at 300 DPI is a few MB. */
 export const PRINT_ART_MAX_BYTES = 40 * 1024 * 1024;
 

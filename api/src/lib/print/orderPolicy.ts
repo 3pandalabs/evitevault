@@ -349,3 +349,55 @@ export function printOrderLinks(
   }
   return { orderUrl: `${origin}/dashboard/events/${order.eventId}?tab=invitation#print`, audience: "guests" };
 }
+
+/** The default back of a holiday card: the greeting's words and who it's from. */
+export function defaultGreetingBackMessage(g: { title: string; message: string | null; from: string | null }): string {
+  const parts = [g.title.trim(), (g.message ?? "").trim(), g.from?.trim() ? `From ${g.from.trim()}` : ""].filter(Boolean);
+  return parts.join("\n\n").slice(0, 500);
+}
+
+/**
+ * One Lob postcard request for one order item (the order job). Guest items
+ * keep the historic key orderId:guestId; contact items use orderId:contactId;
+ * an item whose person was deleted falls back to its own id. Stable across
+ * retries, so a retry never mails twice.
+ */
+export function lobPieceRequest(
+  order: { id: string; testMode: boolean; source?: string | null },
+  item: {
+    id: string;
+    guestId: string | null;
+    contactId?: string | null;
+    name: string;
+    line1: string;
+    line2: string | null;
+    city: string;
+    region: string;
+    postalCode: string;
+    country: string;
+  },
+  files: { frontUrl: string; backUrl: string },
+  sendDate: string | undefined,
+) {
+  const person = item.guestId ?? item.contactId ?? item.id;
+  return {
+    testMode: order.testMode,
+    idempotencyKey: lobIdempotencyKey(order.id, person),
+    orderId: order.id,
+    guestId: item.guestId ?? undefined,
+    ...(order.source === "greeting" ? { description: `RsvpVault holiday cards ${order.id}` } : {}),
+    to: {
+      name: item.name,
+      line1: item.line1,
+      line2: item.line2,
+      city: item.city,
+      region: item.region,
+      postalCode: item.postalCode,
+      country: item.country,
+    },
+    quantity: 1,
+    frontUrl: files.frontUrl,
+    backUrl: files.backUrl,
+    sendDate,
+  };
+}
