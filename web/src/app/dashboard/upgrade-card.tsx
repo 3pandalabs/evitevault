@@ -4,6 +4,7 @@ import { Loader2, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/browser";
+import { APP_PAYMENTS_MESSAGE, useInAndroidApp } from "@/lib/appPayments";
 import { getUpgrades, startUpgradeCheckout, type UpgradeKind, type UpgradesInfo } from "@/lib/api/host";
 import { useMe } from "./me-context";
 import { HUES, STICKER } from "./palette";
@@ -13,6 +14,8 @@ import { HUES, STICKER } from "./palette";
 // are decided by the API (PAID_UPGRADES, /auth/me features.paidUpgrades);
 // with the feature off for this account the card renders nothing. The button
 // opens Stripe Checkout; only the webhook makes the upgrade active.
+// Inside the Android app (lib/appPayments.ts) the card keeps its title but
+// shows no offer, price or button: just APP_PAYMENTS_MESSAGE.
 
 const dollars = (cents: number) => `$${(cents / 100).toFixed(cents % 100 ? 2 : 0)}`;
 
@@ -37,12 +40,13 @@ export function UpgradeCard({
 }) {
   const me = useMe();
   const on = me?.features?.paidUpgrades === true;
+  const inApp = useInAndroidApp();
   const [info, setInfo] = useState<UpgradesInfo | null>(null);
   const [busy, setBusy] = useState<UpgradeKind | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!on) return;
+    if (!on || inApp) return;
     let alive = true;
     getUpgrades()
       .then((i) => alive && setInfo(i))
@@ -50,9 +54,18 @@ export function UpgradeCard({
     return () => {
       alive = false;
     };
-  }, [on]);
+  }, [on, inApp]);
 
   if (!on) return null;
+
+  if (inApp) {
+    return (
+      <div className={`${STICKER} border-amber-200 bg-amber-50 p-4`} role="status">
+        <p className="font-semibold text-zinc-900">{title}</p>
+        <p className="mt-1 text-sm text-zinc-700">{APP_PAYMENTS_MESSAGE}</p>
+      </div>
+    );
+  }
 
   async function buy(kind: UpgradeKind) {
     setBusy(kind);

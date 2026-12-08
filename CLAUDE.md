@@ -569,10 +569,32 @@ web card `web/src/app/dashboard/upgrade-card.tsx`.
   instead of 10 (`free_daily_limit`). The web shows the upgrade card on those
   errors only.
 - Not built yet (later PRs): premium designs, no-branding, custom slug, SMS,
-  full-res album; admin revenue page + 3pandalabs/admin timeline row; Android
-  TWA hiding (the card is website-only by intent).
+  full-res album; admin revenue page + 3pandalabs/admin timeline row.
+  Inside the Android app the card shows no offer or price (see "Android app:
+  no payments" below).
 - `/metrics` counts: `upgradesActive`, `upgradeRevenueCents` (real customers,
   not test mode, not refunded).
+
+## Printed cards: start at `PRINTING.md`
+
+`PRINTING.md` (repo root) is the operator guide: what it does, code map, every
+env var with defaults, Lob/Gelato setup, test mode, rollout, switching or
+adding a provider, India later, and what is still unverified. Keep it current
+when print code or env changes.
+
+## Android app: no payments (org rule, 2026-12-07)
+
+The TWA (`android/`) never shows a price, a buy button or a link to pay.
+`web/src/lib/appPayments.ts` detects the app (`?source=twa` on the TWA start
+URL from the next Play release, the `android-app://` launch referrer, a
+session flag set by `components/AppSourceMarker.tsx` in the root layout, or
+standalone + Android). Inside the app: the print panel renders nothing; the
+upgrade card keeps its title and says "Purchases aren't available in the
+app."; video invites offer only free tiers (no free tier = the same message).
+Any NEW paid surface for hosts must use `useInAndroidApp()` the same way.
+Not touched, as they are not purchases from us: guests' cash gifts on
+`/e/[slug]`, Quick share's Venmo / Cash App / PayPal links (paid in the
+user's own money app), and Stripe payout onboarding for hosts.
 
 ## Printed cards, PR 1: postal addresses (2026-12-07, migration 0025)
 

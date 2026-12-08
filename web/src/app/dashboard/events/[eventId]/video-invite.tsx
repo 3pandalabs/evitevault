@@ -3,6 +3,7 @@
 import { Clapperboard, Download, Loader2, Share2, Upload } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
+import { APP_PAYMENTS_MESSAGE, useInAndroidApp } from "@/lib/appPayments";
 import {
   getVideoInvite,
   startVideoInviteCheckout,
@@ -117,6 +118,10 @@ function SimplePreview({ occasion, variant, lines }: { occasion: string; variant
  * Paid orders go through Stripe's page and come back here; the API makes the
  * video in the background and this card polls until it is ready. Renders
  * nothing while the feature is off.
+ *
+ * Inside the Android app (lib/appPayments.ts) paid tiers are not offered at
+ * all (no price, no button); a free tier still works, and with no free tier
+ * the form is replaced by APP_PAYMENTS_MESSAGE. Ready videos always show.
  */
 export function VideoInviteCard({
   eventId,
@@ -129,7 +134,8 @@ export function VideoInviteCard({
   defaults: { headline: string; when: string; where: string };
 }) {
   const [info, setInfo] = useState<VideoInviteInfo | null>(null);
-  const [tier, setTier] = useState<VideoInviteTier>("simple");
+  const inApp = useInAndroidApp();
+  const [tierChoice, setTier] = useState<VideoInviteTier>("simple");
   const [occasion, setOccasion] = useState("party");
   const [lines, setLines] = useState<VideoInviteLines>({
     kicker: "You're invited to",
@@ -187,7 +193,11 @@ export function VideoInviteCard({
 
   const order = info.order;
   const lineMax = info.lineMax ?? DEFAULT_LINE_MAX;
-  const tierOk = (t: VideoInviteTier) => info.tiers?.[t] ?? info.available;
+  // In the Android app only free tiers are offered (no payments in the app).
+  const sellable = (t: VideoInviteTier) => !inApp || info.prices[t] === 0;
+  const shownTiers = (["simple", "pro"] as const).filter(sellable);
+  const tier: VideoInviteTier = shownTiers.includes(tierChoice) ? tierChoice : (shownTiers[0] ?? tierChoice);
+  const tierOk = (t: VideoInviteTier) => (info.tiers?.[t] ?? info.available) && sellable(t);
   const price = info.prices[tier];
   const chars = script.trim().length;
   const canSubmit = tier === "simple" ? lines.headline.trim().length > 0 : chars >= 10;
@@ -196,6 +206,7 @@ export function VideoInviteCard({
     setLines((prev) => ({ ...prev, [k]: e.target.value }));
 
   async function onMake() {
+    if (!tierOk(tier)) return;
     setError(null);
     setBusy(true);
     try {
@@ -294,12 +305,14 @@ export function VideoInviteCard({
 
         {!info.available ? (
           <p className="text-sm text-slate-600">Video invites are not available right now. Please check back soon.</p>
-        ) : waiting ? null : (
+        ) : waiting ? null : shownTiers.length === 0 ? (
+          <p className="text-sm text-slate-600">{APP_PAYMENTS_MESSAGE}</p>
+        ) : (
           <div className="space-y-4">
             <p className="text-sm text-slate-600">Turn your invitation into a short video your guests will love.</p>
 
             <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Video type">
-              {(["simple", "pro"] as const).map((t) => (
+              {shownTiers.map((t) => (
                 <button
                   key={t}
                   type="button"

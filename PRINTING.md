@@ -1,0 +1,190 @@
+# Printed cards
+
+Hosts can order their invitation on paper. Two ways:
+
+- **Mail to each guest:** a 6x9 postcard to every guest with a US mailing
+  address. Card design on the front; address, host message and a small RsvpVault
+  mark on the back. Provider: **Lob**. Price $2.49 a postcard.
+- **Ship to me:** a box of 5x7 flat cards with envelopes, sent to the host.
+  Minimum 10. Provider: **Gelato**. Price $1.99 a card.
+
+Prices include tax (we absorb sales tax for now). Print is an add-on: RSVPs and
+the digital invite are never behind a payment.
+
+**US only.** India is out for now (see "Adding India later").
+
+**Website only.** The Android app takes no payments (org rule). Inside the app
+the print panel is not shown at all (`web/src/lib/appPayments.ts`).
+
+Plan and decisions: `infra/plans/printed-cards.md`. Routes: `api/ROUTES.md`
+"Printed cards".
+
+## How it works
+
+1. The host opens **Order printed cards** on the event's Invitation tab
+   (`web/src/app/dashboard/events/[eventId]/print-order.tsx`).
+2. The browser draws the card at print size (300 DPI, 0.125" bleed) and uploads
+   a PNG to R2.
+3. Checkout: the API turns the PNG into PDFs (front, and the postcard back),
+   saves a copy of each guest's address, creates a `pending_payment` order and a
+   Stripe Checkout session with `metadata.kind=print`.
+4. Stripe's signed webhook marks the order `paid`. **Nothing goes to a printer
+   before that.**
+5. The order job sends it to the provider: Lob at once (Lob holds each postcard
+   until the send date), Gelato on the send date (Gelato has no scheduling).
+6. Provider webhooks move the order on: printed, mailed or shipped, delivered,
+   returned. The host gets an email at each main step.
+7. If sending fails 5 times, the order becomes `failed` + `refund_needed` and
+   an alert email goes to `PRINT_ALERT_EMAIL`.
+
+Statuses: `pending_payment → paid → submitting → submitted → printed → shipped →
+delivered`, plus `failed`, `cancelled`, `returned`, `refund_needed`.
+
+## Code map
+
+| Where | What |
+|---|---|
+| `api/src/lib/print/providers/types.ts` | `PrintProvider` interface (`getQuote`, `createOrder`, `getOrderStatus`, `cancelOrder`, `parseWebhook`), shared types and `PrintProviderError` (transient or permanent) |
+| `api/src/lib/print/providers/lob.ts` | Lob: one 6x9 First Class postcard per guest, US address check, signed webhooks |
+| `api/src/lib/print/providers/gelato.ts` | Gelato: one order of 5x7 cards to the host, draft orders in test mode, token webhooks |
+| `api/src/lib/print/providers/http.ts` | Shared JSON fetch with error classing |
+| `api/src/lib/print/select.ts` | Country + delivery mode → provider, behind the feature flags |
+| `api/src/lib/print/policy.ts` | Prices, minimums, cutoffs, delivery windows, status moves |
+| `api/src/lib/print/orderPolicy.ts` | Stripe routing (`routePrintEvent`), per-guest roll-up, retries, cancel rules, send dates |
+| `api/src/lib/print/pdf.ts` | PNG → print PDF with trim and bleed boxes (pdf-lib); postcard back |
+| `api/src/lib/print/address.ts` | US address validation |
+| `api/src/lib/print/access.ts` | Who sees printing (`PRINT_US` + admin role from the database); provider instances |
+| `api/src/lib/print/store.ts` | Database writes, host emails, admin alert |
+| `api/src/routes/print.ts` | Host routes, `POST /webhooks/lob`, `POST /webhooks/gelato/:token` |
+| `api/src/routes/videoInvites.ts` | The shared `POST /webhooks/stripe`; `kind=print` goes to `routePrintEvent` |
+| `api/src/jobs/printOrders.ts` | The order job (interval in the API container; not started while `PRINT_US=off`) |
+| `web/src/lib/appPayments.ts` | Android app detection: paid things hidden in the app |
+
+Tables: `print_orders`, `print_order_items` (one row per guest for Lob),
+migration 0026. Addresses on `guests` and `host_addresses`, migration 0025.
+
+## Environment variables (API, on Coolify)
+
+All optional: the API starts without any of them, and printing stays off.
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `PRINT_US` | Printing in the US: `on`, `admins` (real admins and an admin's test host only) or `off`. Off = every print route answers 404 and the order job does not start | `off` |
+| `PRINT_PROVIDER_LOB` | `on` to allow "mail to each guest" (Lob) | `off` |
+| `PRINT_PROVIDER_GELATO` | `on` to allow "ship to me" (Gelato) | `off` |
+| `LOB_API_KEY_TEST` | Lob test key (`test_...`), used for test-mode orders. Without it a test order fails: it never falls back to the live key | none |
+| `LOB_API_KEY_LIVE` | Lob live key (`live_...`), used for real orders | none |
+| `LOB_WEBHOOK_SECRET` | Secret of the Lob webhook, checks the `Lob-Signature` header | none (webhooks refused) |
+| `LOB_POSTCARD_COST_CENTS` | What Lob charges us per 6x9 postcard, for margin numbers | `103` |
+| `GELATO_API_KEY` | Gelato API key (header `X-API-KEY`). Same key for test (draft) and real orders | none |
+| `GELATO_WEBHOOK_TOKEN` | Secret token at the end of the Gelato webhook URL (Gelato does not sign webhooks) | none (webhooks refused) |
+| `GELATO_PRODUCT_UID_5X7` | Gelato product UID for the 5x7 flat card with envelope | none (Gelato orders fail) |
+| `PRINT_PRICE_MAIL_CENTS` | Price per mailed postcard, tax included (50–10000, else default) | `249` |
+| `PRINT_PRICE_SHIP_CENTS` | Price per shipped card, tax included (50–10000, else default) | `199` |
+| `PRINT_CUTOFF_MAIL_DAYS` | Mailed postcards must arrive this many days before the event, else the order is blocked (0–90) | `7` |
+| `PRINT_CUTOFF_SHIP_DAYS` | Same for cards shipped to the host (0–90) | `5` |
+| `PRINT_ALERT_EMAIL` | Where "PRINT ORDER FAILED, REFUND NEEDED" goes | `NEW_USER_ALERT_EMAIL`, else 3pandas@3pandalabs.com |
+
+Stripe uses the existing `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`. R2
+uses the existing bucket (providers get 7-day presigned links to the PDFs).
+
+## Setup
+
+### Lob (mail to each guest)
+
+1. Anil creates the Lob account (Developer plan, free). Claude never types
+   passwords.
+2. Settings → API Keys: copy the **test** key and the **live** key. Put them in
+   Coolify as `LOB_API_KEY_TEST` and `LOB_API_KEY_LIVE` on the API.
+3. Webhooks → create one for postcard events, URL
+   `https://api.rsvpvault.3pandalabs.com/webhooks/lob`. Copy its secret into
+   `LOB_WEBHOOK_SECRET`.
+4. Set `PRINT_PROVIDER_LOB=on` and redeploy the API.
+
+Lob only sends tracking webhooks for live pieces. To test the webhook, use the
+Debugger in Lob's webhook page.
+
+### Gelato (ship to me)
+
+1. Anil creates the Gelato account and adds a payment method there (Gelato
+   charges us per order).
+2. Developer → API keys: create a key, put it in `GELATO_API_KEY`.
+3. Make a long random token (for example `openssl rand -hex 24`) and put it in
+   `GELATO_WEBHOOK_TOKEN`. In Gelato's webhook settings add the URL
+   `https://api.rsvpvault.3pandalabs.com/webhooks/gelato/<token>` for order
+   status events. The token is hidden in our logs.
+4. Find the product UID for a **5x7 flat card with envelope** (in Gelato's
+   product catalog, or with the Product API: list catalogs, then search the
+   cards catalog for 5x7 / 127x178 mm, flat, with envelope). Put it in
+   `GELATO_PRODUCT_UID_5X7`. Check that the file size it wants matches ours
+   (5.25 x 7.25 in with bleed).
+5. Set `PRINT_PROVIDER_GELATO=on` and redeploy the API.
+
+## Test mode
+
+An admin using "test as host" is in test mode (the same rule as all other
+payments here):
+
+- Stripe charges **50 cents**, whatever the order size.
+- Lob orders use `LOB_API_KEY_TEST`: postcards show up in Lob's dashboard but
+  are never printed or mailed.
+- Gelato orders are sent as **draft** orders: Gelato stores them and never
+  makes them.
+- Test orders are left out of revenue numbers.
+
+## Rollout
+
+1. Keys and webhooks in place (above), `PRINT_PROVIDER_LOB=on`.
+2. `PRINT_US=admins`. Run a test-mode order end to end: the postcards appear in
+   Lob's test dashboard; a Gelato draft order appears in Gelato.
+3. One **real** order (not test mode) to our own address. Check the print, the
+   back side, the delivery time and the emails.
+4. `PRINT_US=on`.
+
+To turn printing off fast: `PRINT_US=off` (or one provider's flag `off`) and
+redeploy. Paid orders already in the system stay as they are.
+
+## Refunds
+
+Refunds are manual, in the Stripe dashboard, as with video invites. Orders
+needing one are marked `refund_needed` and trigger the alert email. Cancelling
+an order (host or admin) cancels at the provider while it still can (Lob: before
+the send date; Gelato: before production) and flags the refund.
+
+## Switching or adding a provider
+
+1. Write `api/src/lib/print/providers/<name>.ts` that implements
+   `PrintProvider` from `types.ts`. Map its statuses to `ProviderStatus`; throw
+   `PrintProviderError` with `transient` for retryable errors and `permanent`
+   for the rest. Use the order id as its idempotency key or reference.
+2. Add the name to `PRINT_PROVIDERS` in `types.ts`.
+3. In `select.ts`: add its switch to `PROVIDER_FLAG` (`PRINT_PROVIDER_<NAME>`)
+   and point the country + mode in `ROUTES` at it.
+4. In `access.ts`: create it in `providerByName`. Handle it in
+   `jobs/printOrders.ts` (submit) and add a webhook route in `routes/print.ts`
+   (verify the signature or a URL token, then update with the same conditional
+   updates).
+5. Tests with mocked HTTP, like `lob.test.ts` and `gelato.test.ts`. Add its env
+   vars to the comment in `api/src/env.ts` and to this file.
+
+## Adding India later
+
+Not built. What it needs:
+
+- A provider that prints and delivers in India: Gelato's India production, or
+  Printo once it has an API (today it only takes corporate purchase orders).
+- An INR payment gateway (Stripe India or Razorpay); checkout is USD only.
+- A `PRINT_IN` flag (`on | admins | off`) in `select.ts` (`COUNTRY_FLAG`,
+  `ROUTES`), and Indian addresses in `address.ts` (PIN code, states).
+- Prices and cutoffs per country (today they are per mode only).
+
+## Not verified yet
+
+Check these with the real accounts before `PRINT_US=on`:
+
+- **Gelato:** the order search body (`orderReferenceIds`), the status names,
+  and the 5x7 + envelope product UID, its bleed and price.
+- **Lob:** that a **portrait** 6x9 front is accepted as is; `use_type:
+  "operational"` for invitations; whether the webhook signature timestamp is in
+  seconds or milliseconds (both are accepted for now); the
+  `postcard.returned_to_sender` event name.

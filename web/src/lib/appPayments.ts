@@ -2,8 +2,16 @@
 // rule as SpendVault / AdVault web/src/lib/appPayments.ts). The Android app
 // is a Bubblewrap TWA wrapping this site (android/), and Google Play's rules
 // make an in-app Stripe payment, or a link out to one, need Google's external
-// offers program. So inside the app, paid things (printed cards) show NO
-// button, price or link: just APP_PAYMENTS_MESSAGE.
+// offers program. So inside the app, paid things show NO button, price or
+// link: printed cards render nothing; paid upgrades (upgrade-card.tsx) and
+// paid video invites (video-invite.tsx) show APP_PAYMENTS_MESSAGE instead.
+// Guests' cash gifts on the public invite page are not touched: the guest is
+// not the app's user and pays the host, not us.
+//
+// The TWA start URL is /dashboard?source=twa (android/twa-manifest.json,
+// app/build.gradle launchUrl) from the next Play release; AppSourceMarker in
+// the root layout runs isInAndroidApp() on every first page so the answer is
+// remembered for the session even on pages with no paid surface.
 //
 // Pure helpers take their inputs so vitest can test them without a browser;
 // the browser wrappers read window/document.
@@ -15,7 +23,7 @@ const REFERRER_PREFIX = `android-app://${ANDROID_APP_PACKAGE}`;
 const STORAGE_KEY = "rsvpvault.inAndroidApp";
 
 /** Plain text on purpose: no link, no web address (that counts as steering too). */
-export const APP_PAYMENTS_MESSAGE = "Ordering isn't available in the app.";
+export const APP_PAYMENTS_MESSAGE = "Purchases aren't available in the app.";
 
 export type AppSignals = {
   referrer?: string | null;
@@ -31,7 +39,7 @@ export type AppSignals = {
  *  1. a previous page in this session already said so
  *  2. document.referrer starts with android-app://com.threepandalabs.rsvpvault
  *     (what a TWA sends on launch; lost on in-app navigation, hence 1.)
- *  3. ?source=twa (if the TWA start URL ever carries it)
+ *  3. ?source=twa (the TWA start URL carries it from the next Play release)
  *  4. fallback: display-mode standalone AND an Android user agent (an
  *     installed PWA on Android is treated the same: no payments there either)
  */
