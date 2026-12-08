@@ -54,7 +54,7 @@ delivered`, plus `failed`, `cancelled`, `returned`, `refund_needed`.
 | `api/src/lib/print/select.ts` | Country + delivery mode → provider, behind the feature flags |
 | `api/src/lib/print/policy.ts` | Prices, minimums, cutoffs, delivery windows, status moves |
 | `api/src/lib/print/orderPolicy.ts` | Stripe routing (`routePrintEvent`), per-guest roll-up, retries, cancel rules, send dates |
-| `api/src/lib/print/pdf.ts` | PNG → print PDF with trim and bleed boxes (pdf-lib); postcard back; 5x7 card back (`buildCardBackPdf5x7`); 2-page front + back file (`buildTwoSidedPdf`) |
+| `api/src/lib/print/pdf.ts` | PNG → print PDF with trim and bleed boxes (pdf-lib); landscape postcard front (`buildPostcardFrontPdf`); postcard back; 5x7 card back (`buildCardBackPdf5x7`); 2-page front + back file (`buildTwoSidedPdf`) |
 | `api/src/lib/print/address.ts` | US address validation |
 | `api/src/lib/print/access.ts` | Who sees printing (`PRINT_US` + admin role from the database); provider instances |
 | `api/src/lib/print/store.ts` | Database writes, host emails, admin alert |
@@ -205,16 +205,41 @@ Not built. What it needs:
   `ROUTES`), and Indian addresses in `address.ts` (PIN code, states).
 - Prices and cutoffs per country (today they are per mode only).
 
+## Checked against the real APIs (2026-12-07)
+
+With our own code building the files (`pdf.ts`), the Lob TEST key and one
+Gelato **draft** order (cancelled and deleted after):
+
+- **Lob:** a portrait 6x9 front page is accepted by `POST /postcards` (200,
+  `status: processed`) and then FAILS when Lob renders it: `status: failed`,
+  "We cannot render rotated pages. Page 1 is rotated", event
+  `postcard.failed`. So the front is always a landscape page
+  (`buildPostcardFrontPdf`: a portrait design is turned 90 degrees clockwise,
+  top at the right edge); that renders (`status: rendered`) with our
+  landscape back and the address zone clear. `use_type` is required (422
+  `mail_use_type_can_not_be_null` without it); `operational` is accepted.
+  Event types (`GET /v1/event_types`) include `postcard.failed`,
+  `postcard.rejected` (both now fail the piece) and
+  `postcard.returned_to_sender`; there is no `postcard.mailed`.
+- **Gelato:** `orderType: "draft"` creates the order (`fulfillmentStatus` and
+  `financialStatus` `draft`, item status `created`); `POST
+  /orders/{id}:cancel` makes it `canceled`; `DELETE /orders/{id}` then removes
+  it (404 after). `orders:search` with `orderReferenceIds` finds it. A quote's
+  product price is for the whole line (2 packs = $11.68). Gelato copies the
+  file at create but a draft runs no preflight (no page count, DPI or
+  previews), and the order shows a first-order promo discount.
+
 ## Not verified yet
 
-Check these with the real accounts before `PRINT_US=on`:
+Check these before `PRINT_US=on`:
 
-- **Gelato:** the order search body (`orderReferenceIds`), the status names;
-  that a 2-page PDF as `{type: "default"}` prints page 2 on the back of the
-  pack-of-10 product (no real or draft order placed yet); that the cropped
-  MediaBox (133.35 x 182.4 mm) is accepted without scaling; that the quote's
-  product price is per order line (all packs), as the code assumes.
-- **Lob:** that a **portrait** 6x9 front is accepted as is; `use_type:
-  "operational"` for invitations; whether the webhook signature timestamp is in
-  seconds or milliseconds (both are accepted for now); the
-  `postcard.returned_to_sender` event name.
+- **Gelato:** that our 2-page PDF (cropped MediaBox 133.35 x 182.4 mm) as
+  `{type: "default"}` is accepted without scaling and prints page 2 on the
+  back. The draft above used Gelato's own sample file: R2 is private and
+  presigning needs the API's R2 keys, so our PDF had no public URL. Tracking
+  is read from `shipment.packages[].trackingUrl` (empty on a draft) or
+  `items[].fulfillments[]`; the package fields are not yet seen on a real
+  order.
+- **Lob:** whether the webhook signature timestamp is in seconds or
+  milliseconds (both are accepted for now; Lob sends no webhooks for test
+  pieces, use the Debugger).

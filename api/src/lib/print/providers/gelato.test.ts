@@ -193,6 +193,20 @@ test("getOrderStatus and cancelOrder hit the v4 paths", async () => {
   assert.equal(c.status, "cancelled");
 });
 
+test("getOrderStatus: tracking from shipment.packages; a draft (live shape) is submitted and cancellable", async () => {
+  const m = mockFetch([
+    json(200, { id: "g_2", fulfillmentStatus: "shipped", shipment: { packages: [{ trackingCode: "1Z", trackingUrl: "https://track/2" }] } }),
+    json(200, { id: "g_3", fulfillmentStatus: "draft", items: [{ fulfillmentStatus: "created" }], shipment: { maxDeliveryDate: null, packages: [] } }),
+  ]);
+  const g = createGelatoProvider({ fetch: m.fetch, env });
+  assert.equal((await g.getOrderStatus("g_2", { testMode: false })).trackingUrl, "https://track/2");
+  const d = await g.getOrderStatus("g_3", { testMode: true });
+  assert.equal(d.status, "submitted");
+  assert.equal(d.cancellable, true);
+  assert.equal(d.trackingUrl, null);
+  assert.equal(d.expectedDeliveryDate, null);
+});
+
 test("gelatoStatus maps known statuses; unknown stays submitted", () => {
   assert.equal(gelatoStatus("printed"), "printed");
   assert.equal(gelatoStatus("canceled"), "cancelled");

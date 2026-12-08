@@ -8,6 +8,7 @@ import {
   buildCardBackPdf5x7,
   buildCardPdf,
   buildPostcardBackPdf,
+  buildPostcardFrontPdf,
   buildTwoSidedPdf,
   expectedPngSize,
   pngSize,
@@ -89,6 +90,22 @@ for (const product of PRINT_PRODUCTS) {
 
 test("buildCardPdf refuses a PNG of the wrong pixel size", async () => {
   await assert.rejects(buildCardPdf(solidPng(1080, 1350), "print-5x7"), /print_png_wrong_size/);
+});
+
+test("postcard front for Lob: always one landscape 9.25 x 6.25in page, no /Rotate, trim + bleed", async () => {
+  for (const product of ["print-6x9", "print-6x9-landscape"] as const) {
+    const { width, height } = expectedPngSize(product);
+    const doc = await PDFDocument.load(await buildPostcardFrontPdf(solidPng(width, height), product));
+    assert.equal(doc.getPageCount(), 1, product);
+    const page = doc.getPage(0);
+    assert.equal(page.getWidth(), 666, product);
+    assert.equal(page.getHeight(), 450, product);
+    assert.equal(page.getRotation().angle, 0, product);
+    assert.deepEqual(page.getTrimBox(), { x: 9, y: 9, width: 648, height: 432 }, product);
+  }
+  await assert.rejects(buildPostcardFrontPdf(solidPng(1080, 1350), "print-6x9"), /print_png_wrong_size/);
+  const { width, height } = expectedPngSize("print-5x7");
+  await assert.rejects(buildPostcardFrontPdf(solidPng(width, height), "print-5x7"), /unsupported/);
 });
 
 test("postcard back: 9.25 x 6.25in landscape, parses back", async () => {

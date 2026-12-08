@@ -145,7 +145,8 @@ type GelatoOrder = {
   orderReferenceId?: string;
   fulfillmentStatus?: string;
   items?: { fulfillments?: { trackingUrl?: string; trackingCode?: string }[] }[];
-  shipment?: { maxDeliveryDate?: string };
+  /** A real order's GET has shipment.packages[] (empty on a draft, 2026-12-07). */
+  shipment?: { maxDeliveryDate?: string | null; packages?: { trackingUrl?: string | null; trackingCode?: string | null }[] | null } | null;
 };
 
 type GelatoQuoteResponse = {
@@ -182,7 +183,10 @@ export function createGelatoProvider(deps: ProviderDeps = {}): PrintProvider & {
   }
 
   function toOrder(o: GelatoOrder): ProviderOrder {
-    const tracking = o.items?.flatMap((i) => i.fulfillments ?? []).find((f) => f.trackingUrl)?.trackingUrl ?? null;
+    const tracking =
+      o.shipment?.packages?.find((pk) => pk.trackingUrl)?.trackingUrl ??
+      o.items?.flatMap((i) => i.fulfillments ?? []).find((f) => f.trackingUrl)?.trackingUrl ??
+      null;
     const raw = (o.fulfillmentStatus ?? "").toLowerCase();
     return {
       provider: "gelato",
@@ -269,8 +273,7 @@ export function createGelatoProvider(deps: ProviderDeps = {}): PrintProvider & {
     /**
      * The order a reference id created, if any. Called by the order job before
      * it retries a create that timed out, so a request that did land is not
-     * made twice. UNVERIFIED: the search body shape (orderReferenceIds) comes
-     * from Gelato's OpenAPI copy, not a live call.
+     * made twice. Checked live 2026-12-07: orderReferenceIds finds a draft.
      */
     async findByReference(reference: string, _opts: CallOptions): Promise<ProviderOrder | null> {
       const r = await requestJson<{ orders?: GelatoOrder[] }>("gelato", fetchImpl, `${GELATO_API}/orders:search`, {
