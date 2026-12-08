@@ -5,6 +5,7 @@ import { db } from "../db/index.js";
 import { events, gifts, users, videoInvites } from "../db/schema.js";
 import { requireRealAdmin } from "../lib/testMode/index.js";
 import { mayMarkInternal, mayMarkTest } from "../lib/testMode/policy.js";
+import { BILLABLE_PRINT_STATUSES, orderMarginCents, printCountry, summarizePrint } from "../lib/print/report.js";
 
 // The admin area behind /dashboard/admin. Every route re-reads the caller's
 // role from the DATABASE (requireRealAdmin) and refuses sessions inside a test
@@ -16,6 +17,52 @@ import { mayMarkInternal, mayMarkTest } from "../lib/testMode/policy.js";
 // customer", mirrored by isRealCustomer() in lib/testMode/policy.ts.
 
 const REAL_HOST = sql`(u.role = 'host' and u.test_owner_id is null and not u.is_internal and not u.marked_test)`;
+
+// A print order whose money we keep (lib/print/report.ts): paid, not test
+// mode, a real customer, and not cancelled/failed/returned (refunded). Needs
+// print_orders aliased `o` joined to users `u`. The status list is constants.
+const BILLABLE_PRINT = sql`(o.paid_at is not null and not o.test_mode and ${REAL_HOST}
+  and o.status in (${sql.raw(BILLABLE_PRINT_STATUSES.map((s) => `'${s}'`).join(", "))}))`;
+
+// Reported country: ship-to (ship to host), else the guests' (mail to guests), else US.
+const PRINT_COUNTRY = sql`coalesce(o.ship_to->>'country', (select min(i.country) from print_order_items i where i.order_id = o.id))`;
+
+type PrintTotalsRow = {
+  orders: number;
+  cards: number;
+  retail_cents: number;
+  costed_orders: number;
+  costed_retail_cents: number;
+  cost_cents: number;
+  events_created: number;
+  events_with_print: number;
+  refund_needed: number;
+};
+
+type PrintMonthRow = {
+  month: string;
+  provider: string;
+  country: string | null;
+  orders: number;
+  cards: number;
+  retail_cents: number;
+  costed_retail_cents: number;
+  cost_cents: number;
+};
+
+type PrintRecentRow = {
+  id: string;
+  event_id: string;
+  event_title: string;
+  provider: string;
+  delivery_mode: string;
+  quantity: number;
+  retail_cents: number;
+  provider_cost_cents: number | null;
+  status: string;
+  refund_needed: boolean;
+  created_at: string | Date;
+};
 
 export async function adminRoutes(app: FastifyInstance) {
   app.register(async (admin) => {
@@ -50,6 +97,115 @@ export async function adminRoutes(app: FastifyInstance) {
       `);
       return r.rows[0];
     });
+
+    // --- printed cards ------------------------------------------------------------
+    // Totals for the period (?days=, default all time), monthly totals for the
+    // last 12 months by provider and country, and the 50 newest orders. Test
+    // orders and our own accounts are left out everywhere, like video revenue.
+    admin.get(
+      "/admin/print",
+      { schema: { querystring: z.object({ days: z.coerce.number().int().min(1).max(3650).optional() }) } },
+      async (req) => {
+        const { days } = req.query as { days?: number };
+        const since = days ? new Date(Date.now() - days * 86_400_000).toISOString() : null;
+        const inPeriod = (col: ReturnType<typeof sql.raw>) =>
+          sql`(${since}::timestamptz is null or ${col} >= ${since}::timestamptz)`;
+
+        const totals = await db.execute<PrintTotalsRow>(sql`
+          select
+            count(*)::int as orders,
+            coalesce(sum(o.quantity), 0)::int as cards,
+            coalesce(sum(o.retail_cents), 0)::int as retail_cents,
+            count(o.provider_cost_cents)::int as costed_orders,
+            coalesce(sum(o.retail_cents) filter (where o.provider_cost_cents is not null), 0)::int as costed_retail_cents,
+            coalesce(sum(o.provider_cost_cents), 0)::int as cost_cents,
+            (select count(*) from events e join users u on u.id = e.host_id
+               where ${REAL_HOST} and ${inPeriod(sql.raw("e.created_at"))})::int as events_created,
+            (select count(distinct o.event_id) from print_orders o
+               join users u on u.id = o.host_id join events e on e.id = o.event_id
+               where ${BILLABLE_PRINT} and ${inPeriod(sql.raw("e.created_at"))})::int as events_with_print,
+            (select count(*) from print_orders o join users u on u.id = o.host_id
+               where o.refund_needed and not o.test_mode and ${REAL_HOST})::int as refund_needed
+          from print_orders o join users u on u.id = o.host_id
+          where ${BILLABLE_PRINT} and ${inPeriod(sql.raw("o.paid_at"))}
+        `);
+
+        const months = await db.execute<PrintMonthRow>(sql`
+          select
+            to_char(date_trunc('month', o.paid_at), 'YYYY-MM') as month,
+            o.provider,
+            ${PRINT_COUNTRY} as country,
+            count(*)::int as orders,
+            sum(o.quantity)::int as cards,
+            sum(o.retail_cents)::int as retail_cents,
+            coalesce(sum(o.retail_cents) filter (where o.provider_cost_cents is not null), 0)::int as costed_retail_cents,
+            coalesce(sum(o.provider_cost_cents), 0)::int as cost_cents
+          from print_orders o join users u on u.id = o.host_id
+          where ${BILLABLE_PRINT} and o.paid_at >= date_trunc('month', now()) - interval '11 months'
+          group by 1, 2, 3
+          order by 1 desc, 2, 3
+        `);
+
+        // Every real, non-test order past checkout (abandoned checkouts left
+        // out), so cancelled/failed ones waiting for a refund are visible.
+        const recent = await db.execute<PrintRecentRow>(sql`
+          select o.id, o.event_id, e.title as event_title, o.provider, o.delivery_mode, o.quantity,
+                 o.retail_cents, o.provider_cost_cents, o.status, o.refund_needed, o.created_at
+          from print_orders o
+          join users u on u.id = o.host_id
+          join events e on e.id = o.event_id
+          where not o.test_mode and ${REAL_HOST} and o.paid_at is not null
+          order by o.refund_needed desc, o.created_at desc
+          limit 50
+        `);
+
+        const t = totals.rows[0];
+        const summary = summarizePrint({
+          orders: t.orders,
+          cards: t.cards,
+          retailCents: t.retail_cents,
+          costedOrders: t.costed_orders,
+          costedRetailCents: t.costed_retail_cents,
+          costCents: t.cost_cents,
+          eventsCreated: t.events_created,
+          eventsWithPrint: t.events_with_print,
+        });
+
+        // Merge rows that normalise to the same country (e.g. null and 'US').
+        const monthly = new Map<string, { month: string; provider: string; country: string; orders: number; cards: number; retailCents: number; costCents: number; marginCents: number }>();
+        for (const m of months.rows) {
+          const country = printCountry(m.country, null);
+          const key = `${m.month}|${m.provider}|${country}`;
+          const row = monthly.get(key) ?? { month: m.month, provider: m.provider, country, orders: 0, cards: 0, retailCents: 0, costCents: 0, marginCents: 0 };
+          row.orders += m.orders;
+          row.cards += m.cards;
+          row.retailCents += m.retail_cents;
+          row.costCents += m.cost_cents;
+          row.marginCents += m.costed_retail_cents - m.cost_cents;
+          monthly.set(key, row);
+        }
+
+        return {
+          days: days ?? null,
+          summary: { ...summary, refundNeeded: t.refund_needed },
+          monthly: [...monthly.values()],
+          recent: recent.rows.map((r) => ({
+            id: r.id,
+            eventId: r.event_id,
+            eventTitle: r.event_title,
+            provider: r.provider,
+            mode: r.delivery_mode,
+            quantity: r.quantity,
+            retailCents: r.retail_cents,
+            costCents: r.provider_cost_cents,
+            marginCents: orderMarginCents(r.retail_cents, r.provider_cost_cents),
+            status: r.status,
+            refundNeeded: r.refund_needed,
+            createdAt: new Date(r.created_at).toISOString(),
+          })),
+        };
+      },
+    );
 
     // --- users -------------------------------------------------------------------
     admin.get(

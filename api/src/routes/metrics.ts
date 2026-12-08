@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { db } from "../db/index.js";
 import { env } from "../env.js";
+import { BILLABLE_PRINT_STATUSES } from "../lib/print/report.js";
 import { cpuPercentOfOneCore, requestsLastHour } from "../metrics/collector.js";
 
 // Ops-only endpoint, scraped by the admin page (admin.3pandalabs.com). The
@@ -57,7 +58,15 @@ type CountsRow = {
   gift_hosts_ready: number;
   upgrades_active: number;
   upgrade_revenue_cents: number;
+  print_revenue_cents: number;
+  print_margin_cents: number;
 };
+
+// Billable print orders (lib/print/report.ts): paid, not test mode, a real
+// customer, not cancelled/failed/returned. The status list is constants.
+const BILLABLE_PRINT = sql`o.paid_at is not null and not o.test_mode
+  and o.status in (${sql.raw(BILLABLE_PRINT_STATUSES.map((s) => `'${s}'`).join(", "))})
+  and u.role = 'host' and u.test_owner_id is null and not u.is_internal and not u.marked_test`;
 
 type DatabaseRow = {
   size_bytes: string;
@@ -125,7 +134,13 @@ export async function metricsRoutes(app: FastifyInstance) {
              and u.role = 'host' and u.test_owner_id is null and not u.is_internal and not u.marked_test)::int as upgrades_active,
         (select coalesce(sum(e.amount_cents), 0) from entitlements e join users u on u.id = e.host_id
            where e.status = 'active' and not e.test_mode
-             and u.role = 'host' and u.test_owner_id is null and not u.is_internal and not u.marked_test)::int as upgrade_revenue_cents
+             and u.role = 'host' and u.test_owner_id is null and not u.is_internal and not u.marked_test)::int as upgrade_revenue_cents,
+        -- Printed cards: retail of billable orders, and retail minus provider
+        -- cost over the orders whose cost is known (no quote = not counted).
+        (select coalesce(sum(o.retail_cents), 0) from print_orders o join users u on u.id = o.host_id
+           where ${BILLABLE_PRINT})::int as print_revenue_cents,
+        (select coalesce(sum(o.retail_cents - o.provider_cost_cents), 0) from print_orders o join users u on u.id = o.host_id
+           where ${BILLABLE_PRINT} and o.provider_cost_cents is not null)::int as print_margin_cents
     `);
 
     const database = await db.execute<DatabaseRow>(sql`
@@ -173,6 +188,8 @@ export async function metricsRoutes(app: FastifyInstance) {
         giftHostsReady: c.gift_hosts_ready,
         upgradesActive: c.upgrades_active,
         upgradeRevenueCents: c.upgrade_revenue_cents,
+        printRevenueCents: c.print_revenue_cents,
+        printMarginCents: c.print_margin_cents,
       },
       traffic: {
         // Rolling 60 minutes, in-process — see metrics/collector.ts. Resets on

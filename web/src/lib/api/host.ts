@@ -925,6 +925,62 @@ export const adminSetFlags = (
 ) => hostFetch(`/admin/users/${id}/flags`, { method: "POST", body: JSON.stringify(flags) });
 export const adminMarkRefunded = (id: string) => hostFetch(`/admin/video-invites/${id}/refunded`, { method: "POST" });
 
+// Printed cards report (GET /admin/print). Test orders and our own accounts
+// are left out; money is in cents. Nulls mean "nothing to divide by yet".
+export type AdminPrintSummary = {
+  orders: number;
+  cards: number;
+  retailCents: number;
+  costedOrders: number;
+  costedRetailCents: number;
+  costCents: number;
+  eventsCreated: number;
+  eventsWithPrint: number;
+  marginCents: number;
+  marginPerOrderCents: number | null;
+  marginPerCardCents: number | null;
+  attachRate: number | null;
+  cardsPerOrder: number | null;
+  uncostedOrders: number;
+  /** All-time orders with refund_needed set (ops refunds in Stripe). */
+  refundNeeded: number;
+};
+
+export type AdminPrintMonth = {
+  month: string;
+  provider: string;
+  country: string;
+  orders: number;
+  cards: number;
+  retailCents: number;
+  costCents: number;
+  marginCents: number;
+};
+
+export type AdminPrintOrder = {
+  id: string;
+  eventId: string;
+  eventTitle: string;
+  provider: string;
+  mode: string;
+  quantity: number;
+  retailCents: number;
+  costCents: number | null;
+  marginCents: number | null;
+  status: string;
+  refundNeeded: boolean;
+  createdAt: string;
+};
+
+export type AdminPrintReport = {
+  days: number | null;
+  summary: AdminPrintSummary;
+  monthly: AdminPrintMonth[];
+  recent: AdminPrintOrder[];
+};
+
+export const adminPrint = (days?: number) => hostFetch<AdminPrintReport>(`/admin/print${days ? `?days=${days}` : ""}`);
+
 // --- Cash gifts (CASH_GIFTS in the API; 404 = not available to this account) --
 
 export type GiftAccount = {
