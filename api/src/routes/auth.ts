@@ -17,6 +17,7 @@ import { mailerConfigured, sendMail } from "../lib/mailer.js";
 import { notifyNewUser } from "../lib/newUserAlert.js";
 import { inTestMode, isTestHost, isUndeliverableEmail, mayToggleTestMode } from "../lib/testMode/policy.js";
 import { videoInvitesVisible } from "../lib/videoInvites/access.js";
+import { printVisible } from "../lib/print/access.js";
 import { giftsVisible } from "../lib/gifts/access.js";
 import { paidUpgradesOn } from "../lib/upgrades/access.js";
 import { clientIp } from "../lib/analytics.js";
@@ -333,6 +334,8 @@ export async function authRoutes(app: FastifyInstance) {
         videoInvites: await videoInvitesVisible(req.userId!),
         cashGifts: await giftsVisible(req.userId!),
         paidUpgrades: await paidUpgradesOn(req.userId!),
+        // Printed cards + holiday cards (PRINT_US); a display hint for the nav.
+        printCards: await printVisible(req.userId!),
       },
     };
   });

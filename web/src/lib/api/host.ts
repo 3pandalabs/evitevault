@@ -820,7 +820,7 @@ export type Me = {
    * of their test hosts. The video invite card also asks the API itself and
    * renders nothing on a 404, so the two always agree.
    */
-  features?: { videoInvites: boolean; cashGifts?: boolean; paidUpgrades?: boolean };
+  features?: { videoInvites: boolean; cashGifts?: boolean; paidUpgrades?: boolean; printCards?: boolean };
 };
 
 export const getMe = () => hostFetch<Me>("/auth/me");
@@ -959,7 +959,9 @@ export type AdminPrintMonth = {
 
 export type AdminPrintOrder = {
   id: string;
-  eventId: string;
+  /** "event" (an invitation) or "greeting" (holiday cards). */
+  source?: string;
+  eventId: string | null;
   eventTitle: string;
   provider: string;
   mode: string;
@@ -972,9 +974,21 @@ export type AdminPrintOrder = {
   createdAt: string;
 };
 
+/** Holiday cards (orders from a greeting): already inside `summary`, shown on their own too. */
+export type AdminPrintHoliday = {
+  orders: number;
+  cards: number;
+  retailCents: number;
+  costedRetailCents: number;
+  costCents: number;
+  marginCents: number;
+  shareOfRetail: number | null;
+};
+
 export type AdminPrintReport = {
   days: number | null;
   summary: AdminPrintSummary;
+  holiday?: AdminPrintHoliday;
   monthly: AdminPrintMonth[];
   recent: AdminPrintOrder[];
 };
@@ -1164,3 +1178,56 @@ export const startPrintCheckout = (
 
 export const cancelPrintOrder = (eventId: string, orderId: string) =>
   hostFetch<{ cancelled: boolean; partial?: boolean; refund: boolean }>(`/events/${eventId}/print/orders/${orderId}/cancel`, { method: "POST" });
+
+// --- Holiday cards: the host's address book (behind PRINT_US; 404 when off) ---
+
+export type Contact = {
+  id: string;
+  name: string;
+  email: string | null;
+  addressLine1: string | null;
+  addressLine2: string | null;
+  city: string | null;
+  region: string | null;
+  postalCode: string | null;
+  country: string | null;
+  hasAddress: boolean;
+  addressVerifiedAt: string | null;
+  addressDeliverable: boolean | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ContactInput = { name: string; email?: string | null } & Partial<MailingAddress>;
+
+export type ContactsAdded = {
+  added: number;
+  skipped: number;
+  overLimit: number;
+  problems: { index: number; reason: string }[];
+  contacts: Contact[];
+};
+
+/** Null when printing (and so the address book) is off for this account. */
+export async function listContacts(): Promise<{ contacts: Contact[]; max: number } | null> {
+  try {
+    return await hostFetch<{ contacts: Contact[]; max: number }>("/me/contacts");
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
+  }
+}
+
+export const addContacts = (contacts: ContactInput[]) =>
+  hostFetch<ContactsAdded>("/me/contacts", { method: "POST", body: JSON.stringify({ contacts }) });
+
+export const addContactsFromEvent = (eventId: string) =>
+  hostFetch<ContactsAdded & { guests: number; withAddress: number }>("/me/contacts/from-event", {
+    method: "POST",
+    body: JSON.stringify({ eventId }),
+  });
+
+export const updateContact = (id: string, input: ContactInput) =>
+  hostFetch<Contact>(`/me/contacts/${id}`, { method: "PATCH", body: JSON.stringify(input) });
+
+export const deleteContact = (id: string) => hostFetch<void>(`/me/contacts/${id}`, { method: "DELETE" });

@@ -64,7 +64,23 @@ delivered`, plus `failed`, `cancelled`, `returned`, `refund_needed`.
 | `web/src/lib/appPayments.ts` | Android app detection: paid things hidden in the app |
 
 Tables: `print_orders`, `print_order_items` (one row per guest for Lob),
-migration 0026. Addresses on `guests` and `host_addresses`, migration 0025.
+migration 0026; `contacts` and the holiday-card columns, migration 0027. Addresses on `guests` and `host_addresses`, migration 0025.
+
+## Holiday cards (greetings mailed to an address book)
+
+The same two modes, for a greeting instead of an event: the host keeps an
+address book (**My contacts**, `/dashboard/contacts`, `contacts` table,
+migration 0027) and mails a greeting card to it. Same flags, prices,
+providers, Stripe checkout, order job and emails; no new env vars.
+
+- `print_orders.source` is `event` or `greeting`; a greeting order has
+  `event_id` null and `greeting_id` set. Its Lob pieces are
+  `print_order_items` with `contact_id` (guest orders use `guest_id`).
+- Contacts: `api/src/lib/print/contacts.ts` (validation, dedupe by name + ZIP,
+  copy guests from an event, order items), routes `api/src/routes/contacts.ts`.
+  Host-only data, like guest addresses.
+- Admin report: holiday orders count in revenue and margin and are listed on
+  their own; the attach rate stays events-only.
 
 ## Environment variables (API, on Coolify)
 

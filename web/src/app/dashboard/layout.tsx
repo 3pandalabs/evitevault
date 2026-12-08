@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, CircleUserRound, House, Mail, Send, Video } from "lucide-react";
+import { BookUser, CalendarDays, CircleUserRound, House, Mail, Send, Video } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
@@ -10,7 +10,7 @@ import { geistSans } from "@/lib/fonts";
 import { cn } from "@/lib/utils";
 import { AdminBar } from "./admin-bar";
 import { CreateMenu } from "./create-menu";
-import { MeProvider } from "./me-context";
+import { MeProvider, useMe } from "./me-context";
 import { HEADER_BG, HUES, INK, KIND_HUE, type Hue } from "./palette";
 import { StudioBackdrop } from "./studio";
 
@@ -98,24 +98,28 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   );
 }
 
-const NAV: { href: string; label: string; icon: typeof House; hue: Hue; match: string[] }[] = [
+const NAV: { href: string; label: string; icon: typeof House; hue: Hue; match: string[]; printOnly?: boolean }[] = [
   { href: "/dashboard", label: "Home", icon: House, hue: KIND_HUE.invitation, match: ["/dashboard"] },
   { href: "/dashboard/quick", label: "Quick share", icon: Send, hue: "emerald", match: ["/dashboard/quick"] },
   { href: "/dashboard/events", label: "Invitations", icon: CalendarDays, hue: KIND_HUE.invitation, match: ["/dashboard/events"] },
   { href: "/dashboard/greetings", label: "Greetings", icon: Mail, hue: KIND_HUE.greeting, match: ["/dashboard/greetings"] },
   { href: "/dashboard/panda-video", label: "Videos", icon: Video, hue: "amber", match: ["/dashboard/panda-video"] },
+  // Holiday cards: the address book, only while printing is on for the account (PRINT_US).
+  { href: "/dashboard/contacts", label: "Contacts", icon: BookUser, hue: KIND_HUE.greeting, match: ["/dashboard/contacts"], printOnly: true },
   { href: "/dashboard/account", label: "Account", icon: CircleUserRound, hue: KIND_HUE.account, match: ["/dashboard/account"] },
 ];
 
 function DashboardNav({ className }: { className?: string }) {
   const pathname = usePathname() ?? "";
+  const me = useMe();
+  const printCards = Boolean(me?.features?.printCards);
   const active = (match: string[]) =>
     match.some((m) =>
       m === "/dashboard" ? pathname === "/dashboard" : pathname === m || pathname.startsWith(`${m}/`),
     );
   return (
     <nav aria-label="Sections" className={cn("items-center gap-1", className)}>
-      {NAV.map((n) => {
+      {NAV.filter((n) => !n.printOnly || printCards).map((n) => {
         const on = active(n.match);
         const h = HUES[n.hue];
         return (

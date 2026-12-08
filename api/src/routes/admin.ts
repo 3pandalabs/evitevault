@@ -5,7 +5,7 @@ import { db } from "../db/index.js";
 import { events, gifts, users, videoInvites } from "../db/schema.js";
 import { requireRealAdmin } from "../lib/testMode/index.js";
 import { mayMarkInternal, mayMarkTest } from "../lib/testMode/policy.js";
-import { BILLABLE_PRINT_STATUSES, orderMarginCents, printCountry, summarizePrint } from "../lib/print/report.js";
+import { BILLABLE_PRINT_STATUSES, orderMarginCents, printCountry, printOrderLabel, summarizeHoliday, summarizePrint } from "../lib/print/report.js";
 
 // The admin area behind /dashboard/admin. Every route re-reads the caller's
 // role from the DATABASE (requireRealAdmin) and refuses sessions inside a test
@@ -37,6 +37,11 @@ type PrintTotalsRow = {
   events_created: number;
   events_with_print: number;
   refund_needed: number;
+  holiday_orders: number;
+  holiday_cards: number;
+  holiday_retail_cents: number;
+  holiday_costed_retail_cents: number;
+  holiday_cost_cents: number;
 };
 
 type PrintMonthRow = {
@@ -52,8 +57,10 @@ type PrintMonthRow = {
 
 type PrintRecentRow = {
   id: string;
-  event_id: string;
-  event_title: string;
+  source: string;
+  event_id: string | null;
+  event_title: string | null;
+  greeting_title: string | null;
   provider: string;
   delivery_mode: string;
   quantity: number;
@@ -119,6 +126,12 @@ export async function adminRoutes(app: FastifyInstance) {
             count(o.provider_cost_cents)::int as costed_orders,
             coalesce(sum(o.retail_cents) filter (where o.provider_cost_cents is not null), 0)::int as costed_retail_cents,
             coalesce(sum(o.provider_cost_cents), 0)::int as cost_cents,
+            -- Holiday cards (source greeting): inside the totals, and on their own.
+            count(*) filter (where o.source = 'greeting')::int as holiday_orders,
+            coalesce(sum(o.quantity) filter (where o.source = 'greeting'), 0)::int as holiday_cards,
+            coalesce(sum(o.retail_cents) filter (where o.source = 'greeting'), 0)::int as holiday_retail_cents,
+            coalesce(sum(o.retail_cents) filter (where o.source = 'greeting' and o.provider_cost_cents is not null), 0)::int as holiday_costed_retail_cents,
+            coalesce(sum(o.provider_cost_cents) filter (where o.source = 'greeting'), 0)::int as holiday_cost_cents,
             (select count(*) from events e join users u on u.id = e.host_id
                where ${REAL_HOST} and ${inPeriod(sql.raw("e.created_at"))})::int as events_created,
             (select count(distinct o.event_id) from print_orders o
@@ -149,11 +162,12 @@ export async function adminRoutes(app: FastifyInstance) {
         // Every real, non-test order past checkout (abandoned checkouts left
         // out), so cancelled/failed ones waiting for a refund are visible.
         const recent = await db.execute<PrintRecentRow>(sql`
-          select o.id, o.event_id, e.title as event_title, o.provider, o.delivery_mode, o.quantity,
-                 o.retail_cents, o.provider_cost_cents, o.status, o.refund_needed, o.created_at
+          select o.id, o.source, o.event_id, e.title as event_title, g.title as greeting_title, o.provider,
+                 o.delivery_mode, o.quantity, o.retail_cents, o.provider_cost_cents, o.status, o.refund_needed, o.created_at
           from print_orders o
           join users u on u.id = o.host_id
-          join events e on e.id = o.event_id
+          left join events e on e.id = o.event_id
+          left join greetings g on g.id = o.greeting_id
           where not o.test_mode and ${REAL_HOST} and o.paid_at is not null
           order by o.refund_needed desc, o.created_at desc
           limit 50
@@ -188,11 +202,22 @@ export async function adminRoutes(app: FastifyInstance) {
         return {
           days: days ?? null,
           summary: { ...summary, refundNeeded: t.refund_needed },
+          holiday: summarizeHoliday(
+            {
+              orders: t.holiday_orders,
+              cards: t.holiday_cards,
+              retailCents: t.holiday_retail_cents,
+              costedRetailCents: t.holiday_costed_retail_cents,
+              costCents: t.holiday_cost_cents,
+            },
+            t.retail_cents,
+          ),
           monthly: [...monthly.values()],
           recent: recent.rows.map((r) => ({
             id: r.id,
+            source: r.source,
             eventId: r.event_id,
-            eventTitle: r.event_title,
+            eventTitle: printOrderLabel(r.source, r.event_title, r.greeting_title),
             provider: r.provider,
             mode: r.delivery_mode,
             quantity: r.quantity,

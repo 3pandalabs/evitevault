@@ -25,6 +25,18 @@ credentials. See `CLAUDE.md` for the rules those routes must follow.
 | H | GET | `/me/address` | The host's own postal address (printed cards, migration 0025): `{address: {name, addressLine1, addressLine2, city, region, postalCode, country, updatedAt} \| null}` |
 | H | PUT | `/me/address` | Same fields. All blank = delete it; otherwise `name` + a complete US address (2-letter state, 5/9-digit ZIP). 400 `name_required` / `address_incomplete` / `invalid_state` / `invalid_zip` / `unsupported_country` |
 
+## Contacts: the host's address book (holiday cards, migration 0027; 404 unless printing is visible to the caller, like "Printed cards")
+
+`routes/contacts.ts`, rules in `lib/print/contacts.ts` (tested). Owner only: a contact is returned to the host who saved it and to nobody else. Name required; email optional; address all blank or a complete US address (`lib/print/address.ts`). Dedupe: case-insensitive name + ZIP per host (`uq_contacts_host_name_zip`). Up to 2,000 per host. Deleted with the account (FK cascade).
+
+| | Method | Path | Notes |
+|---|---|---|---|
+| H | GET | `/me/contacts` | `{contacts: [{id, name, email, addressLine1, addressLine2, city, region, postalCode, country, hasAddress, addressVerifiedAt, addressDeliverable, createdAt, updatedAt}], max}`, by name |
+| H | POST | `/me/contacts` | `{contacts: [{name, email?, addressLine1?, ...}]}` (1-500; the web's CSV import batches) → `{added, skipped, overLimit, problems: [{index, reason}], contacts}`. Bad rows and duplicates are skipped, never fatal. A single add that fails: 400 with the problem (`name_required`, `bad_email`, `address_incomplete`, `invalid_state`, `invalid_zip`, `unsupported_country`) or 409 `duplicate` / `contact_limit` |
+| H | POST | `/me/contacts/from-event` | `{eventId}` (owner only) → copies guests with a complete US address (email too) → same as POST plus `{guests, withAddress}` |
+| H | PATCH | `/me/contacts/:contactId` | Replaces name, email and address (same body as one POST row). An address change clears its verification. 409 `conflict` = same name + ZIP as another contact |
+| H | DELETE | `/me/contacts/:contactId` | 204. Paid print items keep their address snapshot (`contact_id` set null) |
+
 ## Contact
 
 | | Method | Path | Notes |
@@ -126,7 +138,7 @@ match the agreed reference `app.py` — do not rename them.
 |---|---|---|---|
 | H | PATCH | `/auth/me/test-mode` | `{on}` → admin "Test as host" (403 non-admin / test host). `/auth/me` returns `testAsHost`, `testHost`, `testMode`, `isInternal`, `internalLabel`; `role` stays the REAL role |
 | A | GET | `/admin/overview` | Counts: real hosts (excl. admins, test hosts, internal, marked test), events, guests, greetings, video orders, refund queue, real revenue |
-| A | GET | `/admin/print?days=` | Printed cards report (real customers, no test orders, refunded ends left out): orders, cards, retail, provider cost, margin (known-cost orders), attach rate, cards/order; monthly by provider + country (12 months); 50 newest paid orders, refund_needed first |
+| A | GET | `/admin/print?days=` | Printed cards report (real customers, no test orders, refunded ends left out): orders, cards, retail, provider cost, margin (known-cost orders), attach rate, cards/order; monthly by provider + country (12 months); 50 newest paid orders, refund_needed first. Holiday cards (`source = greeting`, migration 0027) are inside the totals and also in `holiday: {orders, cards, retailCents, costedRetailCents, costCents, marginCents, shareOfRetail}`; the attach rate stays events-only; `recent[]` has `source`, `eventId` null and `eventTitle` "Holiday cards: <greeting>" for them |
 | A | GET | `/admin/users?q=` | Up to 200, newest first; flags, events/greetings counts |
 | A | POST | `/admin/users/:id/flags` | `{isInternal?, internalLabel?, markedTest?}`. 409 `cannot_mark_test` (admins, test hosts) / `cannot_mark_internal` (test hosts). Changes no price, gate or email |
 | A | GET | `/admin/events?q=` | Up to 200; `hostTest` = ours |

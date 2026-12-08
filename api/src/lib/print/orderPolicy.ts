@@ -326,3 +326,26 @@ export function checkoutGate(
   if (!stripeConfigured) return { code: 503, error: "print_unavailable", reason: "payments_off" };
   return null;
 }
+
+// ---------------------------------------------------------------------------
+// Where an order came from (migration 0027): an event's invitation, or a
+// greeting mailed as holiday cards to the host's contacts.
+// ---------------------------------------------------------------------------
+
+export type PrintSource = "event" | "greeting";
+
+/** The host's page for an order, and who its postcards go to (for emails). */
+export function printOrderLinks(
+  order: { id: string; source: string; eventId: string | null; greetingId: string | null },
+  origin: string,
+): { orderUrl: string; audience: "guests" | "contacts" } {
+  if (order.source === "greeting") {
+    return {
+      orderUrl: order.greetingId
+        ? `${origin}/dashboard/greetings/${order.greetingId}/print?order=${order.id}`
+        : `${origin}/dashboard/greetings`,
+      audience: "contacts",
+    };
+  }
+  return { orderUrl: `${origin}/dashboard/events/${order.eventId}?tab=invitation#print`, audience: "guests" };
+}
