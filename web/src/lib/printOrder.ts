@@ -57,10 +57,22 @@ export const PIECE_STATE_TEXT: Record<string, string> = {
   failed: "Couldn't be mailed",
 };
 
+/**
+ * A card count snapped to what can be ordered: whole steps (ship to me comes
+ * in packs of 10), at least `min`, at most `max`. Rounds to the nearest step.
+ */
+export function snapCardCount(n: number, min: number, step: number, max = 2000): number {
+  const s = Math.max(1, Math.floor(step));
+  const v = Number.isFinite(n) ? Math.round(n / s) * s : min;
+  const top = Math.floor(max / s) * s;
+  return Math.min(top, Math.max(Math.ceil(min / s) * s, v));
+}
+
 export const CHECKOUT_ERROR_TEXT: Record<string, string> = {
   print_cutoff: "It's too late for printed cards to arrive before the event.",
   no_addresses: "None of your guests has a complete mailing address yet.",
   below_minimum: "Printed cards shipped to you come in at least 10.",
+  not_pack_multiple: "Printed cards shipped to you come in packs of 10 (10, 20, 30...).",
   ship_address_required: "Add the address to ship the cards to.",
   address_incomplete: "That shipping address is incomplete.",
   invalid_state: "Use a 2-letter US state code.",

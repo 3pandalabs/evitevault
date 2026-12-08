@@ -39,6 +39,7 @@ import {
   printArtSize,
   printCardParts,
   shortDay,
+  snapCardCount,
 } from "@/lib/printOrder";
 import { cn } from "@/lib/utils";
 import { ExtraPanel } from "../../extra-panel";
@@ -51,7 +52,7 @@ import { templatesById } from "../../studio";
 // is on (PRINT_US); on its 404 this renders nothing.
 //
 //   Mail to each guest  a 6x9 postcard to every guest with an address (Lob)
-//   Ship to me          a box of 5x7 cards to the host, min 10 (Gelato)
+//   Ship to me          a box of two-sided 5x7 cards to the host, packs of 10 (Gelato)
 //
 // The card is drawn by the same renderer as the designer, at print size
 // (renderPrintPng), uploaded to R2, and turned into PDFs by the API. Nothing
@@ -111,7 +112,11 @@ function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: Pri
   const [orientation, setOrientation] = useState<"print-6x9" | "print-6x9-landscape">("print-6x9");
   const product: PrintProductId = mode === "ship_to_host" ? "print-5x7" : orientation;
   const [sendDate, setSendDate] = useState(info.today);
-  const [quantity, setQuantity] = useState(Math.max(info.modes.ship_to_host.minCards, 10));
+  const shipMin = info.modes.ship_to_host.minCards;
+  const shipStep = info.modes.ship_to_host.cardStep ?? 10;
+  // What's typed; the quote and the order use the snapped count (packs of 10).
+  const [qtyText, setQtyText] = useState(String(snapCardCount(10, shipMin, shipStep)));
+  const quantity = snapCardCount(Number(qtyText), shipMin, shipStep);
   const [backMessage, setBackMessage] = useState(info.defaultBackMessage);
   const [ship, setShip] = useState({
     name: info.hostAddress?.name ?? "",
@@ -164,7 +169,7 @@ function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: Pri
     quote.totalCents !== undefined &&
     !blocked &&
     !!card.input &&
-    (mode === "mail_to_guests" ? ready > 0 : quantity >= info.modes.ship_to_host.minCards);
+    (mode === "mail_to_guests" ? ready > 0 : quantity >= shipMin && quantity % shipStep === 0);
 
   async function order() {
     if (!card.input) return;
@@ -178,9 +183,8 @@ function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: Pri
         product,
         sendDate,
         artworkKey,
-        ...(mode === "mail_to_guests"
-          ? { backMessage: backMessage.trim() || null }
-          : { quantity, shipTo: { ...ship, addressLine2: ship.addressLine2 || null } }),
+        backMessage: backMessage.trim() || null,
+        ...(mode === "mail_to_guests" ? {} : { quantity, shipTo: { ...ship, addressLine2: ship.addressLine2 || null } }),
       });
       window.location.assign(checkoutUrl);
     } catch (err) {
@@ -229,14 +233,14 @@ function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: Pri
             )}
           >
             {MODE_LABEL[m]}
-            {m === "ship_to_host" ? ` (min ${info.modes.ship_to_host.minCards})` : ""}
+            {m === "ship_to_host" ? ` (packs of ${shipStep})` : ""}
           </button>
         ))}
       </div>
       <p className="text-sm text-zinc-700">
         {mode === "mail_to_guests"
           ? `A 6 x 9 in postcard with your invitation on the front, mailed First Class to each guest with an address. ${dollars(info.modes.mail_to_guests.unitCents)} a card, tax and postage included.`
-          : `5 x 7 in cards with envelopes, shipped to you in one box. ${dollars(info.modes.ship_to_host.unitCents)} a card, tax and shipping included.`}
+          : `5 x 7 in cards printed on both sides, with envelopes, in packs of ${shipStep}, shipped to you in one box. ${dollars(info.modes.ship_to_host.unitCents)} a card (${dollars(info.modes.ship_to_host.unitCents * shipStep)} a pack), tax and shipping included.`}
       </p>
 
       <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -352,11 +356,14 @@ function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: Pri
                 <Input
                   type="number"
                   className="w-24"
-                  min={info.modes.ship_to_host.minCards}
+                  min={shipMin}
                   max={2000}
-                  value={quantity}
-                  onChange={(e) => setQuantity(Math.max(1, Math.floor(Number(e.target.value) || 0)))}
+                  step={shipStep}
+                  value={qtyText}
+                  onChange={(e) => setQtyText(e.target.value)}
+                  onBlur={() => setQtyText(String(quantity))}
                 />
+                <span className="text-xs text-zinc-600">in packs of {shipStep}</span>
               </label>
             </fieldset>
           )}
@@ -366,13 +373,15 @@ function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: Pri
             <Input type="date" className="mt-1" min={info.today} value={sendDate} onChange={(e) => setSendDate(e.target.value)} />
           </label>
 
-          {mode === "mail_to_guests" ? (
-            <label className="block text-sm">
-              <span className="font-medium text-zinc-900">Message on the back</span>
-              <Textarea className="mt-1" rows={4} maxLength={500} value={backMessage} onChange={(e) => setBackMessage(e.target.value)} />
-              <span className="text-xs text-zinc-600">The guest&apos;s address and postage go on the right half of the back.</span>
-            </label>
-          ) : null}
+          <label className="block text-sm">
+            <span className="font-medium text-zinc-900">Message on the back</span>
+            <Textarea className="mt-1" rows={4} maxLength={500} value={backMessage} onChange={(e) => setBackMessage(e.target.value)} />
+            <span className="text-xs text-zinc-600">
+              {mode === "mail_to_guests"
+                ? "The guest's address and postage go on the right half of the back."
+                : "Printed in the middle of the back of each card."}
+            </span>
+          </label>
 
           {/* One total, tax included, and when it arrives. */}
           <div className="rounded-xl border border-zinc-200 bg-white p-3 text-sm" aria-live="polite">

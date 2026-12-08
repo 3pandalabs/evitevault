@@ -29,8 +29,10 @@ import {
   sendDateProblem,
   splitGuestsByAddress,
 } from "../lib/print/orderPolicy.js";
-import { buildCardPdf, buildPostcardBackPdf } from "../lib/print/pdf.js";
+import { buildCardBackPdf5x7, buildCardPdf, buildPostcardBackPdf, buildTwoSidedPdf, GELATO_5X7_FILE_MM } from "../lib/print/pdf.js";
+import { gelatoEstimate } from "../lib/print/providers/gelato.js";
 import {
+  CARD_STEP,
   checkCutoff,
   cutoffDays,
   CUTOFF_ENV,
@@ -61,7 +63,7 @@ import {
 // Printed cards, PR 4 (infra/plans/printed-cards.md). US only.
 //
 //   mail_to_guests  a 6x9 postcard to each guest with an address (Lob)
-//   ship_to_host    a box of 5x7 cards to the host, min 10 (Gelato)
+//   ship_to_host    a box of 5x7 two-sided cards to the host, packs of 10 (Gelato)
 //
 // PRINT_US = on | admins | off (default off): off for the caller = every host
 // route here answers 404. PRINT_PROVIDER_LOB / _GELATO switch each mode.
@@ -88,7 +90,7 @@ const checkoutBody = z.object({
   backMessage: z.string().max(600).nullish(),
   /** Mail to guests: a subset of the ready guests (default: all of them). */
   guestIds: z.array(z.string().uuid()).max(MAX_CARDS).nullish(),
-  /** Ship to host: how many cards. */
+  /** Ship to host: how many cards, in packs of 10 (10, 20, 30...). */
   quantity: z.number().int().min(1).max(MAX_CARDS).nullish(),
   /** Ship to host: where to (default: the saved host address). Saved back. */
   shipTo: addressBody.nullish(),
@@ -134,12 +136,21 @@ async function readyGuests(eventId: string) {
   return splitGuestsByAddress(rows);
 }
 
-/** Provider cost + delivery days. Lob is a rate card; Gelato a live quote (estimate on failure). */
+/**
+ * Provider cost + delivery days. Lob is a rate card; Gelato a live quote, or
+ * packs x GELATO_PACK_COST_CENTS (no shipping) without an address or when the
+ * quote fails. null = no cost known (a quantity that is not whole packs).
+ */
 async function providerQuote(mode: DeliveryMode, quantity: number, testMode: boolean, to?: PrintAddressSnapshot): Promise<Quote | null> {
   try {
     if (mode === "mail_to_guests") return await lobProvider().getQuote({ testMode, mode, country: "US", quantity });
-    if (!to) return null;
-    return await gelatoProvider().getQuote({ testMode, mode, country: "US", quantity, to: { ...to, line2: to.line2 } });
+    if (to) return await gelatoProvider().getQuote({ testMode, mode, country: "US", quantity, to: { ...to, line2: to.line2 } });
+  } catch {
+    // fall through to the estimate
+  }
+  if (mode !== "ship_to_host") return null;
+  try {
+    return gelatoEstimate(quantity);
   } catch {
     return null;
   }
@@ -166,6 +177,7 @@ function quoteView(args: {
       quantity: args.quantity,
       sendDate: args.sendDate,
       minCards: MIN_CARDS[args.mode],
+      cardStep: CARD_STEP[args.mode],
       ...(priced.ok
         ? {
             unitCents: priced.unitCents,
@@ -265,6 +277,7 @@ export async function printRoutes(app: FastifyInstance) {
           products: MODE_PRODUCTS[mode],
           unitCents: unitPrice(mode),
           minCards: MIN_CARDS[mode],
+          cardStep: CARD_STEP[mode],
           cutoffDays: cutoffDays(mode, process.env[CUTOFF_ENV[mode]]),
         };
       }
@@ -428,21 +441,29 @@ export async function printRoutes(app: FastifyInstance) {
 
       const quote = await providerQuote(body.mode, quantity, identity.testMode, shipTo ?? undefined);
       const { priced, cutoff, view } = quoteView({ event, mode: body.mode, quantity, sendDate: body.sendDate, testMode: identity.testMode, quote });
-      if (!priced.ok) return reply.code(400).send({ error: priced.reason, min: priced.min, max: priced.max });
+      if (!priced.ok) return reply.code(400).send({ error: priced.reason, min: priced.min, max: priced.max, step: priced.step });
       if (cutoff.result === "block") return reply.code(409).send({ error: "print_cutoff", reason: cutoff.reason, quote: view });
 
       // Artwork: the browser's PNG becomes print PDFs the provider fetches.
       const orderId = crypto.randomUUID();
       const frontKey = printPdfKey(eventId, orderId, "front");
+      // Mail: front + postcard back, two files (Lob). Ship: ONE 2-page PDF
+      // (front, card back) at Gelato's size, stored as the front file.
       const backKey = body.mode === "mail_to_guests" ? printPdfKey(eventId, orderId, "back") : null;
+      const message =
+        body.backMessage?.trim() ||
+        defaultBackMessage({ title: event.title, whenLine: whenLine(event), rsvpUrl: `${env.WEB_ORIGIN}/e/${event.slug}` });
       try {
         const png = await getObjectBytes(body.artworkKey);
         const front = await buildCardPdf(new Uint8Array(png), body.product as PrintProduct);
-        await putObject(frontKey, Buffer.from(front), "application/pdf");
+        if (body.mode === "ship_to_host") {
+          const back = await buildCardBackPdf5x7({ message });
+          const twoSided = await buildTwoSidedPdf(front, back, { cropToMm: GELATO_5X7_FILE_MM });
+          await putObject(frontKey, Buffer.from(twoSided), "application/pdf");
+        } else {
+          await putObject(frontKey, Buffer.from(front), "application/pdf");
+        }
         if (backKey) {
-          const message =
-            body.backMessage?.trim() ||
-            defaultBackMessage({ title: event.title, whenLine: whenLine(event), rsvpUrl: `${env.WEB_ORIGIN}/e/${event.slug}` });
           const back = await buildPostcardBackPdf({ message, product: body.product as PrintProduct });
           await putObject(backKey, Buffer.from(back), "application/pdf");
         }
@@ -467,7 +488,7 @@ export async function printRoutes(app: FastifyInstance) {
         providerCostCents: quote?.costCents ?? null,
         status: "pending_payment",
         sendDate: body.sendDate,
-        backMessage: body.mode === "mail_to_guests" ? body.backMessage?.trim() || null : null,
+        backMessage: body.backMessage?.trim() || null,
         shipTo,
         shipmentMethodUid: quote?.shipmentMethodUid ?? null,
         testMode: identity.testMode,

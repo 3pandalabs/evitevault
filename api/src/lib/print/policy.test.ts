@@ -53,6 +53,7 @@ test("priceOrder: ship-to-host minimum 10, quantity sanity", () => {
     reason: "below_minimum",
     min: 10,
     max: 2000,
+    step: 10,
   });
   assert.equal(priceOrder({ mode: "mail_to_guests", quantity: 1, unitCents: 249, testMode: false }).ok, true);
   for (const q of [0, -1, 1.5, NaN]) {
@@ -61,6 +62,19 @@ test("priceOrder: ship-to-host minimum 10, quantity sanity", () => {
   }
   const big = priceOrder({ mode: "mail_to_guests", quantity: 2001, unitCents: 249, testMode: false });
   assert.equal(big.ok ? "ok" : big.reason, "above_maximum");
+});
+
+test("priceOrder: ship-to-host comes in packs of 10, mail in ones", () => {
+  for (const q of [10, 20, 30, 2000]) {
+    const r = priceOrder({ mode: "ship_to_host", quantity: q, unitCents: 199, testMode: false });
+    assert.equal(r.ok, true);
+    if (r.ok) assert.equal(r.retailCents, 199 * q);
+  }
+  for (const q of [11, 15, 25, 1999]) {
+    const r = priceOrder({ mode: "ship_to_host", quantity: q, unitCents: 199, testMode: false });
+    assert.equal(r.ok ? "ok" : r.reason, "not_pack_multiple");
+  }
+  assert.equal(priceOrder({ mode: "mail_to_guests", quantity: 7, unitCents: 249, testMode: false }).ok, true);
 });
 
 test("margin and markup maths", () => {

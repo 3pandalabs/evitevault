@@ -97,8 +97,9 @@ export const env = {
   // LOB_POSTCARD_COST_CENTS (103, our cost per 6x9 First Class postcard),
   // GELATO_API_KEY (test mode = draft orders, same key), GELATO_WEBHOOK_TOKEN
   // (secret in the Gelato webhook URL; Gelato does not sign), GELATO_PRODUCT_UID_5X7
-  // (5x7 flat card + envelope; still to be looked up), PRINT_PRICE_MAIL_CENTS
-  // (249 a postcard), PRINT_PRICE_SHIP_CENTS (199 a card, min 10),
+  // (pack of 10 two-sided 5R cards + envelopes, see PRINTING.md),
+  // GELATO_PACK_COST_CENTS (584, our cost per pack of 10 before shipping), PRINT_PRICE_MAIL_CENTS
+  // (249 a postcard), PRINT_PRICE_SHIP_CENTS (199 a card, packs of 10),
   // PRINT_CUTOFF_MAIL_DAYS (7), PRINT_CUTOFF_SHIP_DAYS (5).
   // Also read directly by lib/videoInvites (kept out of this object so those
   // modules stay importable from tests): GOOGLE_SA_KEY_B64 (Vertex AI service
