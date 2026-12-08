@@ -36,6 +36,8 @@ import { routeGiftEvent } from "../lib/gifts/policy.js";
 import { applyGiftEvent } from "../lib/gifts/webhook.js";
 import { routeUpgradeEvent } from "../lib/upgrades/policy.js";
 import { applyUpgradeEvent } from "../lib/upgrades/webhook.js";
+import { routePrintEvent } from "../lib/print/orderPolicy.js";
+import { applyPrintStripeEvent } from "../lib/print/store.js";
 
 /** Every configured Stripe webhook signing secret (live/test, platform/Connect). */
 function webhookSecrets(): string[] {
@@ -331,6 +333,14 @@ export async function videoInviteRoutes(app: FastifyInstance) {
       // A wrong amount is answered 400, the same as a video invite's mismatch.
       if (outcome === "amount_mismatch") return reply.code(400).send({ error: "amount_mismatch" });
       return { ok: true, upgrade: outcome };
+    }
+
+    // Printed cards (lib/print): Checkout sessions tagged kind=print.
+    const printAction = routePrintEvent(event);
+    if (printAction.kind !== "none") {
+      const outcome = await applyPrintStripeEvent(printAction, req.log);
+      if (outcome === "amount_mismatch") return reply.code(400).send({ error: "amount_mismatch" });
+      return { ok: true, print: outcome };
     }
 
     const action = routeStripeEvent(event);

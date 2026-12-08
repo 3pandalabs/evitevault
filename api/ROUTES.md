@@ -180,6 +180,23 @@ Any configured secret that verifies the signature is accepted; events not tagged
 
 Gates (only while PAID_UPGRADES is on for the event owner / host): `POST /events/:eventId/guests` 402 `guest_cap`; `POST /public/events/:slug/rsvp` (open RSVP, no token) 409 `guest_list_full` once the list is at the cap; `/make-video` 10 → 100 a day with a Festival pack. A yearly upgrade counts as an event upgrade on every event.
 
+## Printed cards (404 unless `PRINT_US=on`, or `=admins` and the caller is a real admin / an admin's test host)
+
+`routes/print.ts`, rules in `lib/print/orderPolicy.ts` + `lib/print/policy.ts`. Owner only (`loadOwnedEvent`). US only. Modes: `mail_to_guests` (Lob 6x9 postcard per guest, `PRINT_PROVIDER_LOB=on`), `ship_to_host` (Gelato 5x7 box, min 10, `PRINT_PROVIDER_GELATO=on`). Prices tax-inclusive: `PRINT_PRICE_MAIL_CENTS` (249), `PRINT_PRICE_SHIP_CENTS` (199); test mode = 50 cents. Cutoffs `PRINT_CUTOFF_MAIL_DAYS` (7), `PRINT_CUTOFF_SHIP_DAYS` (5).
+
+| | Method | Path | Notes |
+|---|---|---|---|
+| H | GET | `/events/:eventId/print` | `{testMode, today, modes: {mail_to_guests, ship_to_host: {available, reason, products, unitCents, minCards, cutoffDays}}, guests: {ready, missing, undeliverable}, hostAddress, defaultBackMessage, orders}` |
+| H | GET | `/events/:eventId/print/quote?mode&sendDate&quantity?` | `{quantity, unitCents, retailCents, totalCents, taxIncluded, delivery: {earliest, latest, estimated}, cutoff: {result: ok\|warn\|block, reason}}` |
+| H | POST | `/events/:eventId/print/verify-addresses` | Lob US verification of unchecked ready guests (max 100) → `{checked, deliverable, undeliverable}` |
+| H | POST | `/events/:eventId/print/artwork/presign-upload` | `{contentType: "image/png"}` → `{key, uploadUrl}` under `events/<id>/print/art/` |
+| H | POST | `/events/:eventId/print/checkout` | `{mode, product, sendDate, artworkKey, backMessage?, guestIds?, quantity?, shipTo?}` → `{checkoutUrl, orderId}`. Builds front/back PDFs (pdf-lib) at `events/<id>/print/<orderId>/`, snapshots addresses, inserts `pending_payment` + Checkout (`metadata.app=rsvpvault, kind=print, print_order_id`). 400 `bad_product` / `send_date_*` / `artwork_required` / `no_addresses` / `below_minimum` / `print_png_wrong_size`, 409 `print_cutoff` / `print_order_in_progress`, 503 `print_unavailable`, 502 `checkout_failed` |
+| H | GET | `/events/:eventId/print/orders` and `/orders/:orderId` | orders with per-guest pieces (name, city, state, status) |
+| H | POST | `/events/:eventId/print/orders/:orderId/cancel` | before submission: local (refund flagged if paid, unpaid session expired); submitted: Lob deletes each piece before its send date / Gelato cancels before production. 409 `try_again` / `not_cancellable` |
+| P | POST | `/webhooks/stripe` | (shared) `kind=print`: `pending_payment` → `paid` (amount checked, 400 on mismatch); `expired` → `cancelled` + PDFs deleted; paid after cancel → `refund_needed` |
+| P | POST | `/webhooks/lob` | `Lob-Signature` HMAC over the raw body, 5 min skew. Piece status by provider id, conditional; replays no-op. 401 bad signature, 503 no `LOB_WEBHOOK_SECRET` |
+| P | POST | `/webhooks/gelato/:token` | token must equal `GELATO_WEBHOOK_TOKEN` (404 otherwise; redacted in logs); status re-read with GET, never from the body; 502 if the re-read fails (Gelato retries) |
+
 ## Free host features (migration 0017; `routes/extras.ts` host, `routes/publicExtras.ts` guest)
 
 Host routes accept the event **owner or an accepted co-host** (`lib/eventAccess.ts` `loadManagedEvent`; permissions in

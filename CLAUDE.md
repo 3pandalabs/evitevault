@@ -595,6 +595,39 @@ No ordering, provider calls or payments yet.
 - CSV import reads optional address columns (plain or Google Contacts); a bad
   address drops the address, never the guest.
 
+## Printed cards, PR 4: orders (2026-12-07, migration 0026)
+
+Mail to each guest (Lob 6x9 postcard) and ship to host (Gelato 5x7 box, min
+10, behind `PRINT_PROVIDER_GELATO`). Routes in `api/ROUTES.md` "Printed cards".
+
+- `print_orders` + `print_order_items` (one per guest; address SNAPSHOTS at
+  checkout). Statuses `lib/print/policy.ts`; order rules (Stripe routing,
+  piece roll-up, retries, cancel) pure in `lib/print/orderPolicy.ts` (tested).
+- **Money first:** checkout inserts `pending_payment` + Checkout `kind=print`;
+  only the signed Stripe webhook (`routePrintEvent`, after upgrades) makes it
+  `paid`, and `jobs/printOrders.ts` only claims `paid` (conditional UPDATE).
+  Lob: one piece per guest, Idempotency-Key `orderId:guestId`, piece ids stored
+  as they land so retries only create the rest. Gelato: held until the send
+  date, `orderReferenceId = rsvpvault-<orderId>`, searched before a retry.
+  5 attempts with backoff, then `failed` + `refund_needed` + "PRINT ORDER
+  FAILED, REFUND NEEDED" mail (`PRINT_ALERT_EMAIL`, else the new-user inbox).
+  Ops refunds in Stripe by hand, as with video invites.
+- Artwork: the browser renders the card at print size (`renderPrintPng`) and
+  PUTs a PNG to R2; checkout turns it into PDFs (`lib/print/pdf.ts`). R2 is
+  private, so providers get 7-day presigned GET URLs.
+- Provider webhooks: `/webhooks/lob` (signed) and `/webhooks/gelato/:token`
+  (token, then GET re-read). Every move is a conditional UPDATE via
+  `transitionDecision`; replays and stale events are no-ops.
+- Host emails `lib/emails/print.ts` (confirmed, at printer, shipped, problem),
+  once each (`print_orders.notified`), to `hostIdentity().safeTo`.
+- Web: `PrintOrderCard` (`dashboard/events/[eventId]/print-order.tsx`,
+  Invitation tab, owner only). **Website only:** renders nothing inside the
+  Android app (`web/src/lib/appPayments.ts`, detection copied from SpendVault:
+  TWA referrer, session memory, standalone + Android).
+- Env: `PRINT_US`, `PRINT_PROVIDER_LOB|GELATO`, `LOB_API_KEY_TEST|LIVE`,
+  `LOB_WEBHOOK_SECRET`, `GELATO_API_KEY`, `GELATO_WEBHOOK_TOKEN`,
+  `GELATO_PRODUCT_UID_5X7`, `PRINT_PRICE_*`, `PRINT_CUTOFF_*`, `PRINT_ALERT_EMAIL`.
+
 ## Quick share + ready-made wishes (2026-12-04)
 
 Minimum-effort greetings for WhatsApp. **Signed-in only** (Anil's call).

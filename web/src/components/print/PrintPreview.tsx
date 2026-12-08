@@ -16,7 +16,7 @@ import {
  * host sees what gets cut before paying for it. The picture is drawn by the
  * same print renderer that makes the uploaded PNG (drawPrintCanvas), at full
  * print resolution and scaled down by CSS — the preview cannot differ from
- * the file. Not wired into ordering yet (printed cards plan, PR 4).
+ * the file. Used by the "Order printed cards" panel (print-order.tsx).
  */
 export function PrintPreview({
   card,

@@ -119,7 +119,9 @@ type GelatoQuoteResponse = {
   }[];
 };
 
-export function createGelatoProvider(deps: ProviderDeps = {}): PrintProvider {
+export function createGelatoProvider(deps: ProviderDeps = {}): PrintProvider & {
+  findByReference(reference: string, opts: CallOptions): Promise<ProviderOrder | null>;
+} {
   const env = deps.env ?? process.env;
   const fetchImpl = deps.fetch ?? fetch;
 
@@ -218,6 +220,22 @@ export function createGelatoProvider(deps: ProviderDeps = {}): PrintProvider {
         headers: headers(),
       });
       return toOrder(o);
+    },
+
+    /**
+     * The order a reference id created, if any. Called by the order job before
+     * it retries a create that timed out, so a request that did land is not
+     * made twice. UNVERIFIED: the search body shape (orderReferenceIds) comes
+     * from Gelato's OpenAPI copy, not a live call.
+     */
+    async findByReference(reference: string, _opts: CallOptions): Promise<ProviderOrder | null> {
+      const r = await requestJson<{ orders?: GelatoOrder[] }>("gelato", fetchImpl, `${GELATO_API}/orders:search`, {
+        method: "POST",
+        headers: headers({ "content-type": "application/json" }),
+        body: JSON.stringify({ orderReferenceIds: [reference], limit: 1 }),
+      });
+      const hit = (r.orders ?? []).find((o) => o.orderReferenceId === reference && o.id);
+      return hit ? toOrder(hit) : null;
     },
 
     async cancelOrder(id: string, _opts: CallOptions): Promise<ProviderOrder> {

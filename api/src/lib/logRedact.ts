@@ -9,7 +9,8 @@
 // replaced, and the client address is dropped. Pure and dependency-free so it
 // is unit-tested (logRedact.test.ts).
 
-const TOKEN_PATH = /^(\/cohost-invites\/)[^/?#]+/;
+// /webhooks/gelato/<token>: the Gelato webhook secret lives in its URL (printed cards).
+const TOKEN_PATH = /^(\/cohost-invites\/|\/webhooks\/gelato\/)[^/?#]+/;
 
 export function redactUrl(url: string | undefined): string {
   if (!url) return "";
