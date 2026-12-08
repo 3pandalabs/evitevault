@@ -650,6 +650,25 @@ in packs of 10, behind `PRINT_PROVIDER_GELATO`; see PRINTING.md). Routes in `api
   `LOB_WEBHOOK_SECRET`, `GELATO_API_KEY`, `GELATO_WEBHOOK_TOKEN`,
   `GELATO_PRODUCT_UID_5X7`, `PRINT_PRICE_*`, `PRINT_CUTOFF_*`, `PRINT_ALERT_EMAIL`.
 
+## Holiday cards, PR A: contacts (2026-12-08, migration 0027)
+
+Mail printed greeting cards to the host's own address book. Behind the
+existing print flags (`PRINT_US`); no new env. See PRINTING.md "Holiday cards".
+
+- `contacts` (host_id cascade; name, email?, address all blank or complete
+  US; dedupe = lower(name) + ZIP per host). **Host-only**: `/me/contacts`
+  returns them to their owner, nothing else does. Rules pure in
+  `api/src/lib/print/contacts.ts` (tested).
+- `print_orders.event_id` is now NULLABLE, plus `source` (`event` |
+  `greeting`) and `greeting_id` (set null on delete); `print_order_items`
+  gained `contact_id` (never together with `guest_id`). Any print code that
+  reads `order.eventId` must handle null (emails use `printOrderLinks`).
+- Admin print report: holiday orders count in revenue/margin and are shown on
+  their own (`holiday`); attach rate stays events-only.
+- Web: `/dashboard/contacts` (nav "Contacts" only when `/auth/me`
+  `features.printCards`): add, edit, delete, CSV import (`lib/guestImport`,
+  Google Contacts address columns), "Add guests from an event".
+
 ## Quick share + ready-made wishes (2026-12-04)
 
 Minimum-effort greetings for WhatsApp. **Signed-in only** (Anil's call).

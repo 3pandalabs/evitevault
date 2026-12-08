@@ -1,7 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { FastifyBaseLogger } from "fastify";
 import { db } from "../../db/index.js";
-import { events, printOrderItems, printOrders, type PrintOrder } from "../../db/schema.js";
+import { events, greetings, printOrderItems, printOrders, type PrintOrder } from "../../db/schema.js";
 import { env } from "../../env.js";
 import { buildPrintAdminAlert, buildPrintEmail, type PrintEmailKind } from "../emails/print.js";
 import { mailerConfigured, sendMail } from "../mailer.js";
@@ -15,6 +15,7 @@ import {
   emailFor,
   itemUpdate,
   orderRollupMove,
+  printOrderLinks,
   type ItemStatus,
   type PrintWebhookAction,
 } from "./orderPolicy.js";
@@ -40,19 +41,26 @@ export async function notifyHost(orderId: string, kind: PrintEmailKind, log: Log
       .where(and(eq(printOrders.id, orderId), sql`not jsonb_exists(${printOrders.notified}, ${kind})`))
       .returning();
     if (!order || !mailerConfigured()) return;
-    const [event] = await db.select({ title: events.title }).from(events).where(eq(events.id, order.eventId)).limit(1);
+    // An event's invitation, or a greeting mailed as holiday cards.
+    const [titled] = order.eventId
+      ? await db.select({ title: events.title }).from(events).where(eq(events.id, order.eventId)).limit(1)
+      : order.greetingId
+        ? await db.select({ title: greetings.title }).from(greetings).where(eq(greetings.id, order.greetingId)).limit(1)
+        : [];
+    const links = printOrderLinks(order, env.WEB_ORIGIN);
     const id = await hostIdentity(order.hostId);
     const to = id.safeTo[0];
     if (!to || isUndeliverableEmail(to)) return;
     const mail = buildPrintEmail({
       to,
       kind,
-      eventTitle: event?.title ?? "your event",
+      eventTitle: titled?.title ?? (order.source === "greeting" ? "your holiday cards" : "your event"),
       mode: order.deliveryMode as "mail_to_guests" | "ship_to_host",
       quantity: order.quantity,
       totalCents: order.chargeCents,
       sendDate: order.sendDate,
-      orderUrl: `${env.WEB_ORIGIN}/dashboard/events/${order.eventId}?tab=invitation#print`,
+      orderUrl: links.orderUrl,
+      audience: links.audience,
       trackingUrl: order.trackingUrl,
       testMode: order.testMode,
     });

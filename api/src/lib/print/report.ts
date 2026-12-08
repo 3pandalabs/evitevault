@@ -77,3 +77,37 @@ export function printCountry(shipToCountry: string | null | undefined, itemCount
   const c = (shipToCountry || itemCountry || "US").trim().toUpperCase();
   return c || "US";
 }
+
+// ---------------------------------------------------------------------------
+// Holiday cards (print_orders.source = 'greeting', migration 0027). They count
+// in the revenue and margin totals above, and are ALSO reported on their own.
+// The attach rate stays events-only: a holiday order has no event.
+// ---------------------------------------------------------------------------
+
+export type HolidayTotals = {
+  orders: number;
+  cards: number;
+  retailCents: number;
+  costedRetailCents: number;
+  costCents: number;
+};
+
+export type HolidaySummary = HolidayTotals & {
+  marginCents: number;
+  /** Share of all billable print retail that came from holiday cards (0..1); null with no retail. */
+  shareOfRetail: number | null;
+};
+
+export function summarizeHoliday(h: HolidayTotals, allRetailCents: number): HolidaySummary {
+  return {
+    ...h,
+    marginCents: h.costedRetailCents - h.costCents,
+    shareOfRetail: allRetailCents > 0 ? Math.min(1, Math.max(0, h.retailCents) / allRetailCents) : null,
+  };
+}
+
+/** How the admin list labels an order: the event's title, or the greeting's ("Holiday cards" if deleted). */
+export function printOrderLabel(source: string, eventTitle: string | null, greetingTitle: string | null): string {
+  if (source === "greeting") return greetingTitle ? `Holiday cards: ${greetingTitle}` : "Holiday cards";
+  return eventTitle ?? "(deleted event)";
+}

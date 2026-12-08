@@ -438,6 +438,15 @@ function PrintSection({ report }: { report: AdminPrintReport }) {
           {s.uncostedOrders ? `, over ${s.costedOrders} orders with a known cost (${s.uncostedOrders} without)` : ""}.
         </p>
 
+        {report.holiday ? (
+          <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-700">
+            <span className="font-medium">Holiday cards</span> (greetings mailed to contacts, already in the totals above,
+            not in the attach rate): {report.holiday.orders} order{report.holiday.orders === 1 ? "" : "s"},{" "}
+            {report.holiday.cards} cards, {money(report.holiday.retailCents)} retail, {money(report.holiday.marginCents)} margin
+            {report.holiday.shareOfRetail !== null ? ` (${Math.round(report.holiday.shareOfRetail * 100)}% of print retail)` : ""}.
+          </p>
+        ) : null}
+
         <div className="rounded-lg border border-slate-200 p-3">
           <p className="mb-2 font-medium">Planning vs actual</p>
           <p className="mb-2 text-xs text-slate-500">
@@ -509,7 +518,7 @@ function PrintSection({ report }: { report: AdminPrintReport }) {
               <table className="w-full">
                 <thead>
                   <tr>
-                    {["Event", "Provider", "Mode", "Qty", "Retail", "Cost", "Margin", "Status", "Created"].map((h) => (
+                    {["Event / card", "Provider", "Mode", "Qty", "Retail", "Cost", "Margin", "Status", "Created"].map((h) => (
                       <th key={h} className={th}>
                         {h}
                       </th>

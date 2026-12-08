@@ -24,6 +24,8 @@ export type PrintEmailInput = {
   orderUrl: string;
   trackingUrl?: string | null;
   testMode?: boolean;
+  /** Who the postcards go to: an event's guests (default) or the host's contacts (holiday cards). */
+  audience?: "guests" | "contacts";
 };
 
 const esc = (s: string) =>
@@ -39,9 +41,12 @@ function longDate(isoDay: string): string {
 
 export function buildPrintEmail(input: PrintEmailInput): Mail {
   const title = oneLine(input.eventTitle) || "your event";
+  const people = input.audience === "contacts" ? "contacts" : "guests";
+  const person = input.audience === "contacts" ? "contact" : "guest";
+  const page = input.audience === "contacts" ? "order page" : "event page";
   const what =
     input.mode === "mail_to_guests"
-      ? `${input.quantity} printed postcard${input.quantity === 1 ? "" : "s"} mailed to your guests`
+      ? `${input.quantity} printed postcard${input.quantity === 1 ? "" : "s"} mailed to your ${people}`
       : `${input.quantity} printed cards shipped to you`;
   const test = input.testMode ? " (test order: nothing is printed or mailed)" : "";
 
@@ -62,7 +67,7 @@ export function buildPrintEmail(input: PrintEmailInput): Mail {
       lines = [
         `Your order of ${what} is with the printer${test}.`,
         input.mode === "mail_to_guests"
-          ? `They will be mailed on ${longDate(input.sendDate)}. You can cancel from your event page until then.`
+          ? `They will be mailed on ${longDate(input.sendDate)}. You can cancel from your ${page} until then.`
           : `We will email you again when the box ships.`,
       ];
       break;
@@ -73,7 +78,7 @@ export function buildPrintEmail(input: PrintEmailInput): Mail {
           : `Your printed cards for ${title} have shipped`;
       lines = [
         input.mode === "mail_to_guests"
-          ? `Your postcards are on their way to your guests${test}. You can follow each guest's card on your event page.`
+          ? `Your postcards are on their way to your ${people}${test}. You can follow each ${person}'s card on your ${page}.`
           : `Your box of cards is on its way to you${test}.`,
         ...(input.trackingUrl ? [`Tracking: ${input.trackingUrl}`] : []),
       ];
@@ -82,7 +87,7 @@ export function buildPrintEmail(input: PrintEmailInput): Mail {
       subject = `A problem with your printed cards for ${title}`;
       lines = [
         `Something went wrong with your order of ${what}: some or all of it could not be printed or delivered.`,
-        `We will refund what was not delivered to your card within a few business days. You do not need to do anything. If a guest's address was wrong, fix it on your event page.`,
+        `We will refund what was not delivered to your card within a few business days. You do not need to do anything. If a ${person}'s address was wrong, fix it on your ${page}.`,
       ];
       break;
   }

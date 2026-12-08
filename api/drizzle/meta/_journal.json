@@ -190,6 +190,13 @@
       "when": 1796168203496,
       "tag": "0026_print_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796171803496,
+      "tag": "0027_contacts_holiday_cards",
+      "breakpoints": true
     }
   ]
 }

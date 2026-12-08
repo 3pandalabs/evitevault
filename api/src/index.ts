@@ -17,6 +17,7 @@ import { adminRoutes } from "./routes/admin.js";
 import { announcementRoutes } from "./routes/announcements.js";
 import { authRoutes } from "./routes/auth.js";
 import { contactRoutes } from "./routes/contact.js";
+import { addressBookRoutes } from "./routes/contacts.js";
 import { eventRoutes } from "./routes/events.js";
 import { extrasRoutes } from "./routes/extras.js";
 import { giftRoutes } from "./routes/gifts.js";
@@ -165,6 +166,8 @@ await app.register(upgradeRoutes);
 // Printed cards (PRINT_US=on|admins|off; 404 when off for the caller), plus
 // POST /webhooks/lob (signed) and /webhooks/gelato/:token (token + re-read).
 await app.register(printRoutes);
+// Holiday cards: the host's address book (routes/contacts.ts), behind PRINT_US.
+await app.register(addressBookRoutes);
 // Panda voiceover maker (free edge-tts narration over the panda clips).
 await app.register(pandaVoiceRoutes);
 // Anonymous by design — registered last so it's obvious in this list that

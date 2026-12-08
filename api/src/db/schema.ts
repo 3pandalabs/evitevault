@@ -976,6 +976,39 @@ export const hostAddresses = pgTable("host_addresses", {
 export type HostAddress = typeof hostAddresses.$inferSelect;
 
 // ---------------------------------------------------------------------------
+// Holiday cards (migration 0027): the host's personal address book. Host-only:
+// returned to their owner by /me/contacts, never by a public route. The
+// address is all blank or a complete US address (lib/print/address.ts).
+export const contacts = pgTable(
+  "contacts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    hostId: uuid("host_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    email: text("email"),
+    addressLine1: text("address_line1"),
+    addressLine2: text("address_line2"),
+    city: text("city"),
+    region: text("region"),
+    postalCode: text("postal_code"),
+    country: text("country").default("US"),
+    addressVerifiedAt: timestamp("address_verified_at", { withTimezone: true }),
+    addressDeliverable: boolean("address_deliverable"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("idx_contacts_host").on(t.hostId),
+    // The same person at the same ZIP once per host (lib/print/contacts.ts contactKey).
+    uniqueIndex("uq_contacts_host_name_zip").on(t.hostId, sql`lower(${t.name})`, sql`coalesce(${t.postalCode}, '')`),
+  ],
+);
+
+export type Contact = typeof contacts.$inferSelect;
+
+// ---------------------------------------------------------------------------
 // Printed cards (migration 0026, lib/print): one row per checkout, and one
 // item per guest for mail-to-guests (a Lob postcard each). Addresses are
 // snapshots copied at checkout. Nothing reaches a provider until the signed
@@ -987,9 +1020,13 @@ export const printOrders = pgTable(
     hostId: uuid("host_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    eventId: uuid("event_id")
-      .notNull()
-      .references(() => events.id, { onDelete: "cascade" }),
+    // Null for a holiday-card order (source 'greeting', migration 0027).
+    eventId: uuid("event_id").references(() => events.id, { onDelete: "cascade" }),
+    // 'event' = the invitation printed for an event; 'greeting' = holiday
+    // cards (a greeting mailed to the host's contacts). Migration 0027.
+    source: text("source").notNull().default("event"),
+    // The greeting printed (set null if it is deleted: a paid order stays).
+    greetingId: uuid("greeting_id").references(() => greetings.id, { onDelete: "set null" }),
     provider: text("provider").notNull(),
     deliveryMode: text("delivery_mode").notNull(),
     product: text("product").notNull(),
@@ -1033,6 +1070,9 @@ export const printOrders = pgTable(
   },
   (t) => [
     index("idx_print_orders_event").on(t.eventId),
+    index("idx_print_orders_greeting").on(t.greetingId),
+    check("print_orders_source_check", sql`${t.source} in ('event','greeting')`),
+    check("print_orders_event_source_check", sql`${t.source} <> 'event' or ${t.eventId} is not null`),
     index("idx_print_orders_status").on(t.status),
     index("idx_print_orders_provider_order").on(t.providerOrderId),
     check("print_orders_provider_check", sql`${t.provider} in ('lob','gelato')`),
@@ -1068,6 +1108,8 @@ export const printOrderItems = pgTable(
       .references(() => printOrders.id, { onDelete: "cascade" }),
     // Set null if the guest is deleted later: the paid piece stays on record.
     guestId: uuid("guest_id").references(() => guests.id, { onDelete: "set null" }),
+    // Holiday cards: the contact mailed (never together with guestId).
+    contactId: uuid("contact_id").references(() => contacts.id, { onDelete: "set null" }),
     name: text("name").notNull(),
     line1: text("line1").notNull(),
     line2: text("line2"),
@@ -1087,6 +1129,10 @@ export const printOrderItems = pgTable(
     uniqueIndex("uq_print_order_items_order_guest")
       .on(t.orderId, t.guestId)
       .where(sql`${t.guestId} is not null`),
+    uniqueIndex("uq_print_order_items_order_contact")
+      .on(t.orderId, t.contactId)
+      .where(sql`${t.contactId} is not null`),
+    check("print_order_items_one_person_check", sql`${t.guestId} is null or ${t.contactId} is null`),
     uniqueIndex("uq_print_order_items_piece")
       .on(t.providerPieceId)
       .where(sql`${t.providerPieceId} is not null`),
