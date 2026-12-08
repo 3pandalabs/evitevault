@@ -12,7 +12,7 @@
   "navigationDividerColorDark": "#E2E8F0",
   "backgroundColor": "#F8FAFC",
   "enableNotifications": false,
-  "startUrl": "/dashboard",
+  "startUrl": "/dashboard?source=twa",
   "iconUrl": "https://rsvpvault.3pandalabs.com/icons/icon-512.png",
   "maskableIconUrl": "https://rsvpvault.3pandalabs.com/icons/maskable-512.png",
   "splashScreenFadeOutDuration": 300,
