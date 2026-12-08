@@ -126,6 +126,7 @@ match the agreed reference `app.py` — do not rename them.
 |---|---|---|---|
 | H | PATCH | `/auth/me/test-mode` | `{on}` → admin "Test as host" (403 non-admin / test host). `/auth/me` returns `testAsHost`, `testHost`, `testMode`, `isInternal`, `internalLabel`; `role` stays the REAL role |
 | A | GET | `/admin/overview` | Counts: real hosts (excl. admins, test hosts, internal, marked test), events, guests, greetings, video orders, refund queue, real revenue |
+| A | GET | `/admin/print?days=` | Printed cards report (real customers, no test orders, refunded ends left out): orders, cards, retail, provider cost, margin (known-cost orders), attach rate, cards/order; monthly by provider + country (12 months); 50 newest paid orders, refund_needed first |
 | A | GET | `/admin/users?q=` | Up to 200, newest first; flags, events/greetings counts |
 | A | POST | `/admin/users/:id/flags` | `{isInternal?, internalLabel?, markedTest?}`. 409 `cannot_mark_test` (admins, test hosts) / `cannot_mark_internal` (test hosts). Changes no price, gate or email |
 | A | GET | `/admin/events?q=` | Up to 200; `hostTest` = ours |

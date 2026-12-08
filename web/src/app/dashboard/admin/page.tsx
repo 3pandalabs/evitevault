@@ -9,6 +9,7 @@ import {
   adminGifts,
   adminMarkRefunded,
   adminOverview,
+  adminPrint,
   adminSetFlags,
   adminUsers,
   adminVideoOrders,
@@ -18,6 +19,7 @@ import {
   type AdminEvent,
   type AdminGift,
   type AdminOverview,
+  type AdminPrintReport,
   type AdminUser,
   type AdminVideoOrder,
   type TestHost,
@@ -26,6 +28,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { formatPlanValue, planVsActual } from "@/lib/printReport";
 
 const OVERVIEW: [string, string][] = [
   ["real_hosts", "Real hosts"],
@@ -66,6 +69,7 @@ export default function AdminPage() {
   const [orders, setOrders] = useState<AdminVideoOrder[]>([]);
   const [hosts, setHosts] = useState<TestHost[]>([]);
   const [giftRows, setGiftRows] = useState<AdminGift[]>([]);
+  const [print, setPrint] = useState<AdminPrintReport | null>(null);
   const [userQ, setUserQ] = useState("");
   const [eventQ, setEventQ] = useState("");
   const [newHost, setNewHost] = useState("");
@@ -82,6 +86,7 @@ export default function AdminPage() {
     adminVideoOrders().then((r) => setOrders(r.orders)).catch(fail);
     listTestHosts().then((r) => setHosts(r.hosts)).catch(() => undefined);
     adminGifts().then((r) => setGiftRows(r.gifts)).catch(() => undefined);
+    adminPrint().then(setPrint).catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -200,6 +205,8 @@ export default function AdminPage() {
           </CardContent>
         </Card>
       ) : null}
+
+      {print ? <PrintSection report={print} /> : null}
 
       <Card>
         <CardHeader>
@@ -370,5 +377,178 @@ export default function AdminPage() {
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+const VERDICT: Record<string, string> = {
+  ahead: "text-emerald-700",
+  on_plan: "text-slate-700",
+  behind: "text-amber-700",
+  no_data: "text-slate-400",
+};
+
+const VERDICT_LABEL: Record<string, string> = {
+  ahead: "ahead",
+  on_plan: "on plan",
+  behind: "behind",
+  no_data: "no data",
+};
+
+/** Printed cards: totals, planning vs actual, monthly by provider, recent orders. */
+function PrintSection({ report }: { report: AdminPrintReport }) {
+  const s = report.summary;
+  const pct = (v: number | null) => (v === null ? "—" : `${(v * 100).toFixed(1)}%`);
+  const maybeMoney = (v: number | null) => (v === null ? "—" : money(v));
+  const tiles: [string, string][] = [
+    ["Orders", String(s.orders)],
+    ["Cards", String(s.cards)],
+    ["Retail", money(s.retailCents)],
+    ["Provider cost", money(s.costCents)],
+    ["Margin", money(s.marginCents)],
+    ["Margin / order", maybeMoney(s.marginPerOrderCents)],
+    ["Attach rate", pct(s.attachRate)],
+    ["Cards / order", s.cardsPerOrder === null ? "—" : String(s.cardsPerOrder)],
+  ];
+  const plan = planVsActual(s);
+  const th = "px-2 py-1 text-left text-xs font-medium text-slate-500";
+  const td = "px-2 py-1 whitespace-nowrap";
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Printed cards</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4 text-sm">
+        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {tiles.map(([label, value]) => (
+            <div key={label} className="rounded-lg bg-slate-50 p-3">
+              <dt className="text-xs text-slate-500">{label}</dt>
+              <dd className="text-lg font-semibold">{value}</dd>
+            </div>
+          ))}
+          <div className={`rounded-lg p-3 ${s.refundNeeded ? "bg-amber-50" : "bg-slate-50"}`}>
+            <dt className="text-xs text-slate-500">Refund flagged</dt>
+            <dd className={`text-lg font-semibold ${s.refundNeeded ? "text-amber-800" : ""}`}>{s.refundNeeded}</dd>
+          </div>
+        </dl>
+        <p className="text-xs text-slate-500">
+          Paid orders from real customers, test orders left out; cancelled, failed and returned orders are refunds and
+          don&apos;t count. Attach rate = events with a paid print order ÷ events created ({s.eventsWithPrint} of{" "}
+          {s.eventsCreated}). Margin = retail − provider cost
+          {s.uncostedOrders ? `, over ${s.costedOrders} orders with a known cost (${s.uncostedOrders} without)` : ""}.
+        </p>
+
+        <div className="rounded-lg border border-slate-200 p-3">
+          <p className="mb-2 font-medium">Planning vs actual</p>
+          <p className="mb-2 text-xs text-slate-500">
+            Plan: 5% of events order, 60 cards an order, $2.49 a card, $0.91 provider cost → $1.58 margin a card.
+          </p>
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr>
+                  <th className={th}>Measure</th>
+                  <th className={th}>Plan</th>
+                  <th className={th}>Actual</th>
+                  <th className={th} />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {plan.map((r) => (
+                  <tr key={r.key}>
+                    <td className={td}>{r.label}</td>
+                    <td className={td}>{formatPlanValue(r.unit, r.plan)}</td>
+                    <td className={`${td} font-medium`}>{formatPlanValue(r.unit, r.actual)}</td>
+                    <td className={`${td} text-xs ${VERDICT[r.verdict]}`}>{VERDICT_LABEL[r.verdict]}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div>
+          <p className="mb-2 font-medium">Monthly (last 12 months)</p>
+          {report.monthly.length ? (
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead>
+                  <tr>
+                    {["Month", "Provider", "Country", "Orders", "Cards", "Retail", "Cost", "Margin"].map((h) => (
+                      <th key={h} className={th}>
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {report.monthly.map((m) => (
+                    <tr key={`${m.month}-${m.provider}-${m.country}`}>
+                      <td className={td}>{m.month}</td>
+                      <td className={td}>{m.provider}</td>
+                      <td className={td}>{m.country}</td>
+                      <td className={td}>{m.orders}</td>
+                      <td className={td}>{m.cards}</td>
+                      <td className={td}>{money(m.retailCents)}</td>
+                      <td className={td}>{money(m.costCents)}</td>
+                      <td className={td}>{money(m.marginCents)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-slate-500">No paid print orders yet.</p>
+          )}
+        </div>
+
+        <div>
+          <p className="mb-2 font-medium">Recent orders</p>
+          {report.recent.length ? (
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead>
+                  <tr>
+                    {["Event", "Provider", "Mode", "Qty", "Retail", "Cost", "Margin", "Status", "Created"].map((h) => (
+                      <th key={h} className={th}>
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {report.recent.map((o) => (
+                    <tr key={o.id} className={o.refundNeeded ? "bg-amber-50" : undefined}>
+                      <td className={`${td} max-w-48 truncate font-medium`} title={o.id}>
+                        {o.eventTitle}
+                      </td>
+                      <td className={td}>{o.provider}</td>
+                      <td className={td}>{o.mode === "mail_to_guests" ? "mail to guests" : "ship to host"}</td>
+                      <td className={td}>{o.quantity}</td>
+                      <td className={td}>{money(o.retailCents)}</td>
+                      <td className={td}>{maybeMoney(o.costCents)}</td>
+                      <td className={td}>{maybeMoney(o.marginCents)}</td>
+                      <td className={td}>
+                        <span className="flex items-center gap-1">
+                          <Badge variant="outline">{o.status}</Badge>
+                          {o.refundNeeded ? (
+                            <Badge variant="outline" className="border-amber-300 text-amber-800">
+                              refund needed
+                            </Badge>
+                          ) : null}
+                        </span>
+                      </td>
+                      <td className={td}>{date(o.createdAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-slate-500">No print orders yet.</p>
+          )}
+        </div>
+      </CardContent>
+    </Card>
   );
 }
