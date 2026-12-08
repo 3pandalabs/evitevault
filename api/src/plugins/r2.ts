@@ -344,3 +344,29 @@ export async function getObjectBytes(key: string): Promise<Buffer> {
   const bytes = await r.Body!.transformToByteArray();
   return Buffer.from(bytes);
 }
+
+// --- Printed cards (migration 0026, lib/print) ------------------------------
+//   events/<eventId>/print/art/<uuid>.png        the browser's print-size render
+//   events/<eventId>/print/<orderId>/front.pdf   what the provider prints
+//   events/<eventId>/print/<orderId>/back.pdf    postcard back (mail to guests)
+// Under the event prefix, so ownership checks and account deletion cover them.
+
+export function printArtworkKey(eventId: string): string {
+  return `events/${eventId}/print/art/${crypto.randomUUID()}.png`;
+}
+
+export function printPdfKey(eventId: string, orderId: string, side: "front" | "back"): string {
+  return `events/${eventId}/print/${orderId}/${side}.pdf`;
+}
+
+/** Print uploads are PNG at print size: a 6x9 at 300 DPI is a few MB. */
+export const PRINT_ART_MAX_BYTES = 40 * 1024 * 1024;
+
+/**
+ * A longer-lived read URL for a print provider to fetch the PDFs. R2 has no
+ * public bucket here, so the provider gets a presigned GET: 7 days, the SigV4
+ * maximum, because Gelato may fetch files after the order is created.
+ */
+export function presignProviderDownload(key: string, seconds = 7 * 24 * 60 * 60): Promise<string> {
+  return getSignedUrl(r2, new GetObjectCommand({ Bucket: env.R2_BUCKET, Key: key }), { expiresIn: seconds });
+}

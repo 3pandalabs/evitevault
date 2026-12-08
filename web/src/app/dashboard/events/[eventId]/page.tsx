@@ -66,6 +66,7 @@ import { PhotoAlbumCard } from "./photo-album";
 import { EventQrCode } from "./qr-code";
 import { ShareButtons, GuestShareButtons, buildInviteMessage } from "./share";
 import { VideoInviteCard } from "./video-invite";
+import { PrintOrderCard } from "./print-order";
 import { CashGiftsCard } from "./cash-gifts";
 import { AlbumManager } from "./album-manager";
 import { CohostsPanel } from "./cohosts-panel";
@@ -845,6 +846,10 @@ export default function EventDetailPage() {
             where: event.locationName ?? "",
           }}
         />
+
+        {/* Printed cards: owner only, website only (hidden in the Android app),
+            and nothing at all while the API has printing off (PRINT_US). */}
+        <PrintOrderCard event={event as EventSummary & Record<string, unknown>} isOwner={isOwner} />
       </div>
 
       {/* ---------------- Guests (invite, list + replies, waitlist) ---------------- */}

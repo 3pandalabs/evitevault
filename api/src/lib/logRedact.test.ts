@@ -13,6 +13,7 @@ test("query values are redacted, keys kept", () => {
 
 test("co-host invite tokens in the path are redacted", () => {
   assert.equal(redactUrl("/cohost-invites/secret-token"), "/cohost-invites/[redacted]");
+  assert.equal(redactUrl("/webhooks/gelato/whtoken123"), "/webhooks/gelato/[redacted]");
   assert.equal(redactUrl("/cohost-invites/secret-token/accept"), "/cohost-invites/[redacted]/accept");
 });
 

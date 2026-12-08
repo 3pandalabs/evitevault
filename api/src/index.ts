@@ -10,6 +10,7 @@ import { startPendingInvitationsJob } from "./jobs/pendingInvitations.js";
 import { startRemindersJob } from "./jobs/reminders.js";
 import { startScheduledSendsJob } from "./jobs/scheduledSends.js";
 import { startVideoInvitesJob } from "./jobs/videoInvites.js";
+import { startPrintOrdersJob } from "./jobs/printOrders.js";
 import { recordRequest, startCpuSampler } from "./metrics/collector.js";
 import { accountRoutes } from "./routes/account.js";
 import { adminRoutes } from "./routes/admin.js";
@@ -23,6 +24,7 @@ import { greetingRoutes } from "./routes/greetings.js";
 import { guestbookModerationRoutes } from "./routes/guestbook.js";
 import { guestRoutes } from "./routes/guests.js";
 import { metricsRoutes } from "./routes/metrics.js";
+import { printRoutes } from "./routes/print.js";
 import { pandaVoiceRoutes, publicPandaVideoRoutes } from "./routes/pandaVoice.js";
 import { publicEventRoutes, publicGiftRoutes } from "./routes/publicEvents.js";
 import { publicExtrasRoutes } from "./routes/publicExtras.js";
@@ -160,6 +162,9 @@ await app.register(videoInviteRoutes);
 // Paid upgrades (PAID_UPGRADES=on|admins|off; 404 when off for the caller).
 // Activated only by the signed webhook in videoInviteRoutes.
 await app.register(upgradeRoutes);
+// Printed cards (PRINT_US=on|admins|off; 404 when off for the caller), plus
+// POST /webhooks/lob (signed) and /webhooks/gelato/:token (token + re-read).
+await app.register(printRoutes);
 // Panda voiceover maker (free edge-tts narration over the panda clips).
 await app.register(pandaVoiceRoutes);
 // Anonymous by design — registered last so it's obvious in this list that
@@ -191,6 +196,10 @@ startRemindersJob((msg) => app.log.info(msg));
 // Makes paid video invites one at a time (jobs/videoInvites.ts). Not started
 // unless VIDEO_INVITES=on and a provider (Google or fal) is configured.
 startVideoInvitesJob((msg) => app.log.info(msg));
+
+// Sends paid print orders to Lob / Gelato (jobs/printOrders.ts). Not started
+// while PRINT_US is off; claims rows with a conditional UPDATE.
+startPrintOrdersJob((msg) => app.log.info(msg));
 
 // Sends "send later" greetings whose time has come (jobs/scheduledSends.ts).
 // Claims each row with a conditional UPDATE, so it is safe with two API copies.

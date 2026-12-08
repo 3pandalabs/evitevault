@@ -994,3 +994,116 @@ export type AdminGift = {
 };
 
 export const adminGifts = () => hostFetch<{ gifts: AdminGift[] }>("/admin/gifts");
+
+// --- Printed cards (PRINT_US on | admins | off; routes 404 when off) ---------
+
+export type PrintMode = "mail_to_guests" | "ship_to_host";
+export type PrintProductId = "print-5x7" | "print-6x9" | "print-6x9-landscape";
+
+export type PrintAddress = {
+  name: string;
+  line1: string;
+  line2: string | null;
+  city: string;
+  region: string;
+  postalCode: string;
+  country: string;
+};
+
+export type PrintOrderView = {
+  id: string;
+  mode: PrintMode;
+  product: PrintProductId;
+  quantity: number;
+  totalCents: number;
+  retailCents: number;
+  state: string;
+  status: string;
+  sendDate: string;
+  trackingUrl: string | null;
+  refundNeeded: boolean;
+  testMode: boolean;
+  cancellable: boolean;
+  createdAt: string;
+  shipTo: { name: string; city: string; region: string } | null;
+  items: { id: string; guestId: string | null; name: string; city: string; region: string; status: string; trackingUrl: string | null }[];
+};
+
+export type PrintInfo = {
+  enabled: true;
+  testMode: boolean;
+  eventStartsAt: string;
+  today: string;
+  modes: Record<
+    PrintMode,
+    { available: boolean; reason: string | null; products: PrintProductId[]; unitCents: number; minCards: number; cutoffDays: number }
+  >;
+  guests: {
+    ready: { id: string; name: string; city: string; region: string; verified: boolean }[];
+    missing: { id: string; name: string }[];
+    undeliverable: { id: string; name: string }[];
+  };
+  hostAddress: PrintAddress | null;
+  defaultBackMessage: string;
+  orders: PrintOrderView[];
+};
+
+export type PrintQuote = {
+  mode: PrintMode;
+  quantity: number;
+  sendDate: string;
+  minCards: number;
+  unitCents?: number;
+  retailCents?: number;
+  totalCents?: number;
+  taxIncluded?: boolean;
+  problem?: string;
+  testMode: boolean;
+  delivery: { earliest: string; latest: string; estimated: boolean };
+  cutoff: { result: "ok" | "warn" | "block"; reason: string | null };
+};
+
+/** Null when printing is switched off for this account (the API answers 404). */
+export async function getPrintInfo(eventId: string): Promise<PrintInfo | null> {
+  try {
+    return await hostFetch<PrintInfo>(`/events/${eventId}/print`);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
+  }
+}
+
+export const getPrintQuote = (eventId: string, mode: PrintMode, sendDate: string, quantity?: number) =>
+  hostFetch<PrintQuote>(
+    `/events/${eventId}/print/quote?${new URLSearchParams({ mode, sendDate, ...(quantity ? { quantity: String(quantity) } : {}) })}`,
+  );
+
+export const verifyPrintAddresses = (eventId: string) =>
+  hostFetch<{ checked: number; deliverable: number; undeliverable: number }>(`/events/${eventId}/print/verify-addresses`, { method: "POST" });
+
+/** Puts the print-size PNG (renderPrintPng) straight into R2 and returns its key. */
+export async function uploadPrintArtwork(eventId: string, png: Blob): Promise<string> {
+  const { key, uploadUrl } = await hostFetch<{ key: string; uploadUrl: string }>(`/events/${eventId}/print/artwork/presign-upload`, {
+    method: "POST",
+    body: JSON.stringify({ contentType: "image/png" }),
+  });
+  const put = await fetch(uploadUrl, { method: "PUT", headers: { "content-type": "image/png" }, body: png });
+  if (!put.ok) throw new ApiError(put.status, "upload_failed");
+  return key;
+}
+
+export const startPrintCheckout = (
+  eventId: string,
+  input: {
+    mode: PrintMode;
+    product: PrintProductId;
+    sendDate: string;
+    artworkKey: string;
+    backMessage?: string | null;
+    quantity?: number;
+    shipTo?: { name: string; addressLine1: string; addressLine2?: string | null; city: string; region: string; postalCode: string } | null;
+  },
+) => hostFetch<{ checkoutUrl: string; orderId: string }>(`/events/${eventId}/print/checkout`, { method: "POST", body: JSON.stringify(input) });
+
+export const cancelPrintOrder = (eventId: string, orderId: string) =>
+  hostFetch<{ cancelled: boolean; partial?: boolean; refund: boolean }>(`/events/${eventId}/print/orders/${orderId}/cancel`, { method: "POST" });

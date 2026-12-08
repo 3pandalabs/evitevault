@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  date,
   type AnyPgColumn,
   index,
   integer,
@@ -973,3 +974,127 @@ export const hostAddresses = pgTable("host_addresses", {
 });
 
 export type HostAddress = typeof hostAddresses.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Printed cards (migration 0026, lib/print): one row per checkout, and one
+// item per guest for mail-to-guests (a Lob postcard each). Addresses are
+// snapshots copied at checkout. Nothing reaches a provider until the signed
+// Stripe webhook moves an order from pending_payment to paid.
+export const printOrders = pgTable(
+  "print_orders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    hostId: uuid("host_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    deliveryMode: text("delivery_mode").notNull(),
+    product: text("product").notNull(),
+    quantity: integer("quantity").notNull(),
+    unitCents: integer("unit_cents").notNull(),
+    // What the order is worth at real prices (tax included)...
+    retailCents: integer("retail_cents").notNull(),
+    // ...and what Stripe charges: retail, or 50 cents in test mode.
+    chargeCents: integer("charge_cents").notNull(),
+    providerCostCents: integer("provider_cost_cents"),
+    currency: text("currency").notNull().default("usd"),
+    status: text("status").notNull().default("pending_payment"),
+    // Lob: the postcards' send_date. Gelato: the day our job submits the order.
+    sendDate: date("send_date", { mode: "string" }).notNull(),
+    backMessage: text("back_message"),
+    // Ship to host: the host's address at checkout ({ name, line1, ... }).
+    shipTo: jsonb("ship_to").$type<PrintAddressSnapshot>(),
+    shipmentMethodUid: text("shipment_method_uid"),
+    stripeSessionId: text("stripe_session_id").unique(),
+    stripePaymentIntentId: text("stripe_payment_intent_id"),
+    testMode: boolean("test_mode").notNull().default(false),
+    // events/<eventId>/print/<orderId>/front.pdf and back.pdf.
+    frontKey: text("front_key"),
+    backKey: text("back_key"),
+    // Gelato: its order id. Lob orders keep one piece id per item instead.
+    providerOrderId: text("provider_order_id"),
+    trackingUrl: text("tracking_url"),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }),
+    claimedAt: timestamp("claimed_at", { withTimezone: true }),
+    // Internal only, never returned to the host.
+    lastError: text("last_error"),
+    // Paid but not (fully) delivered: ops refunds it in Stripe.
+    refundNeeded: boolean("refund_needed").notNull().default(false),
+    // Host emails already sent ("confirmed", "submitted", "shipped", "problem").
+    notified: jsonb("notified").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("idx_print_orders_event").on(t.eventId),
+    index("idx_print_orders_status").on(t.status),
+    index("idx_print_orders_provider_order").on(t.providerOrderId),
+    check("print_orders_provider_check", sql`${t.provider} in ('lob','gelato')`),
+    check("print_orders_mode_check", sql`${t.deliveryMode} in ('mail_to_guests','ship_to_host')`),
+    check(
+      "print_orders_status_check",
+      sql`${t.status} in ('pending_payment','paid','submitting','submitted','printed','shipped','delivered','failed','cancelled','returned','refund_needed')`,
+    ),
+    check("print_orders_quantity_check", sql`${t.quantity} > 0`),
+    check("print_orders_ship_to_check", sql`${t.deliveryMode} <> 'ship_to_host' or ${t.shipTo} is not null`),
+  ],
+);
+
+export type PrintAddressSnapshot = {
+  name: string;
+  line1: string;
+  line2: string | null;
+  city: string;
+  region: string;
+  postalCode: string;
+  country: string;
+  email?: string | null;
+};
+
+export type PrintOrder = typeof printOrders.$inferSelect;
+
+export const printOrderItems = pgTable(
+  "print_order_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => printOrders.id, { onDelete: "cascade" }),
+    // Set null if the guest is deleted later: the paid piece stays on record.
+    guestId: uuid("guest_id").references(() => guests.id, { onDelete: "set null" }),
+    name: text("name").notNull(),
+    line1: text("line1").notNull(),
+    line2: text("line2"),
+    city: text("city").notNull(),
+    region: text("region").notNull(),
+    postalCode: text("postal_code").notNull(),
+    country: text("country").notNull().default("US"),
+    providerPieceId: text("provider_piece_id"),
+    status: text("status").notNull().default("pending"),
+    trackingUrl: text("tracking_url"),
+    lastError: text("last_error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("idx_print_order_items_order").on(t.orderId),
+    uniqueIndex("uq_print_order_items_order_guest")
+      .on(t.orderId, t.guestId)
+      .where(sql`${t.guestId} is not null`),
+    uniqueIndex("uq_print_order_items_piece")
+      .on(t.providerPieceId)
+      .where(sql`${t.providerPieceId} is not null`),
+    check(
+      "print_order_items_status_check",
+      sql`${t.status} in ('pending','submitted','printed','shipped','delivered','failed','cancelled','returned')`,
+    ),
+  ],
+);
+
+export type PrintOrderItem = typeof printOrderItems.$inferSelect;

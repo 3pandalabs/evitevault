@@ -132,6 +132,7 @@ export const TAB_HUE = {
 export const EXTRA_HUE = {
   // Invitation / Guests tabs
   video: "rose",
+  print: "amber",
   qr: "teal",
   share: "sky",
   import: "emerald",
