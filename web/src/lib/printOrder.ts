@@ -32,6 +32,15 @@ export const CUTOFF_TEXT: Record<string, string> = {
   inside_cutoff: "It's too close to the event for printed cards to arrive in time.",
   arrives_too_late: "The cards would arrive after the event.",
   tight: "The cards should arrive just before the event, with little room for postal delays.",
+  // Holiday cards ("arrive by" instead of an event).
+  arrive_by_before_send: "Pick an arrive-by date after the send date.",
+};
+
+/** Holiday cards: the "arrive by" check reads differently from an event's. */
+export const ARRIVE_BY_TEXT: Record<string, string> = {
+  arrives_too_late: "They can't be guaranteed to arrive by that date. Send earlier, or pick a later arrive-by date.",
+  tight: "They should arrive on that day itself, with no room for postal delays.",
+  arrive_by_before_send: "Pick an arrive-by date after the send date.",
 };
 
 export const ORDER_STATE_TEXT: Record<string, string> = {
@@ -77,11 +86,12 @@ export const CHECKOUT_ERROR_TEXT: Record<string, string> = {
   address_incomplete: "That shipping address is incomplete.",
   invalid_state: "Use a 2-letter US state code.",
   invalid_zip: "Use a 5 or 9 digit ZIP code.",
-  print_order_in_progress: "An order like this is already being printed for this event.",
+  print_order_in_progress: "An order like this is already being printed (for some of these people, for holiday cards).",
   print_unavailable: "Printed cards aren't available right now. Please try again later.",
   print_png_wrong_size: "The card couldn't be rendered at print size. Reload the page and try again.",
   send_date_past: "Pick a send date from today on.",
   send_date_too_far: "Pick a send date within the next 6 months.",
+  bad_arrive_by: "That arrive-by date isn't valid.",
 };
 
 /**
@@ -153,4 +163,73 @@ export function printCardParts(
     art: o.art ?? template?.theme.art ?? "plain",
     qrUrl: url,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Holiday cards: a greeting printed for the host's contacts.
+// ---------------------------------------------------------------------------
+
+type GreetingLike = {
+  title: string;
+  message: string | null;
+  hostDisplayName: string | null;
+  themeOverrides?: ThemeOverrides | null;
+};
+
+/**
+ * Design, palette, fonts and words of a greeting's card, resolved exactly as
+ * the recipient view (app/g/[greetingId]/greeting-view.tsx): template theme,
+ * the greeting's overrides on top, then no QR and no eyebrow.
+ */
+export function greetingCardParts(
+  g: GreetingLike,
+  template: Template | null | undefined,
+): { design: CardDesign; palette: CardPalette; artPalette: CardPalette; fonts: CardFonts; content: CardContent; art: string } {
+  const o = g.themeOverrides ?? {};
+  const palette: CardPalette = {
+    bg: "#ffffff",
+    surface: "#ffffff",
+    text: "#1f2937",
+    muted: "#6b7280",
+    accent: "#b45309",
+    accentText: "#ffffff",
+    ...(template?.theme.palette ?? {}),
+    ...(o.palette ?? {}),
+  };
+  const design = resolveCardDesign(template?.theme.card, { ...(o.card ?? {}), showQr: false, eyebrow: "" });
+  return {
+    design,
+    palette,
+    artPalette: design.shapeFill ? { ...palette, bg: design.shapeFill } : palette,
+    fonts: {
+      heading: o.fonts?.heading ?? template?.theme.fonts.heading ?? "playfair",
+      body: o.fonts?.body ?? template?.theme.fonts.body ?? "inter",
+    },
+    content: {
+      title: g.title,
+      hostName: g.hostDisplayName,
+      hostPrefix: "From",
+      dateLine: "",
+      timeLine: null,
+      locationName: null,
+      message: g.message,
+      url: "",
+    },
+    art: o.art ?? template?.theme.art ?? "plain",
+  };
+}
+
+/** "Mail Happy New Year cards: order by Dec 21 to arrive by Jan 1 (estimate)." */
+export function seasonBannerText(season: { label: string; orderBy: string; arriveBy: string }): string {
+  return `Mail ${season.label} cards: order by ${shortDay(season.orderBy)} to arrive by ${shortDay(season.arriveBy)} (estimate).`;
+}
+
+/** The contacts picker: toggling one id, or all of the shown ones. */
+export function toggleSelection(selected: ReadonlySet<string>, ids: readonly string[], on: boolean): Set<string> {
+  const next = new Set(selected);
+  for (const id of ids) {
+    if (on) next.add(id);
+    else next.delete(id);
+  }
+  return next;
 }

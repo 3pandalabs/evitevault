@@ -1,9 +1,9 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../auth/plugin.js";
 import { db } from "../db/index.js";
-import { eventTemplates, greetings, scheduledSends } from "../db/schema.js";
+import { eventTemplates, greetings, printOrders, scheduledSends } from "../db/schema.js";
 import { buildGreetingEmail } from "../lib/emails/greeting.js";
 import { mergeSentRecipients } from "../lib/greetingRecipients.js";
 import { greetingViewUrl } from "../lib/greetingViewLink.js";
@@ -399,6 +399,15 @@ export async function greetingRoutes(app: FastifyInstance) {
       const { greetingId } = req.params as { greetingId: string };
       const greeting = await loadOwnedGreeting(greetingId, req.userId!, reply);
       if (!greeting) return;
+
+      // Holiday cards: the print PDFs live under this greeting's prefix and are
+      // swept below. While an order has not reached the provider yet, keep them.
+      const [busy] = await db
+        .select({ id: printOrders.id })
+        .from(printOrders)
+        .where(and(eq(printOrders.greetingId, greetingId), inArray(printOrders.status, ["pending_payment", "paid", "submitting"])))
+        .limit(1);
+      if (busy) return reply.code(409).send({ error: "print_order_in_progress" });
 
       await db.delete(greetings).where(eq(greetings.id, greetingId));
       // Take the uploaded photo with it — best-effort, the row is already gone.
