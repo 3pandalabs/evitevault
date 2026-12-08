@@ -1,6 +1,6 @@
 "use client";
 
-import { BookUser, CalendarDays, CircleUserRound, House, Mail, Send, Video } from "lucide-react";
+import { BookUser, CircleUserRound, House, Send } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
@@ -65,11 +65,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 <WordmarkTag />
               </span>
             </span>
-            {/* Shrinks and scrolls sideways rather than pushing Create / Sign out
-                off the row (it held six tabs from 2026-12-05). */}
-            <DashboardNav className="ml-2 hidden min-w-0 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] md:flex" />
+            {/* Four tabs since 2026-12-08: Home, Quick share, Create (menu), Contacts. */}
+            <DashboardNav className="ml-2 hidden md:flex" />
             <div className="ml-auto flex shrink-0 items-center gap-1">
-              <CreateMenu />
+              <AccountLink />
               <button
                 type="button"
                 onClick={() => {
@@ -98,16 +97,34 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   );
 }
 
+// Anil, 2026-12-08: Home, Quick share, Create, Contacts. Create is a menu
+// (create-menu.tsx) holding the three "new" flows and the lists that used to
+// be tabs (Invitations, Greetings, Videos); Account moved next to Sign out.
 const NAV: { href: string; label: string; icon: typeof House; hue: Hue; match: string[]; printOnly?: boolean }[] = [
   { href: "/dashboard", label: "Home", icon: House, hue: KIND_HUE.invitation, match: ["/dashboard"] },
   { href: "/dashboard/quick", label: "Quick share", icon: Send, hue: "emerald", match: ["/dashboard/quick"] },
-  { href: "/dashboard/events", label: "Invitations", icon: CalendarDays, hue: KIND_HUE.invitation, match: ["/dashboard/events"] },
-  { href: "/dashboard/greetings", label: "Greetings", icon: Mail, hue: KIND_HUE.greeting, match: ["/dashboard/greetings"] },
-  { href: "/dashboard/panda-video", label: "Videos", icon: Video, hue: "amber", match: ["/dashboard/panda-video"] },
   // Holiday cards: the address book, only while printing is on for the account (PRINT_US).
   { href: "/dashboard/contacts", label: "Contacts", icon: BookUser, hue: KIND_HUE.greeting, match: ["/dashboard/contacts"], printOnly: true },
-  { href: "/dashboard/account", label: "Account", icon: CircleUserRound, hue: KIND_HUE.account, match: ["/dashboard/account"] },
 ];
+
+function AccountLink() {
+  const pathname = usePathname() ?? "";
+  const on = pathname === "/dashboard/account" || pathname.startsWith("/dashboard/account/");
+  return (
+    <Link
+      href="/dashboard/account"
+      aria-label="Account"
+      aria-current={on ? "page" : undefined}
+      className={cn(
+        "inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-2 text-sm font-semibold transition-colors lg:px-3",
+        on ? "bg-zinc-100 text-zinc-900" : "text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900",
+      )}
+    >
+      <CircleUserRound className={cn("size-5", HUES[KIND_HUE.account].icon)} aria-hidden />
+      <span className="hidden lg:inline">Account</span>
+    </Link>
+  );
+}
 
 function DashboardNav({ className }: { className?: string }) {
   const pathname = usePathname() ?? "";
@@ -119,10 +136,10 @@ function DashboardNav({ className }: { className?: string }) {
     );
   return (
     <nav aria-label="Sections" className={cn("items-center gap-1", className)}>
-      {NAV.filter((n) => !n.printOnly || printCards).map((n) => {
+      {NAV.filter((n) => !n.printOnly || printCards).flatMap((n) => {
         const on = active(n.match);
         const h = HUES[n.hue];
-        return (
+        const link = (
           <Link
             key={n.href}
             href={n.href}
@@ -136,6 +153,7 @@ function DashboardNav({ className }: { className?: string }) {
             {n.label}
           </Link>
         );
+        return n.href === "/dashboard/quick" ? [link, <CreateMenu key="create" />] : [link];
       })}
     </nav>
   );

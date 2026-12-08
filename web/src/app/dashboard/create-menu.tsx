@@ -1,6 +1,7 @@
 "use client";
 
 import { CalendarDays, ChevronDown, Mail, Plus, Video } from "lucide-react";
+import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
@@ -60,18 +61,43 @@ function VideoGreetingArt({ className }: { className?: string }) {
   );
 }
 
-/** Header button: "Create" opens a two-item menu (invitation / greeting card). */
+// "Your things" lists, which left the top bar on 2026-12-08 (Anil: the bar is
+// Home, Quick share, Create, Contacts). They live under Create, below the
+// three "new" items, so no route lost its way in.
+const YOUR_LISTS: { href: string; label: string; icon: LucideIcon; hue: Hue }[] = [
+  { href: "/dashboard/events", label: "My invitations", icon: CalendarDays, hue: KIND_HUE.invitation },
+  { href: "/dashboard/greetings", label: "My greeting cards", icon: Mail, hue: KIND_HUE.greeting },
+  { href: "/dashboard/panda-video", label: "My video greetings", icon: Video, hue: "amber" },
+];
+
+/** Paths that light up the Create tab: making something or one of its lists. */
+const CREATE_PATHS = ["/dashboard/events", "/dashboard/greetings", "/dashboard/panda-video"];
+
+/**
+ * Top-bar "Create" tab: a menu with the three things a host can make and,
+ * under them, the lists of what they have made. On phones the menu is a
+ * full-width sheet under the header (the nav row scrolls sideways, so an
+ * absolutely placed menu would be clipped by it); from md it drops under the
+ * tab. `top-[115px]` = the phone header height, as in the event page rail.
+ */
 export function CreateMenu() {
-  const [open, setOpen] = useState(false);
+  const pathname = usePathname() ?? "";
+  // Remembers the page it was opened on, so moving to another page (a link
+  // here, or the browser's back button) closes it without an effect.
+  const [openOn, setOpenOn] = useState<string | null>(null);
+  const open = openOn === pathname;
+  const setOpen = (v: boolean | ((o: boolean) => boolean)) =>
+    setOpenOn(() => ((typeof v === "function" ? v(open) : v) ? pathname : null));
   const root = useRef<HTMLDivElement>(null);
+  const on = CREATE_PATHS.some((m) => pathname === m || pathname.startsWith(`${m}/`));
 
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {
-      if (root.current && !root.current.contains(e.target as Node)) setOpen(false);
+      if (root.current && !root.current.contains(e.target as Node)) setOpenOn(null);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") setOpenOn(null);
     };
     document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey);
@@ -82,22 +108,32 @@ export function CreateMenu() {
   }, [open]);
 
   return (
-    <div ref={root} className="relative">
+    <div ref={root} className="md:relative">
       <button
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className={cn("inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-sm font-bold", INK.border, INK.shadowSm, CREATE_BUTTON, PRESS)}
+        className={cn(
+          "my-1 inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm font-bold md:my-0",
+          INK.border,
+          INK.shadowSm,
+          CREATE_BUTTON,
+          PRESS,
+          on && "ring-2 ring-violet-300 ring-offset-1",
+        )}
       >
-        <Plus className="size-4" />
+        <Plus className="size-4" aria-hidden />
         Create
-        <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} />
+        <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} aria-hidden />
       </button>
       {open ? (
         <div
           role="menu"
-          className={cn(STICKER, "rv-pop z-40 space-y-1.5 p-2 max-sm:fixed max-sm:inset-x-4 max-sm:top-[64px] sm:absolute sm:right-0 sm:mt-2 sm:w-80")}
+          className={cn(
+            STICKER,
+            "rv-pop z-40 max-h-[70vh] space-y-1.5 overflow-y-auto p-2 max-md:fixed max-md:inset-x-4 max-md:top-[115px] md:absolute md:left-0 md:mt-2 md:w-80",
+          )}
         >
           {CREATE_OPTIONS.map((o) => (
             <Link
@@ -109,9 +145,24 @@ export function CreateMenu() {
             >
               <o.art className="h-12 w-14 shrink-0" />
               <span className="min-w-0">
-                <span className="block text-sm font-bold text-zinc-900">{o.title}</span>
+                <span className="block text-sm font-bold text-zinc-900">New {o.title.toLowerCase()}</span>
                 <span className="block text-xs text-zinc-700">{o.body}</span>
               </span>
+            </Link>
+          ))}
+          <div className="mx-2 border-t border-zinc-200 pt-1.5 text-xs font-semibold uppercase tracking-wide text-zinc-600">
+            Yours
+          </div>
+          {YOUR_LISTS.map((l) => (
+            <Link
+              key={l.href}
+              href={l.href}
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-zinc-800 hover:bg-zinc-100"
+            >
+              <l.icon className={cn("size-4", HUES[l.hue].icon)} aria-hidden />
+              {l.label}
             </Link>
           ))}
         </div>
