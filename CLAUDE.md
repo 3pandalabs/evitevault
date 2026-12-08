@@ -619,8 +619,8 @@ No ordering, provider calls or payments yet.
 
 ## Printed cards, PR 4: orders (2026-12-07, migration 0026)
 
-Mail to each guest (Lob 6x9 postcard) and ship to host (Gelato 5x7 box, min
-10, behind `PRINT_PROVIDER_GELATO`). Routes in `api/ROUTES.md` "Printed cards".
+Mail to each guest (Lob 6x9 postcard) and ship to host (Gelato 5x7 box, two-sided,
+in packs of 10, behind `PRINT_PROVIDER_GELATO`; see PRINTING.md). Routes in `api/ROUTES.md` "Printed cards".
 
 - `print_orders` + `print_order_items` (one per guest; address SNAPSHOTS at
   checkout). Statuses `lib/print/policy.ts`; order rules (Stripe routing,

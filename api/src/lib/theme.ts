@@ -122,6 +122,8 @@ export const PRINT_BLEED_IN = 0.125;
 export const PRINT_SAFE_INSET_IN = 0.25; // bleed + 0.125in safety
 /** Finished (trimmed) size in inches, width x height. */
 export const PRINT_TRIM_IN: Record<PrintProduct, { width: number; height: number }> = {
+  // 5 x 7in = 127 x 177.8mm: Gelato's 5R trim (127 x 178mm). Gelato's file is
+  // 133.4 x 182.4mm; lib/print/pdf.ts crops the 5x7 MediaBox to it.
   "print-5x7": { width: 5, height: 7 },
   "print-6x9": { width: 6, height: 9 },
   "print-6x9-landscape": { width: 9, height: 6 },

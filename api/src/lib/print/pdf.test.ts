@@ -3,9 +3,12 @@ import assert from "node:assert/strict";
 import { deflateSync } from "node:zlib";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import {
+  GELATO_5X7_FILE_MM,
   LOB_6X9_ADDRESS_ZONE_IN,
+  buildCardBackPdf5x7,
   buildCardPdf,
   buildPostcardBackPdf,
+  buildTwoSidedPdf,
   expectedPngSize,
   pngSize,
   postcardMessageBoxIn,
@@ -133,4 +136,50 @@ test("printableText drops what Helvetica can't draw; wrapLines fits the width", 
   const lines = wrapLines(font, "one two three four five six seven", 12, 60);
   assert.ok(lines.length > 1);
   for (const l of lines) assert.ok(font.widthOfTextAtSize(l, 12) <= 60);
+});
+
+test("5x7 card back: one portrait page at 5.25 x 7.25in, trim + bleed boxes", async () => {
+  const bytes = await buildCardBackPdf5x7({ message: "Can't wait to see you!\nLove, Ana" });
+  const doc = await PDFDocument.load(bytes);
+  assert.equal(doc.getPageCount(), 1);
+  const page = doc.getPage(0);
+  assert.equal(page.getWidth(), 378);
+  assert.equal(page.getHeight(), 522);
+  assert.deepEqual(page.getTrimBox(), { x: 9, y: 9, width: 360, height: 504 });
+  // Long, emoji and empty messages still build.
+  await buildCardBackPdf5x7({ message: `${"A long note for everyone. ".repeat(60)} 🎉 नमस्ते` });
+  await buildCardBackPdf5x7({ message: "  " });
+});
+
+const MM_TO_PT = 72 / 25.4;
+
+test("two-sided 5x7 for Gelato: 2 pages (front, back), cropped to 133.4 x 182.4mm, trim kept", async () => {
+  const { width, height } = expectedPngSize("print-5x7");
+  const front = await buildCardPdf(solidPng(width, height), "print-5x7");
+  const back = await buildCardBackPdf5x7({ message: "See you there" });
+  const doc = await PDFDocument.load(await buildTwoSidedPdf(front, back, { cropToMm: GELATO_5X7_FILE_MM }));
+  assert.equal(doc.getPageCount(), 2);
+  // Gelato's 133.4mm width is a hair over our 5.25in (378pt): capped at the page.
+  const wantW = 378;
+  const wantH = 182.4 * MM_TO_PT; // ~517.04pt, under our 522pt
+  for (const page of doc.getPages()) {
+    const mb = page.getMediaBox();
+    assert.ok(Math.abs(mb.width - wantW) < 0.01, `width ${mb.width}`);
+    assert.ok(Math.abs(mb.height - wantH) < 0.01, `height ${mb.height}`);
+    assert.ok(Math.abs(mb.y - (522 - wantH) / 2) < 0.01);
+    assert.deepEqual(page.getCropBox(), mb);
+    // The 5 x 7in trim sits inside the cropped page, unchanged.
+    const t = page.getTrimBox();
+    assert.deepEqual(t, { x: 9, y: 9, width: 360, height: 504 });
+    assert.ok(t.y >= mb.y && t.y + t.height <= mb.y + mb.height);
+  }
+});
+
+test("two-sided without crop keeps both pages at full size; refuses multi-page inputs", async () => {
+  const back = await buildCardBackPdf5x7({ message: "x" });
+  const doc = await PDFDocument.load(await buildTwoSidedPdf(back, back));
+  assert.equal(doc.getPageCount(), 2);
+  for (const p of doc.getPages()) assert.deepEqual([p.getWidth(), p.getHeight()], [378, 522]);
+  const two = await buildTwoSidedPdf(back, back);
+  await assert.rejects(buildTwoSidedPdf(two, back), /print_pdf_not_single_page/);
 });

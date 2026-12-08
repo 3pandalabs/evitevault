@@ -2,7 +2,8 @@
 //
 // The browser renders the card front at print size (web/src/lib/card/print.ts:
 // 300 DPI, 0.125in bleed) and uploads the PNG; this wraps it into a one-page
-// PDF at exact trim + bleed size, and builds the 6x9 postcard back. pdf-lib is
+// PDF at exact trim + bleed size, and builds the 6x9 postcard back, the 5x7
+// card back and the two-sided (front + back) 5x7 file for Gelato. pdf-lib is
 // pure JS (no native deps), so it runs in the API container as is.
 //
 // PDF units are points: 1in = 72pt. Origin is bottom-left.
@@ -132,6 +133,30 @@ export function wrapLines(font: PDFFont, text: string, size: number, maxWidth: n
   return lines;
 }
 
+type PtRect = { x: number; y: number; width: number; height: number };
+
+/**
+ * The message wrapped to a box: shrinks from 16pt to 9pt to fit, then cuts
+ * with an ellipsis if it still does not.
+ */
+export function fitLines(font: PDFFont, text: string, boxPt: PtRect): { lines: string[]; size: number; lineH: number } {
+  let size = MESSAGE_MAX_PT;
+  let lines = wrapLines(font, text, size, boxPt.width);
+  while (size > MESSAGE_MIN_PT && lines.length * size * 1.35 > boxPt.height) {
+    size -= 1;
+    lines = wrapLines(font, text, size, boxPt.width);
+  }
+  const lineH = size * 1.35;
+  const maxLines = Math.max(1, Math.floor(boxPt.height / lineH));
+  if (lines.length > maxLines) {
+    lines = lines.slice(0, maxLines);
+    let last = lines[maxLines - 1];
+    while (last.length > 1 && font.widthOfTextAtSize(`${last}…`, size) > boxPt.width) last = last.slice(0, -1);
+    lines[maxLines - 1] = `${last.trimEnd()}…`;
+  }
+  return { lines, size, lineH };
+}
+
 /**
  * Where the host's message goes on the back, in inches: inside the safe area,
  * left of the address zone with a 0.25in gutter, and above the mark line.
@@ -184,20 +209,7 @@ export async function buildPostcardBackPdf({
 
   const text = printableText(font, message.slice(0, BACK_MESSAGE_MAX_CHARS));
   if (text) {
-    let size = MESSAGE_MAX_PT;
-    let lines = wrapLines(font, text, size, boxPt.width);
-    while (size > MESSAGE_MIN_PT && lines.length * size * 1.35 > boxPt.height) {
-      size -= 1;
-      lines = wrapLines(font, text, size, boxPt.width);
-    }
-    const lineH = size * 1.35;
-    const maxLines = Math.max(1, Math.floor(boxPt.height / lineH));
-    if (lines.length > maxLines) {
-      lines = lines.slice(0, maxLines);
-      let last = lines[maxLines - 1];
-      while (last.length > 1 && font.widthOfTextAtSize(`${last}…`, size) > boxPt.width) last = last.slice(0, -1);
-      lines[maxLines - 1] = `${last.trimEnd()}…`;
-    }
+    const { lines, size, lineH } = fitLines(font, text, boxPt);
     let y = boxPt.y + boxPt.height - size;
     for (const line of lines) {
       page.drawText(line, { x: boxPt.x, y, size, font, color: rgb(0.13, 0.13, 0.15) });
@@ -213,5 +225,104 @@ export async function buildPostcardBackPdf({
     color: rgb(0.45, 0.45, 0.5),
   });
 
+  return doc.save();
+}
+
+// ---------------------------------------------------------------------------
+// 5x7 card back + the two-sided file (Gelato, ship to host)
+// ---------------------------------------------------------------------------
+
+/**
+ * Gelato's file size for the 5R pack-of-10 card (product dimensions, checked
+ * 2026-12-07): 133.4 x 182.4 mm including bleed. Our 5x7 file is 5.25 x 7.25in
+ * = 133.35 x 184.15 mm (trim 5 x 7in = 127 x 177.8 mm, Gelato's 5R trim is
+ * 127 x 178 mm). The width matches; Gelato's file is 1.75 mm shorter, i.e.
+ * ~2.3 mm of bleed top and bottom instead of our 3.175 mm. buildTwoSidedPdf
+ * crops the MediaBox to this size, centred, so the trim is untouched.
+ */
+export const GELATO_5X7_FILE_MM = { width: 133.4, height: 182.4 } as const;
+export const MM_PER_IN = 25.4;
+
+/**
+ * The back of the 5x7 card (portrait, 5.25 x 7.25in with bleed): the host's
+ * message centred in the safe area, "Made with RsvpVault" small at the bottom
+ * centre. Same shrink-to-fit rules as the postcard back.
+ */
+export async function buildCardBackPdf5x7({ message }: { message: string }): Promise<Uint8Array> {
+  const sizeIn = bleedSizeIn("print-5x7");
+  const doc = await PDFDocument.create();
+  doc.setTitle("RsvpVault card back");
+  doc.setProducer("RsvpVault");
+  const page = doc.addPage([sizeIn.width * PT_PER_IN, sizeIn.height * PT_PER_IN]);
+  setPrintBoxes(page, sizeIn);
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+
+  // Safe area, with room at the bottom for the mark (and side margins so the
+  // text sits like a printed note, not edge to edge).
+  const inset = (PRINT_SAFE_INSET_IN + 0.25) * PT_PER_IN;
+  const markH = 0.4 * PT_PER_IN;
+  const boxPt: PtRect = {
+    x: inset,
+    y: PRINT_SAFE_INSET_IN * PT_PER_IN + markH,
+    width: page.getWidth() - inset * 2,
+    height: page.getHeight() - PRINT_SAFE_INSET_IN * PT_PER_IN * 2 - markH - 0.25 * PT_PER_IN,
+  };
+
+  const text = printableText(font, message.slice(0, BACK_MESSAGE_MAX_CHARS));
+  if (text) {
+    const { lines, size, lineH } = fitLines(font, text, boxPt);
+    // Vertically centred in the box; each line centred horizontally.
+    const blockH = (lines.length - 1) * lineH + size;
+    let y = boxPt.y + (boxPt.height + blockH) / 2 - size;
+    for (const line of lines) {
+      const w = font.widthOfTextAtSize(line, size);
+      page.drawText(line, { x: boxPt.x + (boxPt.width - w) / 2, y, size, font, color: rgb(0.13, 0.13, 0.15) });
+      y -= lineH;
+    }
+  }
+
+  const markSize = 7;
+  const markW = font.widthOfTextAtSize(MARK_TEXT, markSize);
+  page.drawText(MARK_TEXT, {
+    x: (page.getWidth() - markW) / 2,
+    y: PRINT_SAFE_INSET_IN * PT_PER_IN,
+    size: markSize,
+    font,
+    color: rgb(0.45, 0.45, 0.5),
+  });
+  return doc.save();
+}
+
+/**
+ * One 2-page PDF from two one-page PDFs: page 1 the front, page 2 the back
+ * (Gelato takes a two-sided product as one multi-page file). With `cropToMm`
+ * each page's MediaBox/CropBox/BleedBox is cut to that size, centred (never
+ * larger than the page); the TrimBox stays where it was.
+ */
+export async function buildTwoSidedPdf(
+  front: Uint8Array,
+  back: Uint8Array,
+  opts: { cropToMm?: { width: number; height: number } } = {},
+): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  doc.setTitle("RsvpVault card (front, back)");
+  doc.setProducer("RsvpVault");
+  for (const bytes of [front, back]) {
+    const src = await PDFDocument.load(bytes);
+    if (src.getPageCount() !== 1) throw new Error("print_pdf_not_single_page");
+    const [page] = await doc.copyPages(src, [0]);
+    doc.addPage(page);
+    if (opts.cropToMm) {
+      const pw = page.getWidth();
+      const ph = page.getHeight();
+      const w = Math.min(pw, (opts.cropToMm.width / MM_PER_IN) * PT_PER_IN);
+      const h = Math.min(ph, (opts.cropToMm.height / MM_PER_IN) * PT_PER_IN);
+      const x = (pw - w) / 2;
+      const y = (ph - h) / 2;
+      page.setMediaBox(x, y, w, h);
+      page.setCropBox(x, y, w, h);
+      page.setBleedBox(x, y, w, h);
+    }
+  }
   return doc.save();
 }

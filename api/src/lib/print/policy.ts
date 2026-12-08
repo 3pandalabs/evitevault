@@ -2,7 +2,7 @@
 // reads (overrides are passed in), so the tests import this directly.
 //
 //   mail_to_guests  Lob 6x9 postcard to each guest     $2.49 a card
-//   ship_to_host    Gelato 5x7 card + envelope, boxed  $1.99 a card, min 10
+//   ship_to_host    Gelato 5x7 card + envelope, boxed  $1.99 a card, packs of 10
 //
 // Prices are TAX-INCLUSIVE (Anil, 2026-12-07: absorb sales tax for now, no
 // Stripe Tax): the host pays exactly retail x quantity, no tax line. Test mode
@@ -24,6 +24,13 @@ export const PRINT_PRICE_ENV: Record<DeliveryMode, string> = {
 };
 
 export const MIN_CARDS: Record<DeliveryMode, number> = { mail_to_guests: 1, ship_to_host: 10 };
+/**
+ * Cards come in multiples of this. Gelato's 5x7 product is a PACK of 10 cards
+ * + 10 envelopes and its order `quantity` counts packs, so ship-to-host is
+ * sold in 10s (10, 20, 30...). Lob is one postcard per guest.
+ */
+export const CARD_STEP: Record<DeliveryMode, number> = { mail_to_guests: 1, ship_to_host: 10 };
+export const GELATO_CARDS_PER_PACK = 10;
 /** A sanity cap per order (well above any real guest list). */
 export const MAX_CARDS = 2000;
 
@@ -49,14 +56,18 @@ export type PricedOrder =
       taxInclusive: true;
       testMode: boolean;
     }
-  | { ok: false; reason: "bad_quantity" | "below_minimum" | "above_maximum"; min: number; max: number };
+  | { ok: false; reason: "bad_quantity" | "below_minimum" | "above_maximum" | "not_pack_multiple"; min: number; max: number; step: number };
 
 export function priceOrder(args: { mode: DeliveryMode; quantity: number; unitCents: number; testMode: boolean }): PricedOrder {
   const min = MIN_CARDS[args.mode];
+  const step = CARD_STEP[args.mode];
   const q = args.quantity;
-  if (!Number.isInteger(q) || q < 1) return { ok: false, reason: "bad_quantity", min, max: MAX_CARDS };
-  if (q < min) return { ok: false, reason: "below_minimum", min, max: MAX_CARDS };
-  if (q > MAX_CARDS) return { ok: false, reason: "above_maximum", min, max: MAX_CARDS };
+  const no = (reason: "bad_quantity" | "below_minimum" | "above_maximum" | "not_pack_multiple") =>
+    ({ ok: false, reason, min, max: MAX_CARDS, step }) as const;
+  if (!Number.isInteger(q) || q < 1) return no("bad_quantity");
+  if (q < min) return no("below_minimum");
+  if (q > MAX_CARDS) return no("above_maximum");
+  if (q % step !== 0) return no("not_pack_multiple");
   const retailCents = args.unitCents * q;
   return {
     ok: true,

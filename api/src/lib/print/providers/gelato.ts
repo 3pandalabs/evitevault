@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { requestJson } from "./http.js";
+import { DEFAULT_SHIP_DELIVERY_DAYS, GELATO_CARDS_PER_PACK } from "../policy.js";
 import {
   PrintProviderError,
   type CallOptions,
@@ -17,6 +18,13 @@ import {
 
 // Gelato Order API v4: a box of 5x7 flat cards + envelopes shipped to the HOST
 // (infra/plans/printed-cards.md). One shipping address per order.
+//
+// - The product (GELATO_PRODUCT_UID_5X7, env only) is a PACK of 10 flat 5R
+//   (5x7in) portrait cards, printed both sides (cl_4-4), with 10 envelopes.
+//   Gelato's `quantity` counts PACKS: our requests carry CARDS (always a
+//   multiple of 10, see policy.ts CARD_STEP) and are divided by 10 here.
+// - Two-sided: the file is ONE 2-page PDF (page 1 front, page 2 back) sent as
+//   {type: "default"}. UNVERIFIED against a real order (PRINTING.md).
 //
 // - One key (GELATO_API_KEY, header X-API-KEY). Test mode = orderType "draft":
 //   Gelato stores the order and never produces it. There is no sandbox.
@@ -55,6 +63,40 @@ export const GELATO_STATUS: Record<string, ProviderStatus> = {
 
 /** Before production a Gelato order can still be cancelled. */
 const GELATO_CANCELLABLE = new Set(["draft", "created", "uploading", "passed", "pending_approval", "on_hold"]);
+
+/** Our cost per pack of 10 (Gelato, 2026-12-07: US $5.84 before shipping). */
+export const DEFAULT_GELATO_PACK_COST_CENTS = 584;
+
+/** GELATO_PACK_COST_CENTS override when it is a sane integer (1..100000), else the default. */
+export function gelatoPackCostCents(override: string | undefined): number {
+  const n = Number((override ?? "").trim());
+  if (!override || !override.trim() || !Number.isInteger(n) || n < 1 || n > 100_000) return DEFAULT_GELATO_PACK_COST_CENTS;
+  return n;
+}
+
+/** Gelato packs for a card count: a whole number of packs of 10, else a permanent error. */
+export function gelatoPacks(cards: number): number {
+  if (!Number.isInteger(cards) || cards < GELATO_CARDS_PER_PACK || cards % GELATO_CARDS_PER_PACK !== 0) {
+    throw new PrintProviderError("gelato", "permanent", `quantity ${String(cards)} is not a whole number of packs of ${GELATO_CARDS_PER_PACK}`);
+  }
+  return cards / GELATO_CARDS_PER_PACK;
+}
+
+/**
+ * Our cost estimate without a live quote: packs x GELATO_PACK_COST_CENTS,
+ * shipping not included (it needs the host's address). Delivery days are the
+ * policy fallback.
+ */
+export function gelatoEstimate(cards: number, env: Record<string, string | undefined> = process.env): Quote {
+  return {
+    provider: "gelato",
+    costCents: gelatoPacks(cards) * gelatoPackCostCents(env.GELATO_PACK_COST_CENTS),
+    currency: "USD",
+    minDays: DEFAULT_SHIP_DELIVERY_DAYS.min,
+    maxDays: DEFAULT_SHIP_DELIVERY_DAYS.max,
+    estimated: true,
+  };
+}
 
 export function gelatoStatus(fulfillmentStatus: string | undefined | null): ProviderStatus {
   return GELATO_STATUS[(fulfillmentStatus ?? "").trim().toLowerCase()] ?? "submitted";
@@ -132,8 +174,8 @@ export function createGelatoProvider(deps: ProviderDeps = {}): PrintProvider & {
   }
 
   function productUid(): string {
-    // TODO(printed cards PR 5): the 5x7 flat card + envelope product UID needs a
-    // logged-in Gelato product lookup; until then it must be set in env.
+    // Env only, no default in code. Chosen product (PRINTING.md): the cards-us
+    // pack of 10 5R cards, 350gsm silk, 4-4, with envelopes.
     const uid = env.GELATO_PRODUCT_UID_5X7;
     if (!uid) throw new PrintProviderError("gelato", "permanent", "not configured (GELATO_PRODUCT_UID_5X7)");
     return uid;
@@ -159,7 +201,7 @@ export function createGelatoProvider(deps: ProviderDeps = {}): PrintProvider & {
     async getQuote(req: QuoteRequest): Promise<Quote> {
       if (req.mode !== "ship_to_host") throw new PrintProviderError("gelato", "permanent", "gelato only ships to the host");
       if (!req.to) throw new PrintProviderError("gelato", "permanent", "a shipping address is required for a quote");
-      if (!Number.isInteger(req.quantity) || req.quantity < 1) throw new PrintProviderError("gelato", "permanent", "bad quantity");
+      const packs = gelatoPacks(req.quantity);
       const ref = req.orderId ?? "quote";
       const body = {
         orderReferenceId: ref,
@@ -171,7 +213,7 @@ export function createGelatoProvider(deps: ProviderDeps = {}): PrintProvider & {
           {
             itemReferenceId: `${ref}-cards`,
             productUid: productUid(),
-            quantity: req.quantity,
+            quantity: packs,
             ...(req.fileUrl ? { files: [{ type: "default", url: req.fileUrl }] } : {}),
           },
         ],
@@ -189,9 +231,11 @@ export function createGelatoProvider(deps: ProviderDeps = {}): PrintProvider & {
           throw new PrintProviderError("gelato", "permanent", `quote in ${x.currency}, expected USD`);
         }
       }
-      // Cheapest shipping; the products' prices are for the whole quantity.
+      // Cheapest shipping. The products' prices are for the whole quantity;
+      // when the quote has none, packs x GELATO_PACK_COST_CENTS stands in.
       const ship = methods.reduce((a, b) => (toCents(b.price) < toCents(a.price) ? b : a));
-      const productCents = (q.products ?? []).reduce((s, p) => s + toCents(p.price ?? 0), 0);
+      const quotedProductCents = (q.products ?? []).reduce((s, p) => s + toCents(p.price ?? 0), 0);
+      const productCents = quotedProductCents > 0 ? quotedProductCents : packs * gelatoPackCostCents(env.GELATO_PACK_COST_CENTS);
       return {
         provider: "gelato",
         costCents: productCents + toCents(ship.price),
@@ -204,7 +248,7 @@ export function createGelatoProvider(deps: ProviderDeps = {}): PrintProvider & {
     },
 
     async createOrder(req: CreateOrderRequest): Promise<ProviderOrder> {
-      if (!Number.isInteger(req.quantity) || req.quantity < 1) throw new PrintProviderError("gelato", "permanent", "bad quantity");
+      gelatoPacks(req.quantity);
       if (!req.idempotencyKey) throw new PrintProviderError("gelato", "permanent", "idempotency key is required");
       const o = await requestJson<GelatoOrder>("gelato", fetchImpl, `${GELATO_API}/orders`, {
         method: "POST",
@@ -278,7 +322,10 @@ export function createGelatoProvider(deps: ProviderDeps = {}): PrintProvider & {
   };
 }
 
-/** The JSON body for POST /orders (exported for tests). */
+/**
+ * The JSON body for POST /orders (exported for tests). req.quantity is in
+ * CARDS; Gelato gets packs. req.frontUrl is the 2-page PDF (front, back).
+ */
 export function gelatoOrderBody(req: CreateOrderRequest, productUid: string): Record<string, unknown> {
   return {
     orderType: req.testMode ? "draft" : "order",
@@ -289,7 +336,8 @@ export function gelatoOrderBody(req: CreateOrderRequest, productUid: string): Re
       {
         itemReferenceId: `${req.orderId}-cards`,
         productUid,
-        quantity: req.quantity,
+        quantity: gelatoPacks(req.quantity),
+        // One 2-page PDF: page 1 front, page 2 back. UNVERIFIED (PRINTING.md).
         files: [{ type: "default", url: req.frontUrl }],
       },
     ],

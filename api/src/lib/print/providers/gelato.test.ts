@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createGelatoProvider, gelatoStatus, gelatoTokenMatches, toCents } from "./gelato.js";
+import { createGelatoProvider, gelatoEstimate, gelatoPackCostCents, gelatoPacks, gelatoStatus, gelatoTokenMatches, toCents } from "./gelato.js";
 import { PrintProviderError, type CreateOrderRequest } from "./types.js";
 
 type Call = { url: string; init: RequestInit };
@@ -29,7 +29,7 @@ function req(over: Partial<CreateOrderRequest> = {}): CreateOrderRequest {
     idempotencyKey: "order-7",
     orderId: "order-7",
     to: host,
-    quantity: 25,
+    quantity: 30,
     frontUrl: "https://media.example/card.pdf",
     ...over,
   };
@@ -47,7 +47,7 @@ test("createOrder: POST /v4/orders with X-API-KEY, one shipping address, file it
   assert.equal(body.orderReferenceId, "order-7");
   assert.equal(body.currency, "USD");
   assert.deepEqual(body.items, [
-    { itemReferenceId: "order-7-cards", productUid: "cards_pf_5x7_flat_env", quantity: 25, files: [{ type: "default", url: "https://media.example/card.pdf" }] },
+    { itemReferenceId: "order-7-cards", productUid: "cards_pf_5x7_flat_env", quantity: 3, files: [{ type: "default", url: "https://media.example/card.pdf" }] },
   ]);
   assert.deepEqual(body.shippingAddress, {
     firstName: "Hana",
@@ -119,13 +119,13 @@ test("getQuote: POST /orders:quote, products + cheapest shipping in cents", asyn
     testMode: false,
     mode: "ship_to_host",
     country: "US",
-    quantity: 25,
+    quantity: 30,
     to: host,
     orderId: "order-7",
   });
   assert.equal(m.calls[0]!.url, "https://order.gelatoapis.com/v4/orders:quote");
   const body = JSON.parse(String(m.calls[0]!.init.body));
-  assert.equal(body.products[0].quantity, 25);
+  assert.equal(body.products[0].quantity, 3); // 30 cards = 3 packs of 10
   assert.equal(body.products[0].productUid, "cards_pf_5x7_flat_env");
   assert.equal(body.recipient.postCode, "78701");
   assert.equal(q.costCents, 2150 + 510);
@@ -133,6 +133,39 @@ test("getQuote: POST /orders:quote, products + cheapest shipping in cents", asyn
   assert.equal(q.maxDays, 7);
   assert.equal(q.shipmentMethodUid, "standard");
   assert.equal(q.estimated, false);
+});
+
+test("packs of 10: cards -> Gelato packs, anything else is permanent", () => {
+  assert.equal(gelatoPacks(10), 1);
+  assert.equal(gelatoPacks(20), 2);
+  assert.equal(gelatoPacks(2000), 200);
+  for (const n of [0, 5, 9, 15, 25, 10.5, NaN]) {
+    assert.throws(() => gelatoPacks(n), (e: unknown) => e instanceof PrintProviderError && e.kind === "permanent");
+  }
+});
+
+test("createOrder and getQuote refuse a card count that is not whole packs, no HTTP call", async () => {
+  const m = mockFetch([]);
+  const g = createGelatoProvider({ fetch: m.fetch, env });
+  await assert.rejects(g.createOrder(req({ quantity: 25 })), PrintProviderError);
+  await assert.rejects(g.getQuote({ testMode: false, mode: "ship_to_host", country: "US", quantity: 15, to: host }), PrintProviderError);
+  assert.equal(m.calls.length, 0);
+});
+
+test("pack cost: GELATO_PACK_COST_CENTS, default 584; estimate = packs x pack cost", () => {
+  assert.equal(gelatoPackCostCents(undefined), 584);
+  assert.equal(gelatoPackCostCents("600"), 600);
+  for (const bad of ["", "abc", "0", "-5", "5.5", "1000000"]) assert.equal(gelatoPackCostCents(bad), 584);
+  const e = gelatoEstimate(20, {});
+  assert.equal(e.costCents, 1168); // $11.68 for 2 packs, before shipping
+  assert.equal(e.estimated, true);
+  assert.equal(gelatoEstimate(10, { GELATO_PACK_COST_CENTS: "700" }).costCents, 700);
+});
+
+test("getQuote: without a product price, packs x pack cost + shipping", async () => {
+  const m = mockFetch([json(200, { quotes: [{ products: [], shipmentMethods: [{ shipmentMethodUid: "std", price: 4, currency: "USD", minDeliveryDays: 3, maxDeliveryDays: 5 }] }] })]);
+  const q = await createGelatoProvider({ fetch: m.fetch, env }).getQuote({ testMode: false, mode: "ship_to_host", country: "US", quantity: 20, to: host });
+  assert.equal(q.costCents, 2 * 584 + 400);
 });
 
 test("getQuote refuses a non-USD quote, no quote, and mail_to_guests", async () => {

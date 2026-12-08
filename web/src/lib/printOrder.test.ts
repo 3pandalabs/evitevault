@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deliveryWindowText, dollars, printArtSize, printCardParts, shortDay } from "./printOrder";
+import { deliveryWindowText, dollars, printArtSize, printCardParts, shortDay, snapCardCount } from "./printOrder";
 import type { Template } from "./api/host";
 import { resolveCardDesign } from "./card/spec";
 
@@ -61,5 +61,21 @@ describe("formatting", () => {
     expect(shortDay("2026-12-14")).toBe("Dec 14");
     expect(deliveryWindowText("2026-12-14", "2026-12-16")).toBe("Arrives Dec 14 to Dec 16");
     expect(deliveryWindowText("2026-12-14", "2026-12-14")).toBe("Arrives around Dec 14");
+  });
+});
+
+describe("snapCardCount", () => {
+  it("keeps ship-to-host in packs of 10, at least 10, at most 2000", () => {
+    expect(snapCardCount(10, 10, 10)).toBe(10);
+    expect(snapCardCount(20, 10, 10)).toBe(20);
+    expect(snapCardCount(14, 10, 10)).toBe(10);
+    expect(snapCardCount(15, 10, 10)).toBe(20);
+    expect(snapCardCount(3, 10, 10)).toBe(10);
+    expect(snapCardCount(0, 10, 10)).toBe(10);
+    expect(snapCardCount(NaN, 10, 10)).toBe(10);
+    expect(snapCardCount(5000, 10, 10)).toBe(2000);
+  });
+  it("step 1 leaves whole numbers alone", () => {
+    expect(snapCardCount(7, 1, 1)).toBe(7);
   });
 });

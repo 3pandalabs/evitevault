@@ -5,8 +5,10 @@ Hosts can order their invitation on paper. Two ways:
 - **Mail to each guest:** a 6x9 postcard to every guest with a US mailing
   address. Card design on the front; address, host message and a small RsvpVault
   mark on the back. Provider: **Lob**. Price $2.49 a postcard.
-- **Ship to me:** a box of 5x7 flat cards with envelopes, sent to the host.
-  Minimum 10. Provider: **Gelato**. Price $1.99 a card.
+- **Ship to me:** a box of 5x7 flat cards with envelopes, sent to the host,
+  printed on both sides (invitation on the front, host message and a small
+  RsvpVault mark on the back). Sold in **packs of 10** (10, 20, 30...).
+  Provider: **Gelato**. Price $1.99 a card ($19.90 a pack).
 
 Prices include tax (we absorb sales tax for now). Print is an add-on: RSVPs and
 the digital invite are never behind a payment.
@@ -25,7 +27,8 @@ Plan and decisions: `infra/plans/printed-cards.md`. Routes: `api/ROUTES.md`
    (`web/src/app/dashboard/events/[eventId]/print-order.tsx`).
 2. The browser draws the card at print size (300 DPI, 0.125" bleed) and uploads
    a PNG to R2.
-3. Checkout: the API turns the PNG into PDFs (front, and the postcard back),
+3. Checkout: the API turns the PNG into PDFs (Lob: front + postcard back, two
+   files; Gelato: ONE 2-page PDF, page 1 front, page 2 card back),
    saves a copy of each guest's address, creates a `pending_payment` order and a
    Stripe Checkout session with `metadata.kind=print`.
 4. Stripe's signed webhook marks the order `paid`. **Nothing goes to a printer
@@ -46,12 +49,12 @@ delivered`, plus `failed`, `cancelled`, `returned`, `refund_needed`.
 |---|---|
 | `api/src/lib/print/providers/types.ts` | `PrintProvider` interface (`getQuote`, `createOrder`, `getOrderStatus`, `cancelOrder`, `parseWebhook`), shared types and `PrintProviderError` (transient or permanent) |
 | `api/src/lib/print/providers/lob.ts` | Lob: one 6x9 First Class postcard per guest, US address check, signed webhooks |
-| `api/src/lib/print/providers/gelato.ts` | Gelato: one order of 5x7 cards to the host, draft orders in test mode, token webhooks |
+| `api/src/lib/print/providers/gelato.ts` | Gelato: one order of 5x7 card packs to the host (cards / 10 = packs), draft orders in test mode, token webhooks |
 | `api/src/lib/print/providers/http.ts` | Shared JSON fetch with error classing |
 | `api/src/lib/print/select.ts` | Country + delivery mode → provider, behind the feature flags |
 | `api/src/lib/print/policy.ts` | Prices, minimums, cutoffs, delivery windows, status moves |
 | `api/src/lib/print/orderPolicy.ts` | Stripe routing (`routePrintEvent`), per-guest roll-up, retries, cancel rules, send dates |
-| `api/src/lib/print/pdf.ts` | PNG → print PDF with trim and bleed boxes (pdf-lib); postcard back |
+| `api/src/lib/print/pdf.ts` | PNG → print PDF with trim and bleed boxes (pdf-lib); postcard back; 5x7 card back (`buildCardBackPdf5x7`); 2-page front + back file (`buildTwoSidedPdf`) |
 | `api/src/lib/print/address.ts` | US address validation |
 | `api/src/lib/print/access.ts` | Who sees printing (`PRINT_US` + admin role from the database); provider instances |
 | `api/src/lib/print/store.ts` | Database writes, host emails, admin alert |
@@ -78,9 +81,10 @@ All optional: the API starts without any of them, and printing stays off.
 | `LOB_POSTCARD_COST_CENTS` | What Lob charges us per 6x9 postcard, for margin numbers | `103` |
 | `GELATO_API_KEY` | Gelato API key (header `X-API-KEY`). Same key for test (draft) and real orders | none |
 | `GELATO_WEBHOOK_TOKEN` | Secret token at the end of the Gelato webhook URL (Gelato does not sign webhooks) | none (webhooks refused) |
-| `GELATO_PRODUCT_UID_5X7` | Gelato product UID for the 5x7 flat card with envelope | none (Gelato orders fail) |
+| `GELATO_PRODUCT_UID_5X7` | Gelato product UID: the pack of 10 two-sided 5R cards with envelopes (see "Gelato product" below). Env only, no default in code | none (Gelato orders fail) |
+| `GELATO_PACK_COST_CENTS` | What Gelato charges us per pack of 10 before shipping, for margin numbers (a live quote's product price wins when it has one; shipping comes from the quote) | `584` |
 | `PRINT_PRICE_MAIL_CENTS` | Price per mailed postcard, tax included (50–10000, else default) | `249` |
-| `PRINT_PRICE_SHIP_CENTS` | Price per shipped card, tax included (50–10000, else default) | `199` |
+| `PRINT_PRICE_SHIP_CENTS` | Price per shipped card, tax included (50–10000, else default). Cards are sold in packs of 10 | `199` |
 | `PRINT_CUTOFF_MAIL_DAYS` | Mailed postcards must arrive this many days before the event, else the order is blocked (0–90) | `7` |
 | `PRINT_CUTOFF_SHIP_DAYS` | Same for cards shipped to the host (0–90) | `5` |
 | `PRINT_ALERT_EMAIL` | Where "PRINT ORDER FAILED, REFUND NEEDED" goes | `NEW_USER_ALERT_EMAIL`, else 3pandas@3pandalabs.com |
@@ -113,12 +117,35 @@ Debugger in Lob's webhook page.
    `GELATO_WEBHOOK_TOKEN`. In Gelato's webhook settings add the URL
    `https://api.rsvpvault.3pandalabs.com/webhooks/gelato/<token>` for order
    status events. The token is hidden in our logs.
-4. Find the product UID for a **5x7 flat card with envelope** (in Gelato's
-   product catalog, or with the Product API: list catalogs, then search the
-   cards catalog for 5x7 / 127x178 mm, flat, with envelope). Put it in
-   `GELATO_PRODUCT_UID_5X7`. Check that the file size it wants matches ours
-   (5.25 x 7.25 in with bleed).
+4. Put the product UID (below) in `GELATO_PRODUCT_UID_5X7`.
 5. Set `PRINT_PROVIDER_GELATO=on` and redeploy the API.
+
+### Gelato product
+
+Chosen and checked against the live Gelato API with our key on 2026-12-07
+(catalog `cards-us`):
+
+```
+pack_of_cards_qt_10_pcs_pf_5r_upt_350-gsm-130lb-coated-silk_cl_4-4_ct_none_prt_none_sft_none_set_none_ver_ept_standard
+```
+
+- A **pack of 10** flat 5R (5 x 7 in) portrait cards, 350 gsm coated silk,
+  printed on **both sides** (`cl_4-4`), with 10 standard envelopes.
+- Gelato's order `quantity` counts **packs**, not cards. Hosts pick cards in
+  steps of 10 (`CARD_STEP` in `policy.ts`, checked by the API and the web
+  panel); the provider sends `cards / 10` (`gelatoPacks` in `gelato.ts`).
+- Price: US $5.84 a pack (quantity 1), $11.68 for 2, before shipping. We sell
+  at $1.99 a card = $19.90 a pack.
+- File size: Gelato's product dimensions are 133.4 x 182.4 mm including bleed;
+  5R trim is 127 x 178 mm. Our 5x7 file is 5.25 x 7.25 in = 133.35 x 184.15 mm
+  (trim 5 x 7 in = 127 x 177.8 mm, 0.125 in bleed). The widths match; Gelato's
+  height is 1.75 mm shorter (about 2.3 mm bleed top and bottom instead of our
+  3.2 mm). The trim is the same, so the web canvas is unchanged; the API crops
+  each page's MediaBox to 133.4 x 182.4 mm (capped at our 133.35 mm width),
+  centred, keeping the 5 x 7 in TrimBox (`GELATO_5X7_FILE_MM` in `pdf.ts`).
+- File: one **2-page PDF** (page 1 front, page 2 back) sent as
+  `files: [{type: "default", url}]`, per Gelato's docs for multi-page PDFs on
+  2-sided products.
 
 ## Test mode
 
@@ -182,8 +209,11 @@ Not built. What it needs:
 
 Check these with the real accounts before `PRINT_US=on`:
 
-- **Gelato:** the order search body (`orderReferenceIds`), the status names,
-  and the 5x7 + envelope product UID, its bleed and price.
+- **Gelato:** the order search body (`orderReferenceIds`), the status names;
+  that a 2-page PDF as `{type: "default"}` prints page 2 on the back of the
+  pack-of-10 product (no real or draft order placed yet); that the cropped
+  MediaBox (133.35 x 182.4 mm) is accepted without scaling; that the quote's
+  product price is per order line (all packs), as the code assumes.
 - **Lob:** that a **portrait** 6x9 front is accepted as is; `use_type:
   "operational"` for invitations; whether the webhook signature timestamp is in
   seconds or milliseconds (both are accepted for now); the

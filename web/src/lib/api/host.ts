@@ -1092,7 +1092,7 @@ export type PrintInfo = {
   today: string;
   modes: Record<
     PrintMode,
-    { available: boolean; reason: string | null; products: PrintProductId[]; unitCents: number; minCards: number; cutoffDays: number }
+    { available: boolean; reason: string | null; products: PrintProductId[]; unitCents: number; minCards: number; cardStep?: number; cutoffDays: number }
   >;
   guests: {
     ready: { id: string; name: string; city: string; region: string; verified: boolean }[];
@@ -1109,6 +1109,7 @@ export type PrintQuote = {
   quantity: number;
   sendDate: string;
   minCards: number;
+  cardStep?: number;
   unitCents?: number;
   retailCents?: number;
   totalCents?: number;
