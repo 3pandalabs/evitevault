@@ -140,6 +140,9 @@ test("lobPostcardStatus: deleted, none, delivered, returned", () => {
   assert.equal(lobPostcardStatus({ id: "x" }), "submitted");
   assert.equal(lobPostcardStatus({ id: "x", tracking_events: [{ name: "Mailed" }, { name: "Delivered" }] }), "delivered");
   assert.equal(lobPostcardStatus({ id: "x", tracking_events: [{ name: "Returned to Sender" }] }), "returned");
+  // Lob renders after the 200: a bad file shows up as status "failed".
+  assert.equal(lobPostcardStatus({ id: "x", status: "failed" }), "failed");
+  assert.equal(lobPostcardStatus({ id: "x", status: "rendered" }), "submitted");
 });
 
 test("getQuote: rate-card estimate, 4-6 business days, env override", async () => {
@@ -247,7 +250,7 @@ test("webhook: not configured without a secret", () => {
   assert.deepEqual(r, { ok: false, reason: "not_configured" });
 });
 
-test("webhook: event types map; returned_to_sender is flagged unverified; unknown is status null", () => {
+test("webhook: event types map (failed/rejected fail the piece); unknown is status null", () => {
   const lob = createLobProvider({ env });
   const cases: [string, string | null, boolean][] = [
     ["postcard.in_transit", "in_transit", false],
@@ -255,7 +258,9 @@ test("webhook: event types map; returned_to_sender is flagged unverified; unknow
     ["postcard.processed_for_delivery", "in_transit", false],
     ["postcard.re-routed", "in_transit", false],
     ["postcard.delivered", "delivered", false],
-    ["postcard.returned_to_sender", "returned", true],
+    ["postcard.returned_to_sender", "returned", false],
+    ["postcard.failed", "failed", false],
+    ["postcard.rejected", "failed", false],
     ["postcard.rendered_pdf", null, false],
     ["postcard.something_new", null, false],
   ];

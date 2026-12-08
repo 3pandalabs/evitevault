@@ -8,7 +8,7 @@
 //
 // PDF units are points: 1in = 72pt. Origin is bottom-left.
 
-import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
+import { PDFDocument, StandardFonts, degrees, rgb, type PDFFont } from "pdf-lib";
 import {
   PRINT_BLEED_IN,
   PRINT_DPI,
@@ -67,6 +67,41 @@ export async function buildCardPdf(png: Uint8Array, product: PrintProduct): Prom
   const page = doc.addPage([sizeIn.width * PT_PER_IN, sizeIn.height * PT_PER_IN]);
   const image = await doc.embedPng(png);
   page.drawImage(image, { x: 0, y: 0, width: page.getWidth(), height: page.getHeight() });
+  setPrintBoxes(page, sizeIn);
+  return doc.save();
+}
+
+/**
+ * The 6x9 postcard FRONT for Lob, always landscape (666 x 450pt). Lob
+ * renders only landscape 6x9 pages: a portrait page fails after create with
+ * "We cannot render rotated pages. Page 1 is rotated" (live TEST-key check,
+ * 2026-12-07), and a /Rotate entry is refused the same way. So a portrait
+ * design ("print-6x9") is drawn turned 90 degrees clockwise on a landscape
+ * page (the top of the design at the right edge); a landscape design is
+ * buildCardPdf as is. Same PNG size check as buildCardPdf.
+ */
+export async function buildPostcardFrontPdf(png: Uint8Array, product: PrintProduct): Promise<Uint8Array> {
+  if (product === "print-6x9-landscape") return buildCardPdf(png, product);
+  if (product !== "print-6x9") throw new Error("print_front_unsupported_product");
+  const want = expectedPngSize(product);
+  const got = pngSize(png);
+  if (got.width !== want.width || got.height !== want.height) throw new Error("print_png_wrong_size");
+
+  const sizeIn = bleedSizeIn("print-6x9-landscape");
+  const doc = await PDFDocument.create();
+  doc.setTitle("RsvpVault postcard");
+  doc.setProducer("RsvpVault");
+  const page = doc.addPage([sizeIn.width * PT_PER_IN, sizeIn.height * PT_PER_IN]);
+  const image = await doc.embedPng(png);
+  // Rotating -90deg about (x, y) maps the image's (w, h) box to
+  // [x, x + h] x [y - w, y]: with y = page height it fills the page exactly.
+  page.drawImage(image, {
+    x: 0,
+    y: page.getHeight(),
+    width: page.getHeight(),
+    height: page.getWidth(),
+    rotate: degrees(-90),
+  });
   setPrintBoxes(page, sizeIn);
   return doc.save();
 }

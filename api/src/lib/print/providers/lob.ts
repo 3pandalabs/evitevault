@@ -38,14 +38,20 @@ export const LOB_MAX_DAYS = 6;
 export const LOB_WEBHOOK_TOLERANCE_MS = 5 * 60 * 1000;
 
 /**
- * Lob event type -> normalized status. `returned_to_sender` is NOT confirmed
- * in Lob's docs (see the plan's "Not verified"): it is mapped, and flagged
- * unverified on the event.
+ * Lob event type -> normalized status. Checked against GET /v1/event_types
+ * with the test key (2026-12-07): every postcard.* type there is listed here
+ * except billed, viewed, international_exit and informed_delivery.*, which
+ * move nothing. `postcard.failed` / `postcard.rejected` come AFTER a 200 on
+ * create (Lob renders asynchronously: a bad file is only found then), so they
+ * must fail the piece. There is no `postcard.mailed` type in that list; it is
+ * kept in case Lob sends it (the GET's "Mailed" tracking event still counts).
  */
 export const LOB_EVENT_STATUS: Record<string, ProviderStatus | null> = {
   "postcard.created": "submitted",
   "postcard.rendered_pdf": null,
   "postcard.rendered_thumbnails": null,
+  "postcard.failed": "failed",
+  "postcard.rejected": "failed",
   "postcard.deleted": "cancelled",
   "postcard.mailed": "mailed",
   "postcard.in_transit": "in_transit",
@@ -55,7 +61,6 @@ export const LOB_EVENT_STATUS: Record<string, ProviderStatus | null> = {
   "postcard.delivered": "delivered",
   "postcard.returned_to_sender": "returned",
 };
-const UNVERIFIED_LOB_EVENTS = new Set(["postcard.returned_to_sender"]);
 
 /** Tracking event names on GET /postcards/{id} (title case) -> status. */
 const LOB_TRACKING_STATUS: Record<string, ProviderStatus> = {
@@ -115,6 +120,8 @@ export function lobPostcardBody(req: CreateOrderRequest): Record<string, unknown
 
 type LobPostcard = {
   id: string;
+  /** processed -> rendered, or failed (bad file; reason in failure_reason). */
+  status?: string | null;
   send_date?: string | null;
   expected_delivery_date?: string | null;
   deleted?: boolean;
@@ -271,6 +278,7 @@ export function lobPieceCostCents(override: string | undefined): number {
 
 export function lobPostcardStatus(p: LobPostcard): ProviderStatus {
   if (p.deleted) return "cancelled";
+  if ((p.status ?? "").toLowerCase() === "failed") return "failed";
   const events = p.tracking_events ?? [];
   let status: ProviderStatus = "submitted";
   for (const e of events) {
@@ -323,6 +331,6 @@ export function parseLobEvent(rawBody: string): NormalizedEvent | null {
     eventType: type,
     status: LOB_EVENT_STATUS[type] ?? null,
     occurredAt: at && !Number.isNaN(at.getTime()) ? at : null,
-    unverifiedMapping: UNVERIFIED_LOB_EVENTS.has(type),
+    unverifiedMapping: false,
   };
 }

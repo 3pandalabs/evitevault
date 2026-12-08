@@ -29,7 +29,14 @@ import {
   sendDateProblem,
   splitGuestsByAddress,
 } from "../lib/print/orderPolicy.js";
-import { buildCardBackPdf5x7, buildCardPdf, buildPostcardBackPdf, buildTwoSidedPdf, GELATO_5X7_FILE_MM } from "../lib/print/pdf.js";
+import {
+  buildCardBackPdf5x7,
+  buildCardPdf,
+  buildPostcardBackPdf,
+  buildPostcardFrontPdf,
+  buildTwoSidedPdf,
+  GELATO_5X7_FILE_MM,
+} from "../lib/print/pdf.js";
 import { gelatoEstimate } from "../lib/print/providers/gelato.js";
 import {
   CARD_STEP,
@@ -455,12 +462,14 @@ export async function printRoutes(app: FastifyInstance) {
         defaultBackMessage({ title: event.title, whenLine: whenLine(event), rsvpUrl: `${env.WEB_ORIGIN}/e/${event.slug}` });
       try {
         const png = await getObjectBytes(body.artworkKey);
-        const front = await buildCardPdf(new Uint8Array(png), body.product as PrintProduct);
         if (body.mode === "ship_to_host") {
+          const front = await buildCardPdf(new Uint8Array(png), body.product as PrintProduct);
           const back = await buildCardBackPdf5x7({ message });
           const twoSided = await buildTwoSidedPdf(front, back, { cropToMm: GELATO_5X7_FILE_MM });
           await putObject(frontKey, Buffer.from(twoSided), "application/pdf");
         } else {
+          // Lob renders only landscape 6x9 pages: a portrait design is turned on the page.
+          const front = await buildPostcardFrontPdf(new Uint8Array(png), body.product as PrintProduct);
           await putObject(frontKey, Buffer.from(front), "application/pdf");
         }
         if (backKey) {
