@@ -51,7 +51,7 @@ describe("festiveSet", () => {
       const set = festiveSet(s);
       const paths = [set.video.src, set.video.poster, ...set.cards.flatMap((c) => (c.img ? [c.img] : []))];
       for (const p of paths) {
-        expect(p.startsWith("/video-invites/") || p.startsWith("/animated-bg/")).toBe(true);
+        expect(p.startsWith("/video-invites/") || p.startsWith("/festival-cards/") || p.startsWith("/animated-bg/")).toBe(true);
         expect(existsSync(join(pub, p)), p).toBe(true);
       }
       // A card without a still must still have a look.

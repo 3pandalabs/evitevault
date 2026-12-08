@@ -3,8 +3,10 @@
 // prerendered, so the visitor's browser re-checks the date on load (see
 // app/home-festive.tsx) and swaps sets if the build-time answer is stale.
 //
-// Only our own media: panda stills/clips in /video-invites and the scenic
-// poster frames in /animated-bg. Never stock or external images.
+// Only our own media: panda stills/clips in /video-invites, the Muse festival
+// cards in /festival-cards (2026-12-08, 600x840 JPG; the title is painted at
+// the top, so they are pinned to the top of the tile) and the scenic poster
+// frames in /animated-bg. Never stock or external images.
 
 export type HomeSeason = "winter" | "everyday";
 
@@ -72,6 +74,8 @@ const ALL_YEAR: GreetingCard[] = [
   {
     label: "Eid",
     note: "Eid Mubarak",
+    img: "/festival-cards/eid.jpg",
+    pos: "50% 0%",
     emoji: "🌙",
     tone: "from-emerald-700 via-teal-800 to-indigo-900",
     allYear: true,
@@ -103,14 +107,16 @@ const SETS: Record<HomeSeason, FestiveSet> = {
       {
         label: "Hanukkah",
         note: "Happy Hanukkah",
-        img: "/animated-bg/newyear/sparklers-glitter.jpg",
+        img: "/festival-cards/hanukkah.jpg",
+        pos: "50% 0%",
         emoji: "🕎",
         href: QUICK,
       },
       {
         label: "Kwanzaa",
         note: "Joyous Kwanzaa",
-        img: "/animated-bg/christmas/lantern-snow.jpg",
+        img: "/festival-cards/kwanzaa.jpg",
+        pos: "50% 0%",
         emoji: "🕯️",
         href: QUICK,
       },
