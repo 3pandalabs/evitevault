@@ -25,7 +25,9 @@ import Link from "next/link";
 import { GradientBackdrop } from "@/components/GradientBackdrop";
 import { Wordmark } from "@/components/Wordmark";
 import { geistSans, instrumentSerif } from "@/lib/fonts";
+import { homeSeason } from "@/lib/homeSeason";
 import { SITE_URL } from "@/lib/site";
+import { FestiveBand } from "./home-festive";
 import "./home.css";
 
 // Set here rather than in the root layout: a canonical belongs to one page, and
@@ -277,6 +279,12 @@ export default function HomePage() {
             </div>
           </div>
         </section>
+
+        {/* ---------- Festive band + festival greetings (date-driven) ---------- */}
+        {/* The season is decided at build time for the prerendered HTML and
+            re-checked in the visitor's browser (home-festive.tsx), so the
+            winter set switches off by itself without a deploy. */}
+        <FestiveBand initial={homeSeason(new Date())} />
 
         {/* ---------- Before / during / after ---------- */}
         <section className="mx-auto w-full max-w-6xl px-6 py-24">
