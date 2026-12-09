@@ -101,7 +101,7 @@ export default function GreetingsPage() {
                 My contacts
               </Button>
             </Link>
-            <Link href="/dashboard/greetings/new">
+            <Link href="/dashboard/greetings/new?holiday=1">
               <Button variant="outline" className="min-h-11 rounded-full bg-white">
                 <Plus className="size-4" />
                 Make a holiday card

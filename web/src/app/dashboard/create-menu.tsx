@@ -1,10 +1,11 @@
 "use client";
 
-import { BookUser, CalendarDays, ChevronDown, Mail, Plus, Video } from "lucide-react";
+import { BookUser, CalendarDays, ChevronDown, Mail, Plus, Printer, Video } from "lucide-react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
+import { useInAndroidApp } from "@/lib/appPayments";
 import { cn } from "@/lib/utils";
 import { CREATE_BUTTON, HUES, INK, KIND_HUE, PRESS, PRESS_TILT, STICKER, type Hue } from "./palette";
 import { useMe } from "./me-context";
@@ -75,6 +76,16 @@ const YOUR_LISTS: { href: string; label: string; icon: LucideIcon; hue: Hue; pri
   { href: "/dashboard/contacts", label: "My contacts", icon: BookUser, hue: KIND_HUE.greeting, printOnly: true },
 ];
 
+// Holiday cards: a greeting card mailed as printed postcards. Only in the
+// Create menu (not the home tiles), only while printing is on for the account,
+// never in the Android app (a purchase). `?holiday=1` makes the new-greeting
+// page land on "Mail as printed cards" after saving.
+const HOLIDAY_OPTION = {
+  href: "/dashboard/greetings/new?holiday=1",
+  title: "Holiday card",
+  body: "Design a card, we print it and mail it to your contacts.",
+};
+
 /** Paths that light up the Create tab: making something or one of its lists. */
 const CREATE_PATHS = YOUR_LISTS.map((l) => l.href);
 
@@ -88,6 +99,8 @@ const CREATE_PATHS = YOUR_LISTS.map((l) => l.href);
 export function CreateMenu() {
   const pathname = usePathname() ?? "";
   const printCards = Boolean(useMe()?.features?.printCards);
+  const inApp = useInAndroidApp();
+  const holiday = printCards && !inApp;
   // Remembers the page it was opened on, so moving to another page (a link
   // here, or the browser's back button) closes it without an effect.
   const [openOn, setOpenOn] = useState<string | null>(null);
@@ -138,39 +151,62 @@ export function CreateMenu() {
           role="menu"
           className={cn(
             STICKER,
-            "rv-pop z-40 max-h-[70vh] space-y-1.5 overflow-y-auto p-2 max-md:fixed max-md:inset-x-4 max-md:top-[115px] md:absolute md:left-0 md:mt-2 md:w-80",
+            "rv-pop z-40 max-h-[75vh] overflow-y-auto p-2 max-md:fixed max-md:inset-x-4 max-md:top-[115px] md:absolute md:left-0 md:mt-2 md:grid md:w-[40rem] md:grid-cols-[3fr_2fr] md:gap-2",
           )}
         >
-          {CREATE_OPTIONS.map((o) => (
-            <Link
-              key={o.href}
-              href={o.href}
-              role="menuitem"
-              onClick={() => setOpen(false)}
-              className={cn("flex min-h-11 items-center gap-3 rounded-xl border-2 border-transparent px-2 py-2 hover:border-zinc-300", HUES[o.hue].card)}
-            >
-              <o.art className="h-12 w-14 shrink-0" />
-              <span className="min-w-0">
-                <span className="block text-sm font-bold text-zinc-900">New {o.title.toLowerCase()}</span>
-                <span className="block text-xs text-zinc-700">{o.body}</span>
-              </span>
-            </Link>
-          ))}
-          <div className="mx-2 border-t border-zinc-200 pt-1.5 text-xs font-semibold uppercase tracking-wide text-zinc-600">
-            Yours
+          {/* Expanded menu (2026-12-08): New on the left, Yours on the right
+              from md; stacked on phones. */}
+          <div className="space-y-1.5">
+            <div className="px-2 pt-1 text-xs font-semibold uppercase tracking-wide text-zinc-600">New</div>
+            {CREATE_OPTIONS.map((o) => (
+              <Link
+                key={o.href}
+                href={o.href}
+                role="menuitem"
+                onClick={() => setOpen(false)}
+                className={cn("flex min-h-11 items-center gap-3 rounded-xl border-2 border-transparent px-2 py-2 hover:border-zinc-300", HUES[o.hue].card)}
+              >
+                <o.art className="h-12 w-14 shrink-0" />
+                <span className="min-w-0">
+                  <span className="block text-sm font-bold text-zinc-900">{o.title}</span>
+                  <span className="block text-xs text-zinc-700">{o.body}</span>
+                </span>
+              </Link>
+            ))}
+            {holiday ? (
+              <Link
+                href={HOLIDAY_OPTION.href}
+                role="menuitem"
+                onClick={() => setOpen(false)}
+                className={cn("flex min-h-11 items-center gap-3 rounded-xl border-2 border-transparent px-2 py-2 hover:border-zinc-300", HUES.rose.card)}
+              >
+                <span className="flex h-12 w-14 shrink-0 items-center justify-center">
+                  <span className="flex size-10 items-center justify-center rounded-xl border-2 border-zinc-900 bg-white">
+                    <Printer className="size-5 text-rose-600" aria-hidden />
+                  </span>
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-bold text-zinc-900">{HOLIDAY_OPTION.title}</span>
+                  <span className="block text-xs text-zinc-700">{HOLIDAY_OPTION.body}</span>
+                </span>
+              </Link>
+            ) : null}
           </div>
-          {YOUR_LISTS.filter((l) => !l.printOnly || printCards).map((l) => (
-            <Link
-              key={l.href}
-              href={l.href}
-              role="menuitem"
-              onClick={() => setOpen(false)}
-              className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-zinc-800 hover:bg-zinc-100"
-            >
-              <l.icon className={cn("size-4", HUES[l.hue].icon)} aria-hidden />
-              {l.label}
-            </Link>
-          ))}
+          <div className="mt-2 space-y-1 border-t border-zinc-200 pt-2 md:mt-0 md:rounded-xl md:border-t-0 md:bg-zinc-50 md:p-1.5">
+            <div className="px-2 pt-1 text-xs font-semibold uppercase tracking-wide text-zinc-600">Yours</div>
+            {YOUR_LISTS.filter((l) => !l.printOnly || printCards).map((l) => (
+              <Link
+                key={l.href}
+                href={l.href}
+                role="menuitem"
+                onClick={() => setOpen(false)}
+                className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-zinc-800 hover:bg-white"
+              >
+                <l.icon className={cn("size-4", HUES[l.hue].icon)} aria-hidden />
+                {l.label}
+              </Link>
+            ))}
+          </div>
         </div>
       ) : null}
     </div>
