@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AppSourceMarker } from "@/components/AppSourceMarker";
 import { FollowUs } from "@/components/FollowUs";
+import { PandaHelper } from "@/components/PandaHelper";
 import "./globals.css";
 import { SITE_URL } from "@/lib/site";
 
@@ -87,6 +88,7 @@ export default function RootLayout({
             <p className="mt-1 text-xs text-slate-400">Built by pandas. Loved by people.</p>
           </div>
         </footer>
+        <PandaHelper />
         {/* Cloudflare Web Analytics (privacy-friendly RUM: page views + Core Web
             Vitals, no cookies). Inert until NEXT_PUBLIC_CF_BEACON_TOKEN is set —
             create the site at dash.cloudflare.com → Web Analytics and paste its

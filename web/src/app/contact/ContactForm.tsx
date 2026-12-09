@@ -1,8 +1,9 @@
 "use client";
 
 import { CheckCircle2, Loader2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { SUPPORT_EMAIL } from "@/components/LegalPage";
+import { onContactQuestion } from "@/lib/help/question";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { ApiError, sendContact } from "@/lib/api/browser";
@@ -18,6 +19,9 @@ export function ContactForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<React.ReactNode>(null);
   const [sent, setSent] = useState(false);
+
+  // A question handed over from the panda helper prefills the message box.
+  useEffect(() => onContactQuestion(setMessage), []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
