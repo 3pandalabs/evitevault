@@ -1,12 +1,13 @@
 "use client";
 
-import { CalendarDays, ChevronDown, Mail, Plus, Video } from "lucide-react";
+import { BookUser, CalendarDays, ChevronDown, Mail, Plus, Video } from "lucide-react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CREATE_BUTTON, HUES, INK, KIND_HUE, PRESS, PRESS_TILT, STICKER, type Hue } from "./palette";
+import { useMe } from "./me-context";
 import { GreetingArt, InvitationArt } from "./studio";
 
 // The two things a host can make. Shared by the header's "Create" menu and the
@@ -64,14 +65,18 @@ function VideoGreetingArt({ className }: { className?: string }) {
 // "Your things" lists, which left the top bar on 2026-12-08 (Anil: the bar is
 // Home, Quick share, Create, Contacts). They live under Create, below the
 // three "new" items, so no route lost its way in.
-const YOUR_LISTS: { href: string; label: string; icon: LucideIcon; hue: Hue }[] = [
+// Contacts (the holiday-card address book) left the top bar the same day: it
+// is a helper for mailing printed cards, not a place hosts go first. Shown
+// only while printing is on for the account (`features.printCards`).
+const YOUR_LISTS: { href: string; label: string; icon: LucideIcon; hue: Hue; printOnly?: boolean }[] = [
   { href: "/dashboard/events", label: "My invitations", icon: CalendarDays, hue: KIND_HUE.invitation },
   { href: "/dashboard/greetings", label: "My greeting cards", icon: Mail, hue: KIND_HUE.greeting },
   { href: "/dashboard/panda-video", label: "My video greetings", icon: Video, hue: "amber" },
+  { href: "/dashboard/contacts", label: "My contacts", icon: BookUser, hue: KIND_HUE.greeting, printOnly: true },
 ];
 
 /** Paths that light up the Create tab: making something or one of its lists. */
-const CREATE_PATHS = ["/dashboard/events", "/dashboard/greetings", "/dashboard/panda-video"];
+const CREATE_PATHS = YOUR_LISTS.map((l) => l.href);
 
 /**
  * Top-bar "Create" tab: a menu with the three things a host can make and,
@@ -82,6 +87,7 @@ const CREATE_PATHS = ["/dashboard/events", "/dashboard/greetings", "/dashboard/p
  */
 export function CreateMenu() {
   const pathname = usePathname() ?? "";
+  const printCards = Boolean(useMe()?.features?.printCards);
   // Remembers the page it was opened on, so moving to another page (a link
   // here, or the browser's back button) closes it without an effect.
   const [openOn, setOpenOn] = useState<string | null>(null);
@@ -153,7 +159,7 @@ export function CreateMenu() {
           <div className="mx-2 border-t border-zinc-200 pt-1.5 text-xs font-semibold uppercase tracking-wide text-zinc-600">
             Yours
           </div>
-          {YOUR_LISTS.map((l) => (
+          {YOUR_LISTS.filter((l) => !l.printOnly || printCards).map((l) => (
             <Link
               key={l.href}
               href={l.href}
