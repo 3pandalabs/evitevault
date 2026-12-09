@@ -110,10 +110,10 @@ faint static confetti on a rose-50→violet-50 wash.
 Keep the structure simple: optional features go in a collapsed `ExtraPanel`
 (`dashboard/extra-panel.tsx`, give it a `hue`), never a new always-open panel.
 The event page has five tabs (Overview, Invitation, Guests, Extras, Settings);
-old `?tab=` values map in `web/src/lib/eventTabs.ts` (tested). Top bar (2026-12-08, Anil): exactly Home, Quick share, Create, Contacts
-(Contacts only with `features.printCards`); Account sits by Sign out. Create
-(`dashboard/create-menu.tsx`) is a menu: the three "new" flows, then the
-"Yours" lists (invitations, greeting cards, video greetings). Don't add tabs.
+old `?tab=` values map in `web/src/lib/eventTabs.ts` (tested). Top bar (2026-12-08, Anil): exactly Home, Quick share, Create; Account sits
+by Sign out. Create (`dashboard/create-menu.tsx`) is a menu: the three "new"
+flows, then the "Yours" lists (invitations, greeting cards, video greetings,
+and contacts only with `features.printCards`). Don't add tabs.
 44px tap targets; no horizontal scroll at 360px (Android TWA; grid items need
 `min-w-0`). The guest page `/e/[slug]`, recipient greeting cards and the
 marketing home are NOT part of this look.

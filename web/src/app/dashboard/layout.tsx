@@ -1,6 +1,6 @@
 "use client";
 
-import { BookUser, CircleUserRound, House, Send } from "lucide-react";
+import { CircleUserRound, House, Send } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
@@ -97,14 +97,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   );
 }
 
-// Anil, 2026-12-08: Home, Quick share, Create, Contacts. Create is a menu
+// Anil, 2026-12-08: Home, Quick share, Create (Contacts moved into Create's
+// "Yours" list the same day). Create is a menu
 // (create-menu.tsx) holding the three "new" flows and the lists that used to
 // be tabs (Invitations, Greetings, Videos); Account moved next to Sign out.
 const NAV: { href: string; label: string; icon: typeof House; hue: Hue; match: string[]; printOnly?: boolean }[] = [
   { href: "/dashboard", label: "Home", icon: House, hue: KIND_HUE.invitation, match: ["/dashboard"] },
   { href: "/dashboard/quick", label: "Quick share", icon: Send, hue: "emerald", match: ["/dashboard/quick"] },
-  // Holiday cards: the address book, only while printing is on for the account (PRINT_US).
-  { href: "/dashboard/contacts", label: "Contacts", icon: BookUser, hue: KIND_HUE.greeting, match: ["/dashboard/contacts"], printOnly: true },
 ];
 
 function AccountLink() {
