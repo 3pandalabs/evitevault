@@ -3,14 +3,20 @@ import assert from "node:assert/strict";
 import { deflateSync } from "node:zlib";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import {
+  BUSINESS_CARD_STYLE,
   GELATO_5X7_FILE_MM,
   LOB_6X9_ADDRESS_ZONE_IN,
+  buildBusinessCardPdf,
   buildCardBackPdf5x7,
   buildCardPdf,
   buildPostcardBackPdf,
   buildPostcardFrontPdf,
   buildTwoSidedPdf,
+  businessCardSizeIn,
   expectedPngSize,
+  fitInBox,
+  fitLine,
+  logoKind,
   pngSize,
   postcardMessageBoxIn,
   printableText,
@@ -18,6 +24,7 @@ import {
   wrapLines,
 } from "./pdf.js";
 import { PRINT_PRODUCTS } from "../theme.js";
+import { BUSINESS_CARD_TEMPLATES } from "./businessCard.js";
 
 // A real (tiny-to-encode) PNG: solid colour, 8-bit RGB, one zlib stream.
 function crc32(buf: Uint8Array): number {
@@ -199,4 +206,86 @@ test("two-sided without crop keeps both pages at full size; refuses multi-page i
   for (const p of doc.getPages()) assert.deepEqual([p.getWidth(), p.getHeight()], [378, 522]);
   const two = await buildTwoSidedPdf(back, back);
   await assert.rejects(buildTwoSidedPdf(two, back), /print_pdf_not_single_page/);
+});
+
+// --- Business cards (admin only) --------------------------------------------
+
+const CARD = {
+  name: "Prachi Bhatnagar",
+  title: "Co-founder",
+  company: "3PandaLabs",
+  email: "3pandas@3pandalabs.com",
+  phone: "+1 (332) 316-8453",
+  website: "3pandalabs.com",
+  addressLine: "",
+  template: "classic" as const,
+};
+
+test("business card: 2 pages (front, back) at 3.75 x 2.25in, 3.5 x 2in trim, for every template", async () => {
+  assert.deepEqual(businessCardSizeIn(), { width: 3.75, height: 2.25 });
+  for (const template of BUSINESS_CARD_TEMPLATES) {
+    const doc = await PDFDocument.load(await buildBusinessCardPdf({ ...CARD, template }));
+    assert.equal(doc.getPageCount(), 2, template);
+    for (const page of doc.getPages()) {
+      assert.equal(page.getWidth(), 270, template);
+      assert.equal(page.getHeight(), 162, template);
+      assert.deepEqual(page.getTrimBox(), { x: 9, y: 9, width: 252, height: 144 }, template);
+      assert.deepEqual(page.getBleedBox(), { x: 0, y: 0, width: 270, height: 162 }, template);
+      assert.equal(page.getRotation().angle, 0, template);
+    }
+  }
+});
+
+test("business card: a PNG logo is embedded on both templates' sides; bad logo bytes are refused", async () => {
+  const withLogo = await PDFDocument.load(await buildBusinessCardPdf(CARD, solidPng(300, 120)));
+  assert.equal(withLogo.getPageCount(), 2);
+  const without = await buildBusinessCardPdf(CARD);
+  assert.ok((await buildBusinessCardPdf(CARD, solidPng(300, 120))).length > without.length);
+  await assert.rejects(buildBusinessCardPdf(CARD, new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])), /business_card_logo_invalid/);
+  // A PNG signature with a broken body is refused the same way.
+  const broken = solidPng(10, 10).slice(0, 30);
+  await assert.rejects(buildBusinessCardPdf(CARD, broken), /business_card_logo_invalid/);
+});
+
+test("business card: long, empty-optional and non-Latin fields still build", async () => {
+  const doc = await PDFDocument.load(
+    await buildBusinessCardPdf({
+      ...CARD,
+      name: "Bartholomew Maximilian Featherstonehaugh-Cholmondeley",
+      title: "Chief Executive Officer and Head of Everything Else 🎉",
+      company: "नमस्ते Extraordinarily Long Company Name Incorporated",
+      phone: "",
+      website: "",
+      addressLine: "123 Very Long Street Name, Apartment 4567, Springfield, NY 10001",
+      template: "minimal",
+    }),
+  );
+  assert.equal(doc.getPageCount(), 2);
+});
+
+test("fitLine shrinks, then cuts with an ellipsis; logoKind and fitInBox", async () => {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const short = fitLine(font, "3pandalabs.com", 8, 5, 200);
+  assert.deepEqual(short, { text: "3pandalabs.com", size: 8 });
+  const shrunk = fitLine(font, "a".repeat(40), 10, 5, 120);
+  assert.ok(shrunk.size < 10 && shrunk.size >= 5);
+  assert.ok(font.widthOfTextAtSize(shrunk.text, shrunk.size) <= 120);
+  const cut = fitLine(font, "word ".repeat(80), 10, 6, 100);
+  assert.equal(cut.size, 6);
+  assert.ok(cut.text.endsWith("…"));
+  assert.ok(font.widthOfTextAtSize(cut.text, cut.size) <= 100);
+  assert.equal(logoKind(solidPng(2, 2)), "png");
+  assert.equal(logoKind(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0])), "jpg");
+  assert.equal(logoKind(new Uint8Array([0x47, 0x49, 0x46, 0x38, 0, 0, 0, 0, 0])), null);
+  assert.deepEqual(fitInBox(300, 100, 60, 60), { width: 60, height: 20 });
+  assert.deepEqual(fitInBox(100, 200, 60, 40), { width: 20, height: 40 });
+  assert.deepEqual(fitInBox(0, 10, 60, 40), { width: 0, height: 0 });
+});
+
+test("business card colours: every template has valid hex colours for both sides", () => {
+  for (const t of BUSINESS_CARD_TEMPLATES) {
+    const s = BUSINESS_CARD_STYLE[t];
+    for (const c of [...Object.values(s.front), ...Object.values(s.back)]) assert.match(c, /^#[0-9a-f]{6}$/);
+  }
 });

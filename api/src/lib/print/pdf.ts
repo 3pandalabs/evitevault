@@ -16,6 +16,7 @@ import {
   PRINT_TRIM_IN,
   type PrintProduct,
 } from "../theme.js";
+import { BUSINESS_CARD_TRIM_IN, businessCardLines, type BusinessCard, type BusinessCardTemplate } from "./businessCard.js";
 
 export const PT_PER_IN = 72;
 
@@ -359,5 +360,206 @@ export async function buildTwoSidedPdf(
       page.setBleedBox(x, y, w, h);
     }
   }
+  return doc.save();
+}
+
+// ---------------------------------------------------------------------------
+// Business cards (admin only, businessCard.ts): 3.5 x 2in, two-sided, Gelato
+// ---------------------------------------------------------------------------
+
+/**
+ * The business card file: 3.75 x 2.25in (the US 3.5 x 2in trim + 0.125in
+ * bleed), TrimBox at the trim. Gelato's BX product is 88.91 x 50.81mm trim
+ * (catalog business-cards, 2026-12-09); its bleed for this product is NOT
+ * published in the catalog API, so we use our usual 0.125in (3.175mm).
+ */
+export function businessCardSizeIn(): { width: number; height: number } {
+  return { width: BUSINESS_CARD_TRIM_IN.width + PRINT_BLEED_IN * 2, height: BUSINESS_CARD_TRIM_IN.height + PRINT_BLEED_IN * 2 };
+}
+
+/** Text and ink stay this far inside the TRIM (inches): cutting can drift ~1/16in. */
+export const BUSINESS_CARD_SAFE_IN = 0.125;
+
+/** The colours of each template (0..1 RGB). The web preview uses the same hex values. */
+export const BUSINESS_CARD_STYLE: Record<
+  BusinessCardTemplate,
+  { front: { bg: string; ink: string; muted: string; accent: string }; back: { bg: string; ink: string; muted: string } }
+> = {
+  classic: {
+    front: { bg: "#ffffff", ink: "#18181b", muted: "#52525b", accent: "#6d28d9" },
+    back: { bg: "#6d28d9", ink: "#ffffff", muted: "#ede9fe" },
+  },
+  bold: {
+    front: { bg: "#ffffff", ink: "#18181b", muted: "#52525b", accent: "#6d28d9" },
+    back: { bg: "#18181b", ink: "#ffffff", muted: "#c4b5fd" },
+  },
+  minimal: {
+    front: { bg: "#faf7f2", ink: "#1c1917", muted: "#57534e", accent: "#a8a29e" },
+    back: { bg: "#faf7f2", ink: "#1c1917", muted: "#57534e" },
+  },
+};
+
+function hex(c: string) {
+  const n = parseInt(c.slice(1), 16);
+  return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
+}
+
+/**
+ * One line at the largest size from maxSize down to minSize that fits
+ * maxWidth; still too wide at minSize = cut with an ellipsis. Text the font
+ * can't draw is dropped first.
+ */
+export function fitLine(font: PDFFont, raw: string, maxSize: number, minSize: number, maxWidth: number): { text: string; size: number } {
+  let text = printableText(font, raw).replace(/\n/g, " ");
+  let size = maxSize;
+  while (size > minSize && font.widthOfTextAtSize(text, size) > maxWidth) size -= 0.5;
+  if (font.widthOfTextAtSize(text, size) > maxWidth) {
+    while (text.length > 1 && font.widthOfTextAtSize(`${text}…`, size) > maxWidth) text = text.slice(0, -1);
+    text = `${text.trimEnd()}…`;
+  }
+  return { text, size };
+}
+
+/** The logo's image type from its first bytes (PNG or JPEG only; pdf-lib embeds nothing else). */
+export function logoKind(bytes: Uint8Array): "png" | "jpg" | null {
+  if (bytes.length > 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "png";
+  if (bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "jpg";
+  return null;
+}
+
+/** A w x h image scaled to fit inside a box, keeping its shape. */
+export function fitInBox(w: number, h: number, boxW: number, boxH: number): { width: number; height: number } {
+  if (w <= 0 || h <= 0) return { width: 0, height: 0 };
+  const k = Math.min(boxW / w, boxH / h);
+  return { width: w * k, height: h * k };
+}
+
+/**
+ * The two-sided business card for Gelato: ONE 2-page PDF, page 1 the front
+ * (the person: name, title, contact lines), page 2 the back (the brand: logo
+ * or company name, website). Text is vector (standard PDF fonts, Latin
+ * only); the optional logo is a PNG or JPEG. Template colours in
+ * BUSINESS_CARD_STYLE. Throws business_card_logo_invalid for other bytes.
+ */
+export async function buildBusinessCardPdf(card: BusinessCard, logo?: Uint8Array | null): Promise<Uint8Array> {
+  const sizeIn = businessCardSizeIn();
+  const doc = await PDFDocument.create();
+  doc.setTitle(`${card.company} business card (front, back)`);
+  doc.setProducer("RsvpVault");
+  const style = BUSINESS_CARD_STYLE[card.template];
+  const lines = businessCardLines(card);
+  const minimal = card.template === "minimal";
+  const fonts = {
+    head: await doc.embedFont(minimal ? StandardFonts.TimesRomanBold : StandardFonts.HelveticaBold),
+    sub: await doc.embedFont(minimal ? StandardFonts.TimesRomanItalic : StandardFonts.Helvetica),
+    body: await doc.embedFont(StandardFonts.Helvetica),
+    bold: await doc.embedFont(StandardFonts.HelveticaBold),
+  };
+  let image: Awaited<ReturnType<PDFDocument["embedPng"]>> | null = null;
+  if (logo && logo.length) {
+    const kind = logoKind(logo);
+    if (!kind) throw new Error("business_card_logo_invalid");
+    try {
+      image = kind === "png" ? await doc.embedPng(logo) : await doc.embedJpg(logo);
+    } catch {
+      throw new Error("business_card_logo_invalid");
+    }
+  }
+
+  const W = sizeIn.width * PT_PER_IN;
+  const H = sizeIn.height * PT_PER_IN;
+  const inset = (PRINT_BLEED_IN + BUSINESS_CARD_SAFE_IN) * PT_PER_IN; // 18pt from the file edge
+  const box = { x0: inset, y0: inset, x1: W - inset, y1: H - inset };
+  const page = (bg: string) => {
+    const p = doc.addPage([W, H]);
+    // Full bleed: the background runs to the file edge, past the trim.
+    p.drawRectangle({ x: 0, y: 0, width: W, height: H, color: hex(bg) });
+    setPrintBoxes(p, sizeIn);
+    return p;
+  };
+  const centred = (p: ReturnType<typeof page>, font: PDFFont, raw: string, max: number, min: number, y: number, color: string, width = box.x1 - box.x0) => {
+    const t = fitLine(font, raw, max, min, width);
+    if (!t.text) return;
+    p.drawText(t.text, { x: (W - font.widthOfTextAtSize(t.text, t.size)) / 2, y, size: t.size, font, color: hex(color) });
+  };
+
+  // --- Front: the person ---------------------------------------------------
+  const f = style.front;
+  const front = page(f.bg);
+  if (minimal) {
+    // Centred: name, title, a short rule, then the contact lines.
+    const contacts = lines.front.contacts;
+    const blockH = 16 + (lines.front.title ? 11 : 0) + 10 + contacts.length * 9.5;
+    let y = (H + blockH) / 2 - 14;
+    centred(front, fonts.head, lines.front.name, 15, 9, y, f.ink);
+    if (lines.front.title) {
+      y -= 12;
+      centred(front, fonts.sub, lines.front.title, 8.5, 6, y, f.muted);
+    }
+    y -= 9;
+    front.drawLine({ start: { x: W / 2 - 18, y }, end: { x: W / 2 + 18, y }, thickness: 0.6, color: hex(f.accent) });
+    for (const c of contacts) {
+      y -= 10;
+      centred(front, fonts.body, c, 7, 5.5, y, f.muted);
+    }
+  } else {
+    const bold = card.template === "bold";
+    let x0 = box.x0;
+    if (bold) {
+      // A full-bleed accent bar down the left edge.
+      const bar = (PRINT_BLEED_IN + 0.3) * PT_PER_IN;
+      front.drawRectangle({ x: 0, y: 0, width: bar, height: H, color: hex(f.accent) });
+      x0 = bar + 0.18 * PT_PER_IN;
+    }
+    const width = box.x1 - x0;
+    // Top: the logo (or the company name) at the left.
+    if (image && !bold) {
+      const s = fitInBox(image.width, image.height, 1.1 * PT_PER_IN, 0.3 * PT_PER_IN);
+      front.drawImage(image, { x: x0, y: box.y1 - s.height, width: s.width, height: s.height });
+    } else {
+      const t = fitLine(fonts.bold, lines.front.company, 8.5, 6, width);
+      front.drawText(t.text, { x: x0, y: box.y1 - t.size, size: t.size, font: fonts.bold, color: hex(f.accent) });
+    }
+    // Middle: name and title.
+    const name = fitLine(fonts.head, lines.front.name, bold ? 15 : 13.5, 8, width);
+    let y = box.y1 - 0.62 * PT_PER_IN;
+    front.drawText(name.text, { x: x0, y, size: name.size, font: fonts.head, color: hex(bold ? f.accent : f.ink) });
+    if (lines.front.title) {
+      const t = fitLine(fonts.sub, lines.front.title, 8, 6, width);
+      y -= t.size + 3;
+      front.drawText(t.text, { x: x0, y, size: t.size, font: fonts.sub, color: hex(f.muted) });
+    }
+    if (!bold) {
+      y -= 7;
+      front.drawLine({ start: { x: x0, y }, end: { x: x0 + 0.4 * PT_PER_IN, y }, thickness: 1, color: hex(f.accent) });
+    }
+    // Bottom: the contact lines, upwards from the safe edge.
+    const contacts = [...lines.front.contacts].reverse();
+    let cy = box.y0;
+    for (const c of contacts) {
+      const t = fitLine(fonts.body, c, 7, 5.5, width);
+      front.drawText(t.text, { x: x0, y: cy, size: t.size, font: fonts.body, color: hex(f.ink) });
+      cy += 9.5;
+    }
+  }
+
+  // --- Back: the brand -----------------------------------------------------
+  const b = style.back;
+  const back = page(b.bg);
+  const hasSite = Boolean(lines.back.website);
+  const midY = H / 2 + (hasSite ? 6 : 0);
+  if (image) {
+    const s = fitInBox(image.width, image.height, 1.6 * PT_PER_IN, 0.6 * PT_PER_IN);
+    const pad = minimal ? 0 : 6;
+    if (!minimal) {
+      // A white plate behind the logo: logos are made for light backgrounds.
+      back.drawRectangle({ x: (W - s.width) / 2 - pad, y: midY - s.height / 2 - pad, width: s.width + pad * 2, height: s.height + pad * 2, color: rgb(1, 1, 1) });
+    }
+    back.drawImage(image, { x: (W - s.width) / 2, y: midY - s.height / 2, width: s.width, height: s.height });
+  } else {
+    centred(back, fonts.head, lines.back.company, minimal ? 18 : 17, 9, midY - 6, b.ink);
+  }
+  if (hasSite) centred(back, fonts.body, lines.back.website, 7.5, 5.5, box.y0 + 4, b.muted);
+
   return doc.save();
 }

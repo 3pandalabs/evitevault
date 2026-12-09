@@ -1045,6 +1045,8 @@ export const printOrders = pgTable(
     // Ship to host: the host's address at checkout ({ name, line1, ... }).
     shipTo: jsonb("ship_to").$type<PrintAddressSnapshot>(),
     shipmentMethodUid: text("shipment_method_uid"),
+    // Business cards (source 'business_card', migration 0028): the card as printed.
+    businessCard: jsonb("business_card").$type<BusinessCardSnapshot>(),
     stripeSessionId: text("stripe_session_id").unique(),
     stripePaymentIntentId: text("stripe_payment_intent_id"),
     testMode: boolean("test_mode").notNull().default(false),
@@ -1071,7 +1073,7 @@ export const printOrders = pgTable(
   (t) => [
     index("idx_print_orders_event").on(t.eventId),
     index("idx_print_orders_greeting").on(t.greetingId),
-    check("print_orders_source_check", sql`${t.source} in ('event','greeting')`),
+    check("print_orders_source_check", sql`${t.source} in ('event','greeting','business_card')`),
     check("print_orders_event_source_check", sql`${t.source} <> 'event' or ${t.eventId} is not null`),
     index("idx_print_orders_status").on(t.status),
     index("idx_print_orders_provider_order").on(t.providerOrderId),
@@ -1095,6 +1097,19 @@ export type PrintAddressSnapshot = {
   postalCode: string;
   country: string;
   email?: string | null;
+};
+
+/** A business card as printed (print_orders.business_card, migration 0028). */
+export type BusinessCardSnapshot = {
+  name: string;
+  title: string;
+  company: string;
+  email: string;
+  phone: string;
+  website: string;
+  addressLine: string;
+  template: string;
+  logoKey: string | null;
 };
 
 export type PrintOrder = typeof printOrders.$inferSelect;

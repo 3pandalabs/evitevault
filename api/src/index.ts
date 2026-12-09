@@ -26,6 +26,7 @@ import { guestbookModerationRoutes } from "./routes/guestbook.js";
 import { guestRoutes } from "./routes/guests.js";
 import { metricsRoutes } from "./routes/metrics.js";
 import { printRoutes } from "./routes/print.js";
+import { businessCardRoutes } from "./routes/businessCards.js";
 import { pandaVoiceRoutes, publicPandaVideoRoutes } from "./routes/pandaVoice.js";
 import { publicEventRoutes, publicGiftRoutes } from "./routes/publicEvents.js";
 import { publicExtrasRoutes } from "./routes/publicExtras.js";
@@ -166,6 +167,7 @@ await app.register(upgradeRoutes);
 // Printed cards (PRINT_US=on|admins|off; 404 when off for the caller), plus
 // POST /webhooks/lob (signed) and /webhooks/gelato/:token (token + re-read).
 await app.register(printRoutes);
+await app.register(businessCardRoutes);
 // Holiday cards: the host's address book (routes/contacts.ts), behind PRINT_US.
 await app.register(addressBookRoutes);
 // Panda voiceover maker (free edge-tts narration over the panda clips).

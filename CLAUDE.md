@@ -694,6 +694,14 @@ existing print flags (`PRINT_US`); no new env. See PRINTING.md "Holiday cards".
 - **No greeting gift cards or money of any kind** (the greeting-money blocker
   still applies): holiday cards are paper only.
 
+## Business cards, admin only (2026-12-09, migration 0028)
+
+Admins design and order 3PandaLabs' own printed business cards
+(`/dashboard/print/business-cards`, Create menu entry only with `/auth/me`
+`features.businessCards`, never in the Android app). Ignores `PRINT_US`; on
+when `GELATO_PRODUCT_UID_BUSINESS_CARD` is set. Same pipeline as printed
+cards (`print_orders.source = business_card`). See PRINTING.md "Business cards".
+
 ## Quick share + ready-made wishes (2026-12-04)
 
 Minimum-effort greetings for WhatsApp. **Signed-in only** (Anil's call).

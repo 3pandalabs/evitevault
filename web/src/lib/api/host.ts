@@ -820,7 +820,7 @@ export type Me = {
    * of their test hosts. The video invite card also asks the API itself and
    * renders nothing on a 404, so the two always agree.
    */
-  features?: { videoInvites: boolean; cashGifts?: boolean; paidUpgrades?: boolean; printCards?: boolean };
+  features?: { videoInvites: boolean; cashGifts?: boolean; paidUpgrades?: boolean; printCards?: boolean; businessCards?: boolean };
 };
 
 export const getMe = () => hostFetch<Me>("/auth/me");
@@ -991,6 +991,20 @@ export type AdminPrintReport = {
   holiday?: AdminPrintHoliday;
   monthly: AdminPrintMonth[];
   recent: AdminPrintOrder[];
+  /** Admin-only business cards (our own spend, never revenue), newest first. */
+  businessCards?: {
+    id: string;
+    orderedBy: string;
+    company: string | null;
+    quantity: number;
+    chargeCents: number;
+    costCents: number | null;
+    status: string;
+    testMode: boolean;
+    refundNeeded: boolean;
+    trackingUrl: string | null;
+    createdAt: string;
+  }[];
 };
 
 export const adminPrint = (days?: number) => hostFetch<AdminPrintReport>(`/admin/print${days ? `?days=${days}` : ""}`);
@@ -1300,3 +1314,99 @@ export const startGreetingPrintCheckout = (
 
 export const cancelGreetingPrintOrder = (greetingId: string, orderId: string) =>
   hostFetch<{ cancelled: boolean; partial?: boolean; refund: boolean }>(`/greetings/${greetingId}/print/orders/${orderId}/cancel`, { method: "POST" });
+
+// --- Business cards (admin only, whatever PRINT_US says; 404 for everyone else) ---
+
+export type BusinessCardTemplate = "classic" | "bold" | "minimal";
+
+export type BusinessCardFields = {
+  name: string;
+  title: string;
+  company: string;
+  email: string;
+  phone: string;
+  website: string;
+  addressLine: string;
+  template: BusinessCardTemplate;
+};
+
+export type BusinessCardOrder = PrintOrderView & { card: { name: string; company: string; template: string } | null };
+
+export type BusinessCardInfo = {
+  enabled: true;
+  available: boolean;
+  reason: "payments_off" | "not_configured" | null;
+  testMode: boolean;
+  today: string;
+  defaults: BusinessCardFields;
+  templates: BusinessCardTemplate[];
+  quantities: number[];
+  limits: Record<Exclude<keyof BusinessCardFields, "template">, number>;
+  markupBps: number;
+  hostAddress: PrintAddress | null;
+  orders: BusinessCardOrder[];
+};
+
+export type BusinessCardShippingOption = {
+  shipmentMethodUid: string;
+  name: string;
+  priceCents: number;
+  minDays: number;
+  maxDays: number;
+  type: string | null;
+  /** The order total with this shipping (cards + shipping + markup). */
+  retailCents: number;
+};
+
+export type BusinessCardQuote = {
+  quantity: number;
+  testMode: boolean;
+  unitCents?: number;
+  retailCents?: number;
+  totalCents?: number;
+  problem?: string;
+  providerCostCents: number;
+  productCostCents: number | null;
+  shippingCostCents: number | null;
+  markupBps: number;
+  shipmentMethodUid: string | null;
+  shippingOptions: BusinessCardShippingOption[];
+  delivery: { earliest: string; latest: string; estimated: boolean };
+};
+
+export type BusinessCardShipTo = { name: string; addressLine1: string; addressLine2: string | null; city: string; region: string; postalCode: string };
+
+/** Null for anyone but an admin (the API answers 404). */
+export async function getBusinessCardInfo(): Promise<BusinessCardInfo | null> {
+  try {
+    return await hostFetch<BusinessCardInfo>("/print/business-cards");
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
+  }
+}
+
+export const getBusinessCardQuote = (input: { quantity: number; shipTo: BusinessCardShipTo; shipmentMethodUid?: string | null }) =>
+  hostFetch<BusinessCardQuote>("/print/business-cards/quote", { method: "POST", body: JSON.stringify(input) });
+
+/** Puts the logo (PNG or JPEG) straight into R2 and returns its key. */
+export async function uploadBusinessCardLogo(file: Blob, contentType: "image/png" | "image/jpeg"): Promise<string> {
+  const { key, uploadUrl } = await hostFetch<{ key: string; uploadUrl: string }>("/print/business-cards/logo/presign-upload", {
+    method: "POST",
+    body: JSON.stringify({ contentType }),
+  });
+  const put = await fetch(uploadUrl, { method: "PUT", headers: { "content-type": contentType }, body: file });
+  if (!put.ok) throw new ApiError(put.status, "upload_failed");
+  return key;
+}
+
+export const startBusinessCardCheckout = (input: {
+  card: BusinessCardFields;
+  logoKey: string | null;
+  quantity: number;
+  shipTo: BusinessCardShipTo;
+  shipmentMethodUid: string | null;
+}) => hostFetch<{ checkoutUrl: string; orderId: string }>("/print/business-cards/checkout", { method: "POST", body: JSON.stringify(input) });
+
+export const cancelBusinessCardOrder = (orderId: string) =>
+  hostFetch<{ cancelled: boolean; refund: boolean }>(`/print/business-cards/orders/${orderId}/cancel`, { method: "POST" });

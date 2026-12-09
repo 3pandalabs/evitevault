@@ -1,6 +1,6 @@
 "use client";
 
-import { BookUser, CalendarDays, ChevronDown, Mail, Plus, Printer, Video } from "lucide-react";
+import { BookUser, CalendarDays, ChevronDown, IdCard, Mail, Plus, Printer, Video } from "lucide-react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -86,6 +86,15 @@ const HOLIDAY_OPTION = {
   body: "Design a card, we print it and mail it to your contacts.",
 };
 
+// Business cards: 3PandaLabs' own printed business cards. Admins only (the
+// API decides: `features.businessCards`, and the page's routes 404 for
+// everyone else), never in the Android app (a purchase).
+const BUSINESS_CARDS_OPTION = {
+  href: "/dashboard/print/business-cards",
+  title: "Business cards",
+  body: "Admin: design and order printed 3PandaLabs cards.",
+};
+
 /** Paths that light up the Create tab: making something or one of its lists. */
 const CREATE_PATHS = YOUR_LISTS.map((l) => l.href);
 
@@ -98,9 +107,11 @@ const CREATE_PATHS = YOUR_LISTS.map((l) => l.href);
  */
 export function CreateMenu() {
   const pathname = usePathname() ?? "";
-  const printCards = Boolean(useMe()?.features?.printCards);
+  const me = useMe();
+  const printCards = Boolean(me?.features?.printCards);
   const inApp = useInAndroidApp();
   const holiday = printCards && !inApp;
+  const businessCards = Boolean(me?.features?.businessCards) && !inApp;
   // Remembers the page it was opened on, so moving to another page (a link
   // here, or the browser's back button) closes it without an effect.
   const [openOn, setOpenOn] = useState<string | null>(null);
@@ -188,6 +199,24 @@ export function CreateMenu() {
                 <span className="min-w-0">
                   <span className="block text-sm font-bold text-zinc-900">{HOLIDAY_OPTION.title}</span>
                   <span className="block text-xs text-zinc-700">{HOLIDAY_OPTION.body}</span>
+                </span>
+              </Link>
+            ) : null}
+            {businessCards ? (
+              <Link
+                href={BUSINESS_CARDS_OPTION.href}
+                role="menuitem"
+                onClick={() => setOpen(false)}
+                className={cn("flex min-h-11 items-center gap-3 rounded-xl border-2 border-transparent px-2 py-2 hover:border-zinc-300", HUES.violet.card)}
+              >
+                <span className="flex h-12 w-14 shrink-0 items-center justify-center">
+                  <span className="flex size-10 items-center justify-center rounded-xl border-2 border-zinc-900 bg-white">
+                    <IdCard className="size-5 text-violet-600" aria-hidden />
+                  </span>
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-bold text-zinc-900">{BUSINESS_CARDS_OPTION.title}</span>
+                  <span className="block text-xs text-zinc-700">{BUSINESS_CARDS_OPTION.body}</span>
                 </span>
               </Link>
             ) : null}

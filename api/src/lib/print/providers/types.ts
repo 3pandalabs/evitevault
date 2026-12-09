@@ -12,6 +12,14 @@ export const DELIVERY_MODES = ["mail_to_guests", "ship_to_host"] as const;
 export type DeliveryMode = (typeof DELIVERY_MODES)[number];
 
 /**
+ * What a ship-to-host (Gelato) line is: the 5x7 cards in packs of 10 (the
+ * default), or 3.5 x 2in business cards (admin only, lib/print/businessCard.ts),
+ * whose Gelato quantity counts single cards.
+ */
+export const PRINT_ITEMS = ["card", "business_card"] as const;
+export type PrintItem = (typeof PRINT_ITEMS)[number];
+
+/**
  * What a provider says about one order or piece, normalized. `mailed` (Lob:
  * handed to USPS) and `shipped` (Gelato: left the printer) both mean "on its
  * way"; policy.ts folds them into the order status `shipped`.
@@ -55,6 +63,21 @@ export type QuoteRequest = {
   fileUrl?: string;
   /** Our order id, used as the provider's reference where it has one. */
   orderId?: string;
+  /** Gelato: what is printed (default "card", the 5x7 packs). */
+  item?: PrintItem;
+  /** Gelato: price this shipping method instead of the cheapest one. */
+  shipmentMethodUid?: string;
+};
+
+/** One way a provider can ship an order (Gelato quotes several). */
+export type ShippingOption = {
+  shipmentMethodUid: string;
+  name: string;
+  priceCents: number;
+  minDays: number;
+  maxDays: number;
+  /** Gelato's "normal" or "express". */
+  type: string | null;
 };
 
 export type Quote = {
@@ -68,6 +91,11 @@ export type Quote = {
   /** True when the cost is our configured estimate, not a live provider quote. */
   estimated: boolean;
   shipmentMethodUid?: string;
+  /** Gelato live quotes: the product line alone and the chosen shipping, in cents. */
+  productCostCents?: number;
+  shippingCostCents?: number;
+  /** Gelato live quotes: every shipping method offered, cheapest first. */
+  shippingOptions?: ShippingOption[];
 };
 
 export type CreateOrderRequest = {
@@ -88,6 +116,8 @@ export type CreateOrderRequest = {
   sendDate?: string;
   description?: string;
   shipmentMethodUid?: string;
+  /** Gelato: what is printed (default "card", the 5x7 packs). */
+  item?: PrintItem;
 };
 
 export type ProviderOrder = {

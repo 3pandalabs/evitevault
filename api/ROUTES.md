@@ -275,3 +275,16 @@ if ticked) with an email and `reminder_sent_at` null; marked from the send resul
 |---|---|---|---|
 | P | GET | `/health` | |
 | — | GET | `/metrics` | Bearer `METRICS_TOKEN`; 503 when unconfigured so a missing ops secret can't fail a deploy |
+
+## Business cards (admin only, whatever `PRINT_US` says; 404 for everyone else)
+
+`routes/businessCards.ts`, rules in `lib/print/businessCard.ts`, see PRINTING.md "Business cards". Real admins and an admin's test host (test mode: 50 cents, Gelato draft). `/auth/me` returns `features.businessCards`. Orders are `print_orders` rows with `source = business_card`; payment, job, Gelato webhooks and emails are the "Printed cards" ones.
+
+| | Method | Path | Notes |
+|---|---|---|---|
+| A | GET | `/print/business-cards` | `{available, reason (not_configured \| payments_off), testMode, today, defaults, templates, quantities, limits, markupBps, hostAddress, orders}` |
+| A | POST | `/print/business-cards/logo/presign-upload` | `{contentType: image/png \| image/jpeg}` → `{key, uploadUrl}` under `business-cards/<userId>/logo/` |
+| A | POST | `/print/business-cards/quote` | `{quantity (50/100/250/500/1000), shipTo, shipmentMethodUid?}` → Gelato live quote + markup: `{totalCents, retailCents, unitCents, providerCostCents, productCostCents, shippingCostCents, markupBps, shipmentMethodUid, shippingOptions[{shipmentMethodUid, name, priceCents, minDays, maxDays, type, retailCents}], delivery}`. 502 `quote_failed`, 503 `print_unavailable` |
+| A | POST | `/print/business-cards/checkout` | `{card: {name, title?, company, email?, phone?, website?, addressLine?, template}, logoKey?, quantity, shipTo, shipmentMethodUid?}` → re-quotes, builds the 2-page PDF, `pending_payment` order + Stripe Checkout → `{checkoutUrl, orderId, quote}`. 400 `name_required`, `company_required`, `bad_email`, `bad_phone`, `bad_website`, `too_long`, `logo_invalid`, `logo_too_large`, address errors |
+| A | GET | `/print/business-cards/orders/:orderId` | The caller's own order |
+| A | POST | `/print/business-cards/orders/:orderId/cancel` | Same rules as print orders (before production at Gelato; refund flagged) |

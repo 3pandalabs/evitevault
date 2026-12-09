@@ -108,6 +108,7 @@ export function summarizeHoliday(h: HolidayTotals, allRetailCents: number): Holi
 
 /** How the admin list labels an order: the event's title, or the greeting's ("Holiday cards" if deleted). */
 export function printOrderLabel(source: string, eventTitle: string | null, greetingTitle: string | null): string {
+  if (source === "business_card") return "Business cards";
   if (source === "greeting") return greetingTitle ? `Holiday cards: ${greetingTitle}` : "Holiday cards";
   return eventTitle ?? "(deleted event)";
 }
