@@ -321,7 +321,7 @@ export function albumImageKey(eventId: string, ext: string): string {
 // Like presignUpload, but with the exact byte length signed in: R2 refuses a
 // PUT whose Content-Length differs, so the album's size cap holds even for a
 // client that ignores the browser-side resize.
-export function presignUploadSized(key: string, contentType: AllowedImageType, size: number): Promise<string> {
+export function presignUploadSized(key: string, contentType: AllowedImageType | "application/pdf", size: number): Promise<string> {
   return getSignedUrl(
     r2,
     new PutObjectCommand({ Bucket: env.R2_BUCKET, Key: key, ContentType: contentType, ContentLength: size }),
@@ -400,6 +400,19 @@ export function isOwnBusinessCardLogoKey(userId: string, key: string): boolean {
 
 export function businessCardPdfKey(userId: string, orderId: string): string {
   return `business-cards/${userId}/${orderId}/front.pdf`;
+}
+
+/**
+ * "Upload my own" business card files, under the same prefix:
+ *   business-cards/<userId>/upload/<uuid>.<png|jpg|pdf>
+ */
+export function businessCardUploadKey(userId: string, ext: "png" | "jpg" | "pdf"): string {
+  return `business-cards/${userId}/upload/${crypto.randomUUID()}.${ext}`;
+}
+
+export function isOwnBusinessCardUploadKey(userId: string, key: string): boolean {
+  const prefix = `business-cards/${userId}/upload/`;
+  return key.startsWith(prefix) && /^[0-9a-f-]{36}\.(png|jpg|pdf)$/.test(key.slice(prefix.length));
 }
 
 /** Logos are small: 5 MB is plenty for a PNG or JPEG at business-card size. */

@@ -1330,7 +1330,9 @@ export type BusinessCardFields = {
   template: BusinessCardTemplate;
 };
 
-export type BusinessCardOrder = PrintOrderView & { card: { name: string; company: string; template: string } | null };
+export type BusinessCardOrder = PrintOrderView & {
+  card: { name: string; company: string; template: string; design?: "template" | "upload" } | null;
+};
 
 export type BusinessCardInfo = {
   enabled: true;
@@ -1343,8 +1345,24 @@ export type BusinessCardInfo = {
   quantities: number[];
   limits: Record<Exclude<keyof BusinessCardFields, "template">, number>;
   markupBps: number;
+  /** "Upload my own": the file size cap and the resolution below which we warn. */
+  upload?: { maxBytes: number; minDpi: number };
   hostAddress: PrintAddress | null;
   orders: BusinessCardOrder[];
+};
+
+/** A warning about an uploaded side (never blocks the order). */
+export type BusinessCardUploadWarning =
+  | { code: "vertical" }
+  | { code: "aspect"; ratio: number; croppedPercent: number }
+  | { code: "low_resolution"; dpi: number }
+  | { code: "no_bleed" };
+
+export type BusinessCardUploadInspection = {
+  kind: "png" | "jpg" | "pdf";
+  /** PDF: 1 or 2 (page 2 = the back). Images: 1. */
+  pages: number;
+  sides: { widthPx?: number; heightPx?: number; widthPt?: number; heightPt?: number; warnings: BusinessCardUploadWarning[] }[];
 };
 
 export type BusinessCardShippingOption = {
@@ -1400,8 +1418,26 @@ export async function uploadBusinessCardLogo(file: Blob, contentType: "image/png
   return key;
 }
 
+export type BusinessCardUploadType = "image/png" | "image/jpeg" | "application/pdf";
+
+/** Puts an uploaded card side (PNG, JPEG or PDF) straight into R2 and returns its key. */
+export async function uploadBusinessCardFile(file: Blob, contentType: BusinessCardUploadType): Promise<string> {
+  const { key, uploadUrl } = await hostFetch<{ key: string; uploadUrl: string }>("/print/business-cards/upload/presign-upload", {
+    method: "POST",
+    body: JSON.stringify({ contentType, size: file.size }),
+  });
+  const put = await fetch(uploadUrl, { method: "PUT", headers: { "content-type": contentType }, body: file });
+  if (!put.ok) throw new ApiError(put.status, "upload_failed");
+  return key;
+}
+
+export const inspectBusinessCardUpload = (key: string, side: "front" | "back") =>
+  hostFetch<BusinessCardUploadInspection>("/print/business-cards/upload/inspect", { method: "POST", body: JSON.stringify({ key, side }) });
+
 export const startBusinessCardCheckout = (input: {
-  card: BusinessCardFields;
+  design?: "template" | "upload";
+  card: BusinessCardFields | null;
+  upload?: { frontKey: string; backKey: string | null } | null;
   logoKey: string | null;
   quantity: number;
   shipTo: BusinessCardShipTo;

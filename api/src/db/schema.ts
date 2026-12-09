@@ -1108,8 +1108,14 @@ export type BusinessCardSnapshot = {
   phone: string;
   website: string;
   addressLine: string;
+  /** A template name, or "upload" for a card the admin uploaded. */
   template: string;
   logoKey: string | null;
+  /** "upload" = the admin's own files (the text fields are then empty). Missing = a template. */
+  design?: "template" | "upload";
+  /** R2 keys of the uploaded files: a front image or a 1-2 page PDF, and an optional back image. */
+  uploadFrontKey?: string | null;
+  uploadBackKey?: string | null;
 };
 
 export type PrintOrder = typeof printOrders.$inferSelect;

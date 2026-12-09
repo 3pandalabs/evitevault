@@ -125,6 +125,20 @@ product: only real admins (and an admin's test host, in test mode) see it,
   set), page 1 the person (name, title, contact lines), page 2 the brand
   (logo or company name, website). Stored at
   `business-cards/<userId>/<orderId>/front.pdf`.
+- **Upload my own** (instead of a template): a PNG/JPEG front and an
+  optional PNG/JPEG back, or ONE PDF of 1 or 2 pages (page 2 = the back).
+  Files go straight to R2 under `business-cards/<userId>/upload/` (presigned
+  PUT with the exact size signed, 10 MB cap); the API checks the type from
+  the BYTES (`uploadKind`), on inspect and again at checkout.
+  `buildUploadedBusinessCardPdf` scales each side to COVER the 3.75 x 2.25in
+  bleed page, centred, over white; no back = a plain white page 2.
+  `uploadWarnings` (tested) warns, never blocks: a vertical side, a shape
+  more than 12% off 3.5:2 (with the % cropped), a raster under 250 dpi at
+  print size (1125 x 675 px is 300 dpi with bleed), a PDF at bare trim size
+  (enlarged ~7%). The page shows each side at bleed size with the trim line
+  dashed and "keep text 1/8 in from the edges". The order snapshot is
+  `{design: "upload", template: "upload", uploadFrontKey, uploadBackKey}`
+  (no migration: the same jsonb column).
 - Order: a normal `print_orders` row, `source = business_card` (migration
   0028 adds it to the CHECK, plus a `business_card` jsonb snapshot), mode
   `ship_to_host`, provider `gelato`, send date = today. Stripe (`kind=print`,

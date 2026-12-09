@@ -4,7 +4,7 @@
 // its words (businessCardLines) and colours (BUSINESS_CARD_STYLE), so keep the
 // two in step. Tested in businessCard.test.ts.
 
-import type { BusinessCardFields, BusinessCardTemplate } from "./api/host";
+import type { BusinessCardFields, BusinessCardTemplate, BusinessCardUploadType, BusinessCardUploadWarning } from "./api/host";
 
 export const TEMPLATE_LABEL: Record<BusinessCardTemplate, string> = {
   classic: "Classic",
@@ -71,7 +71,55 @@ export const BUSINESS_CARD_ERROR_TEXT: Record<string, string> = {
   invalid_zip: "Use a 5 or 9 digit ZIP code.",
   print_unavailable: "Business cards can't be ordered right now.",
   checkout_failed: "Couldn't open checkout. Please try again.",
+  upload_required: "Upload the front of your card.",
+  upload_invalid: "That file couldn't be read. Use a PNG, JPEG or PDF.",
+  upload_wrong_type: "That file isn't a PNG, JPEG or PDF (the back must be a PNG or JPEG).",
+  upload_too_large: "That file is too big (10 MB at most).",
+  pdf_pages: "The PDF must have 1 page (the front) or 2 pages (front and back).",
+  back_with_pdf: "A PDF carries its own back as page 2: remove the separate back image.",
+  upload_failed: "Couldn't upload the file. Please try again.",
 };
+
+/** The one line about bleed, shown next to the uploads. */
+export const BLEED_HINT = "Keep text 1/8 in from the edges: the outer edge is trimmed off.";
+
+/** Upload cap, as the API's (the API checks it again). */
+export const UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
+
+/**
+ * Where the trim line sits on the 3.75 x 2.25in bleed preview, in percent of
+ * its width and height (1/8 in of bleed on every side).
+ */
+export const TRIM_INSET_PERCENT = { x: (0.125 / 3.75) * 100, y: (0.125 / 2.25) * 100 } as const;
+
+/** The upload type from a file's type or name; null = not accepted for that side. */
+export function uploadTypeOf(file: { type: string; name: string }, side: "front" | "back"): BusinessCardUploadType | null {
+  const name = file.name.toLowerCase();
+  const t =
+    file.type === "image/png" || name.endsWith(".png")
+      ? "image/png"
+      : file.type === "image/jpeg" || /\.jpe?g$/.test(name)
+        ? "image/jpeg"
+        : file.type === "application/pdf" || name.endsWith(".pdf")
+          ? "application/pdf"
+          : null;
+  if (side === "back" && t === "application/pdf") return null;
+  return t;
+}
+
+/** A clear sentence for an upload warning. */
+export function uploadWarningText(w: BusinessCardUploadWarning): string {
+  switch (w.code) {
+    case "vertical":
+      return "This looks vertical, but the card prints horizontal (3.5 x 2 in): most of it will be cut off. Rotate it first.";
+    case "aspect":
+      return `This isn't 3.5 x 2 in in shape, so about ${w.croppedPercent}% of it is cut off to fill the card.`;
+    case "low_resolution":
+      return `This would print at about ${w.dpi} dpi, under 250: it may look blurry. Use a larger image if you have one.`;
+    case "no_bleed":
+      return "This PDF is exactly trim size with no bleed, so it is enlarged about 7% to fill the edges: anything near the edge may be cut.";
+  }
+}
 
 /** "6 to 7 business days" style text for a shipping option. */
 export function shippingDaysText(minDays: number, maxDays: number): string {
