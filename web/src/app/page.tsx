@@ -7,13 +7,17 @@ import {
   Camera,
   Check,
   Gift,
+  HandCoins,
   ImageIcon,
   Images,
   ListChecks,
+  Mailbox,
   MessageCircle,
   Mic,
+  Palette,
   Play,
   Plus,
+  Printer,
   QrCode,
   SlidersHorizontal,
   Sparkles,
@@ -485,6 +489,37 @@ export default function HomePage() {
           </div>
         </section>
 
+        {/* ---------- Everything, handled by us (Anil, 2026-12-08) ----------
+            The services at a glance. `soon` = not open to customers yet
+            (cash gifts, holiday cards and print & mail are admin-only):
+            drop the flag when the feature goes public, never claim it early. */}
+        <section className="mx-auto w-full max-w-6xl px-6 py-24">
+          <SectionHead kicker="One place, start to finish" title="Everything," accent="handled by us." />
+          <p className="mt-5 max-w-2xl text-zinc-600">
+            Design it, send it, track the replies, and when you want paper, we print it and put it in the mail. No
+            printers, stamps or spreadsheets on your side.
+          </p>
+          <ul className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {SERVICES.map((sv) => (
+              <li
+                key={sv.title}
+                className="relative rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm transition-shadow hover:shadow-md"
+              >
+                <span className={`grid size-11 place-items-center rounded-2xl ${sv.tone}`}>
+                  <sv.icon className="size-5" aria-hidden />
+                </span>
+                {sv.soon ? (
+                  <span className="absolute top-5 right-5 rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-semibold text-zinc-700">
+                    Coming soon
+                  </span>
+                ) : null}
+                <h3 className="mt-4 text-lg font-semibold text-zinc-900">{sv.title}</h3>
+                <p className="mt-1.5 text-sm text-zinc-600">{sv.body}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+
         {/* ---------- Bento features ---------- */}
         <section className="mx-auto w-full max-w-6xl px-6 py-24">
           <SectionHead kicker="Everything included" title="Small details," accent="big night." />
@@ -715,6 +750,48 @@ export default function HomePage() {
 // The sample invitation cycles through our panda scenes. Every name, date and
 // place here is made up. Pure CSS: each layer runs the same rv-rot animation,
 // offset by its slot, so nothing needs client JS.
+const SERVICES = [
+  {
+    icon: Palette,
+    title: "Designer invitations",
+    body: "Beautiful ready-made designs for every occasion, with your colours, fonts and cover photo.",
+    tone: "bg-rose-100 text-rose-700",
+  },
+  {
+    icon: Video,
+    title: "Video greetings",
+    body: "Our pandas read your wishes aloud in a short video, ready for WhatsApp in seconds.",
+    tone: "bg-amber-100 text-amber-700",
+  },
+  {
+    icon: CalendarCheck,
+    title: "RSVP tracking",
+    body: "Going, maybe and declined, plus-ones and meal choices, updated live, with a reminder the day before.",
+    tone: "bg-emerald-100 text-emerald-700",
+  },
+  {
+    icon: Mailbox,
+    title: "Holiday cards",
+    body: "Design one card and we mail a printed copy to everyone in your address book.",
+    tone: "bg-sky-100 text-sky-700",
+    soon: true,
+  },
+  {
+    icon: HandCoins,
+    title: "Cash gifts",
+    body: "Guests send a gift right from the invitation, paid out securely to your bank.",
+    tone: "bg-violet-100 text-violet-700",
+    soon: true,
+  },
+  {
+    icon: Printer,
+    title: "Print and mail",
+    body: "Printed invitations posted to each guest, or a box of cards shipped to you. We handle printing and postage.",
+    tone: "bg-teal-100 text-teal-700",
+    soon: true,
+  },
+];
+
 const HERO_EVENTS = [
   { slug: "wedding", tag: "💍 Wedding", kicker: "You're invited", title: "Maya & Arjun", when: "Saturday, June 14 · 4:00 PM", where: "The Garden House", pos: "50% 60%" },
   { slug: "birthday", tag: "🎂 Birthday", kicker: "Party time", title: "Leo turns 7!", when: "Sunday, March 9 · 2:00 PM", where: "Sunny Park Pavilion", pos: "50% 55%" },
