@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deliveryWindowText, dollars, printArtSize, printCardParts, shortDay, snapCardCount } from "./printOrder";
+import { deliveryWindowText, dollars, greetingPrintBlock, printArtSize, printCardParts, shortDay, snapCardCount } from "./printOrder";
 import type { Template } from "./api/host";
 import { resolveCardDesign } from "./card/spec";
 
@@ -77,5 +77,15 @@ describe("snapCardCount", () => {
   });
   it("step 1 leaves whole numbers alone", () => {
     expect(snapCardCount(7, 1, 1)).toBe(7);
+  });
+});
+
+describe("greetingPrintBlock", () => {
+  it("allows still cards and blocks a video background", () => {
+    expect(greetingPrintBlock(null)).toBeNull();
+    expect(greetingPrintBlock({})).toBeNull();
+    expect(greetingPrintBlock({ animatedBg: null })).toBeNull();
+    expect(greetingPrintBlock({ animatedBg: { category: "nope", slug: "nope" } })).toBeNull();
+    expect(greetingPrintBlock({ animatedBg: { category: "baby", slug: "balloon" } })).toMatch(/moving background/);
   });
 });

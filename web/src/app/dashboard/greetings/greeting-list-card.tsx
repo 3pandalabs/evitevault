@@ -66,10 +66,13 @@ export function GreetingListCard({ g, onDeleted }: { g: GreetingSummary; onDelet
           </Button>
         </Link>
         {canPrint ? (
-          <Link href={`/dashboard/greetings/${g.id}/print`} aria-label={`Mail ${g.title} as printed cards`}>
+          // Always labelled (phones too): an icon alone was easy to miss. A
+          // card on a video background goes to the same page, which explains
+          // why it can't print and how to fix it.
+          <Link href={`/dashboard/greetings/${g.id}/print`} aria-label={`Print and mail ${g.title}`}>
             <Button size="sm" variant="outline" className="min-h-11 rounded-full">
               <Printer className="size-4" />
-              <span className="hidden sm:inline">Mail as printed cards</span>
+              Print &amp; mail
             </Button>
           </Link>
         ) : null}

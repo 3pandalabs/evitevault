@@ -1,9 +1,12 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
 import { createGreeting } from "@/lib/api/host";
+import { useInAndroidApp } from "@/lib/appPayments";
+import { greetingPrintBlock } from "@/lib/printOrder";
+import { useMe } from "../../me-context";
 import { PageHeader } from "../../ui";
 import { GreetingForm } from "../greeting-form";
 
@@ -20,6 +23,12 @@ function NewGreeting() {
   const router = useRouter();
   // Create > Holiday card: same form, then straight to "Mail as printed cards".
   const holiday = useSearchParams()?.get("holiday") === "1";
+  // Print & mail is offered on the form from the start (ticked for a holiday
+  // card), only while printing is on for the account and never in the app.
+  const me = useMe();
+  const inApp = useInAndroidApp();
+  const canPrint = Boolean(me?.features?.printCards) && !inApp;
+  const [printAfter, setPrintAfter] = useState(holiday);
 
   return (
     <div>
@@ -35,7 +44,8 @@ function NewGreeting() {
       />
 
       <GreetingForm
-        submitLabel={holiday ? "Save and choose who gets it" : "Save greeting"}
+        submitLabel={canPrint && printAfter ? "Save and choose who gets it" : "Save greeting"}
+        print={canPrint ? { checked: printAfter, onChange: setPrintAfter } : undefined}
         cancelHref="/dashboard/greetings"
         failureMessage="Couldn't create the greeting. Check the fields and try again."
         onSubmit={async (input) => {
@@ -44,7 +54,10 @@ function NewGreeting() {
             // Download and GIF are right there — a greeting must exist before
             // it can be emailed.
             const created = await createGreeting(input);
-            router.push(`/dashboard/greetings/${created.id}/${holiday ? "print" : "edit"}`);
+            // A card on a video background can't be printed: it lands on the
+            // edit page, where the print box explains and offers the fix.
+            const toPrint = canPrint && printAfter && !greetingPrintBlock(input.themeOverrides);
+            router.push(`/dashboard/greetings/${created.id}/${toPrint ? "print" : "edit"}`);
           } catch (err) {
             if (err instanceof ApiError && err.status === 401) {
               router.replace("/login");
