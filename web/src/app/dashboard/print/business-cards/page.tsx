@@ -204,7 +204,7 @@ function OrderForm({ info }: { info: BusinessCardInfo }) {
       const { checkoutUrl } = await startBusinessCardCheckout({
         design,
         card: upload ? null : card,
-        upload: upload && front ? { frontKey: front.key, backKey: front.kind === "pdf" ? null : (back?.key ?? null) } : null,
+        upload: upload && front ? { frontKey: front.key, backKey: front.kind === "pdf" && front.inspection.pages >= 2 ? null : (back?.key ?? null) } : null,
         logoKey: upload ? null : (logo?.key ?? null),
         quantity,
         shipTo: { ...ship, addressLine2: ship.addressLine2 || null },
@@ -621,8 +621,8 @@ function UploadDesign({
       const next: UploadedSide = { key, url: URL.createObjectURL(file), kind: inspection.kind, inspection };
       if (side === "front") {
         onFront(next);
-        // A PDF carries its own back (page 2): a separate back image no longer applies.
-        if (inspection.kind === "pdf") onBack(null);
+        // A 2-page PDF carries its own back: a separate back no longer applies.
+        if (inspection.kind === "pdf" && inspection.pages >= 2) onBack(null);
       } else onBack(next);
     } catch (err) {
       const code = err instanceof ApiError ? err.code : "";
@@ -633,7 +633,8 @@ function UploadDesign({
     }
   }
 
-  const pdf = front?.kind === "pdf";
+  // A 2-page front PDF brings its own back; anything else can take a separate one.
+  const pdf = front?.kind === "pdf" && front.inspection.pages >= 2;
   const frontWarnings = front?.inspection.sides[0]?.warnings ?? [];
   const backWarnings = pdf ? (front?.inspection.sides[1]?.warnings ?? []) : (back?.inspection.sides[0]?.warnings ?? []);
 
@@ -645,7 +646,7 @@ function UploadDesign({
         <Warnings list={frontWarnings} />
         <p className="text-xs font-semibold tracking-wide text-zinc-600 uppercase">Back</p>
         {pdf ? (
-          front!.inspection.pages >= 2 ? <BleedPreview side={front} page={2} empty="" /> : <BleedPreview side={null} page={1} empty="Blank back (your PDF has one page)" />
+          <BleedPreview side={front} page={2} empty="" />
         ) : (
           <BleedPreview side={back} page={1} empty="No back: it prints blank" />
         )}
@@ -669,14 +670,14 @@ function UploadDesign({
           </p>
         </div>
         {pdf ? (
-          <p className="text-xs text-zinc-700">Your PDF sets the back: page 2 if it has one, otherwise the back is blank.</p>
+          <p className="text-xs text-zinc-700">Your PDF&apos;s page 2 is the back. To use a separate back, upload a 1-page front instead.</p>
         ) : (
           <div>
             <p className="font-medium text-zinc-900">Back (optional)</p>
             <div className="flex flex-wrap items-center gap-2">
               <FilePick
                 label={back ? "Replace the back" : "Upload the back"}
-                accept="image/png,image/jpeg"
+                accept="image/png,image/jpeg,application/pdf"
                 busy={busy === "back"}
                 disabled={busy !== null}
                 onPick={(f) => void pick("back", f)}
@@ -688,7 +689,7 @@ function UploadDesign({
                 </Button>
               ) : null}
             </div>
-            <p className="mt-1 text-xs text-zinc-600">PNG or JPEG. Without one, the back is left blank.</p>
+            <p className="mt-1 text-xs text-zinc-600">PNG, JPEG or a 1-page PDF. Without one, the back is left blank.</p>
           </div>
         )}
         {error ? <p className="text-sm text-red-700">{error}</p> : null}

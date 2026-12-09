@@ -382,3 +382,16 @@ test("uploaded card: 3+ page PDFs, junk bytes and a junk back are refused", asyn
   await assert.rejects(buildUploadedBusinessCardPdf({ front: solidPng(10, 10), back: new TextEncoder().encode("nope") }), /business_card_upload_invalid/);
   await assert.rejects(buildUploadedBusinessCardPdf({ front: new TextEncoder().encode("%PDF-1.7 broken") }), /business_card_upload_invalid/);
 });
+
+test("uploaded card: separate front and back PDFs (1 page each), or a PDF with an image", async () => {
+  const one = await pdfWithPages([[252, 144]]);
+  await assertCardPages(await buildUploadedBusinessCardPdf({ front: one, back: await pdfWithPages([[252, 144]]) }));
+  await assertCardPages(await buildUploadedBusinessCardPdf({ front: one, back: solidPng(1125, 675) }));
+  await assertCardPages(await buildUploadedBusinessCardPdf({ front: solidPng(1125, 675), back: one }));
+  // A back PDF must be one page; a 2-page front already carries its back.
+  await assert.rejects(buildUploadedBusinessCardPdf({ front: one, back: await pdfWithPages([[252, 144], [252, 144]]) }), /business_card_pdf_pages/);
+  await assert.rejects(
+    buildUploadedBusinessCardPdf({ front: await pdfWithPages([[252, 144], [252, 144]]), back: solidPng(1125, 675) }),
+    /business_card_back_with_pdf/,
+  );
+});

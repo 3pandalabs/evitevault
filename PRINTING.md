@@ -125,8 +125,9 @@ product: only real admins (and an admin's test host, in test mode) see it,
   set), page 1 the person (name, title, contact lines), page 2 the brand
   (logo or company name, website). Stored at
   `business-cards/<userId>/<orderId>/front.pdf`.
-- **Upload my own** (instead of a template): a PNG/JPEG front and an
-  optional PNG/JPEG back, or ONE PDF of 1 or 2 pages (page 2 = the back).
+- **Upload my own** (instead of a template): a front (PNG/JPEG or a 1-page
+  PDF) and an optional back (PNG/JPEG or a 1-page PDF), or ONE PDF of 2 pages
+  (page 2 = the back; then no separate back).
   Files go straight to R2 under `business-cards/<userId>/upload/` (presigned
   PUT with the exact size signed, 10 MB cap); the API checks the type from
   the BYTES (`uploadKind`), on inspect and again at checkout.

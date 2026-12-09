@@ -43,7 +43,7 @@ describe("upload my own", () => {
     expect(uploadTypeOf({ type: "image/png", name: "a.png" }, "front")).toBe("image/png");
     expect(uploadTypeOf({ type: "", name: "card.JPG" }, "front")).toBe("image/jpeg");
     expect(uploadTypeOf({ type: "application/pdf", name: "card.pdf" }, "front")).toBe("application/pdf");
-    expect(uploadTypeOf({ type: "application/pdf", name: "card.pdf" }, "back")).toBeNull();
+    expect(uploadTypeOf({ type: "application/pdf", name: "card.pdf" }, "back")).toBe("application/pdf");
     expect(uploadTypeOf({ type: "image/gif", name: "a.gif" }, "front")).toBeNull();
   });
 

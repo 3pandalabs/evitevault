@@ -89,7 +89,7 @@ const checkoutBody = quoteBody.extend({
     .object({
       /** A PNG/JPEG front, or a PDF of 1-2 pages (page 2 = the back). */
       frontKey: z.string().max(300),
-      /** Optional PNG/JPEG back (not with a PDF front). */
+      /** Optional PNG/JPEG or 1-page PDF back (not with a 2-page front PDF). */
       backKey: z.string().max(300).nullish(),
     })
     .nullish(),
@@ -268,7 +268,7 @@ export async function businessCardRoutes(app: FastifyInstance) {
       { schema: { body: z.object({ key: z.string().max(300), side: z.enum(["front", "back"]) }) } },
       async (req, reply) => {
         const { key, side } = req.body as { key: string; side: "front" | "back" };
-        const file = await loadUpload(req.userId!, key, side === "front" ? ["png", "jpg", "pdf"] : ["png", "jpg"]);
+        const file = await loadUpload(req.userId!, key, ["png", "jpg", "pdf"]);
         if (!file.ok) return reply.code(400).send({ error: file.error });
         let info: UploadInspection;
         try {
@@ -277,7 +277,8 @@ export async function businessCardRoutes(app: FastifyInstance) {
           return reply.code(400).send({ error: "upload_invalid" });
         }
         if (info.kind === "pdf") {
-          if (info.pages.length < 1 || info.pages.length > 2) return reply.code(400).send({ error: "pdf_pages" });
+          // The front may be 1-2 pages (page 2 = the back); a back PDF is 1 page.
+          if (info.pages.length < 1 || info.pages.length > (side === "front" ? 2 : 1)) return reply.code(400).send({ error: "pdf_pages" });
           return {
             kind: "pdf",
             pages: info.pages.length,
@@ -326,9 +327,9 @@ export async function businessCardRoutes(app: FastifyInstance) {
         if (!front.ok) return reply.code(400).send({ error: front.error });
         let back: Uint8Array | null = null;
         if (body.upload.backKey) {
-          // A PDF carries its own back as page 2.
-          if (front.kind === "pdf") return reply.code(400).send({ error: "back_with_pdf" });
-          const b = await loadUpload(req.userId!, body.upload.backKey, ["png", "jpg"]);
+          // A 2-page front PDF carries its own back; the builder refuses a
+          // second one (business_card_back_with_pdf). A 1-page PDF takes one.
+          const b = await loadUpload(req.userId!, body.upload.backKey, ["png", "jpg", "pdf"]);
           if (!b.ok) return reply.code(400).send({ error: b.error });
           back = b.bytes;
         }
@@ -380,6 +381,7 @@ export async function businessCardRoutes(app: FastifyInstance) {
         if (msg === "business_card_logo_invalid") return reply.code(400).send({ error: "logo_invalid" });
         if (msg === "business_card_upload_invalid") return reply.code(400).send({ error: "upload_invalid" });
         if (msg === "business_card_pdf_pages") return reply.code(400).send({ error: "pdf_pages" });
+        if (msg === "business_card_back_with_pdf") return reply.code(400).send({ error: "back_with_pdf" });
         req.log.error({ err: msg }, "business card pdf build failed");
         return reply.code(500).send({ error: "artwork_failed" });
       }
