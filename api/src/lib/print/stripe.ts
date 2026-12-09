@@ -16,6 +16,8 @@ export type PrintCheckoutRequest = {
   eventId?: string | null;
   /** ...or a greeting mailed as holiday cards (exactly one is set). */
   greetingId?: string | null;
+  /** Business cards (admin only): tagged source=business_card. */
+  source?: "business_card";
   hostEmail: string | null;
   amountCents: number;
   testMode: boolean;
@@ -32,6 +34,7 @@ export function printCheckoutForm(req: PrintCheckoutRequest, now = Date.now()): 
     print_order_id: req.orderId,
     ...(req.eventId ? { event_id: req.eventId } : {}),
     ...(req.greetingId ? { greeting_id: req.greetingId, source: "greeting" } : {}),
+    ...(req.source ? { source: req.source } : {}),
     ...(req.testMode ? { test_mode: "1" } : {}),
   };
   const form = new URLSearchParams({

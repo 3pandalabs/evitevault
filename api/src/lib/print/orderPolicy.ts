@@ -332,13 +332,17 @@ export function checkoutGate(
 // greeting mailed as holiday cards to the host's contacts.
 // ---------------------------------------------------------------------------
 
-export type PrintSource = "event" | "greeting";
+export type PrintSource = "event" | "greeting" | "business_card";
 
 /** The host's page for an order, and who its postcards go to (for emails). */
 export function printOrderLinks(
   order: { id: string; source: string; eventId: string | null; greetingId: string | null },
   origin: string,
 ): { orderUrl: string; audience: "guests" | "contacts" } {
+  if (order.source === "business_card") {
+    // Admin-only business cards: their own page, shipped to one address.
+    return { orderUrl: `${origin}/dashboard/print/business-cards?order=${order.id}`, audience: "contacts" };
+  }
   if (order.source === "greeting") {
     return {
       orderUrl: order.greetingId

@@ -54,7 +54,13 @@ export async function notifyHost(orderId: string, kind: PrintEmailKind, log: Log
     const mail = buildPrintEmail({
       to,
       kind,
-      eventTitle: titled?.title ?? (order.source === "greeting" ? "your holiday cards" : "your event"),
+      eventTitle:
+        titled?.title ??
+        (order.source === "business_card"
+          ? `${order.businessCard?.company || "your"} business cards`
+          : order.source === "greeting"
+            ? "your holiday cards"
+            : "your event"),
       mode: order.deliveryMode as "mail_to_guests" | "ship_to_host",
       quantity: order.quantity,
       totalCents: order.chargeCents,

@@ -71,6 +71,20 @@ type PrintRecentRow = {
   created_at: string | Date;
 };
 
+type BusinessCardRow = {
+  id: string;
+  email: string;
+  company: string | null;
+  quantity: number;
+  charge_cents: number;
+  provider_cost_cents: number | null;
+  status: string;
+  test_mode: boolean;
+  refund_needed: boolean;
+  tracking_url: string | null;
+  created_at: string | Date;
+};
+
 export async function adminRoutes(app: FastifyInstance) {
   app.register(async (admin) => {
     admin.addHook("onRequest", requireRealAdmin);
@@ -173,6 +187,18 @@ export async function adminRoutes(app: FastifyInstance) {
           limit 50
         `);
 
+        // Business cards (admin-only, source business_card): our own spend, not
+        // revenue (admins are never REAL_HOST), so listed on their own, test
+        // orders included and marked.
+        const businessCards = await db.execute<BusinessCardRow>(sql`
+          select o.id, u.email, o.business_card->>'company' as company, o.quantity, o.charge_cents,
+                 o.provider_cost_cents, o.status, o.test_mode, o.refund_needed, o.tracking_url, o.created_at
+          from print_orders o join users u on u.id = o.host_id
+          where o.source = 'business_card' and o.paid_at is not null
+          order by o.created_at desc
+          limit 20
+        `);
+
         const t = totals.rows[0];
         const summary = summarizePrint({
           orders: t.orders,
@@ -213,6 +239,19 @@ export async function adminRoutes(app: FastifyInstance) {
             t.retail_cents,
           ),
           monthly: [...monthly.values()],
+          businessCards: businessCards.rows.map((b) => ({
+            id: b.id,
+            orderedBy: b.email,
+            company: b.company,
+            quantity: b.quantity,
+            chargeCents: b.charge_cents,
+            costCents: b.provider_cost_cents,
+            status: b.status,
+            testMode: b.test_mode,
+            refundNeeded: b.refund_needed,
+            trackingUrl: b.tracking_url,
+            createdAt: new Date(b.created_at).toISOString(),
+          })),
           recent: recent.rows.map((r) => ({
             id: r.id,
             source: r.source,

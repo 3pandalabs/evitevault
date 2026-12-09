@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createGelatoProvider, gelatoEstimate, gelatoPackCostCents, gelatoPacks, gelatoStatus, gelatoTokenMatches, toCents } from "./gelato.js";
+import { createGelatoProvider, gelatoEstimate, gelatoPackCostCents, gelatoPacks, gelatoQuantity, gelatoStatus, gelatoTokenMatches, toCents } from "./gelato.js";
 import { PrintProviderError, type CreateOrderRequest } from "./types.js";
 
 type Call = { url: string; init: RequestInit };
@@ -244,4 +244,81 @@ test("gelatoTokenMatches is exact and length-independent", () => {
   assert.equal(gelatoTokenMatches("abcd", "abc"), false);
   assert.equal(gelatoTokenMatches(undefined, "abc"), false);
   assert.equal(gelatoTokenMatches("abc", ""), false);
+});
+
+// --- Business cards (admin only) --------------------------------------------
+
+const bcEnv = { ...env, GELATO_PRODUCT_UID_BUSINESS_CARD: "cards_pf_bx_test" };
+
+test("business cards: quantity counts CARDS, the business card product, its own item reference", async () => {
+  const m = mockFetch([json(200, { id: "g_bc", fulfillmentStatus: "created" })]);
+  await createGelatoProvider({ fetch: m.fetch, env: bcEnv }).createOrder(req({ quantity: 250, item: "business_card" }));
+  const body = JSON.parse(String(m.calls[0]!.init.body));
+  assert.deepEqual(body.items, [
+    { itemReferenceId: "order-7-business-cards", productUid: "cards_pf_bx_test", quantity: 250, files: [{ type: "default", url: "https://media.example/card.pdf" }] },
+  ]);
+  assert.equal(gelatoQuantity("business_card", 50), 50);
+  assert.equal(gelatoQuantity("card", 50), 5);
+  assert.equal(gelatoQuantity(undefined, 20), 2);
+  assert.throws(() => gelatoQuantity("business_card", 0), PrintProviderError);
+  assert.throws(() => gelatoQuantity("business_card", 2.5), PrintProviderError);
+  assert.throws(() => gelatoQuantity("business_card", 10_001), PrintProviderError);
+});
+
+test("business cards: no product UID configured is permanent, no HTTP call", async () => {
+  const m = mockFetch([]);
+  await assert.rejects(createGelatoProvider({ fetch: m.fetch, env }).createOrder(req({ quantity: 100, item: "business_card" })), (err: unknown) => {
+    return err instanceof PrintProviderError && err.kind === "permanent" && /GELATO_PRODUCT_UID_BUSINESS_CARD/.test(err.message);
+  });
+  assert.equal(m.calls.length, 0);
+});
+
+const bcQuote = {
+  quotes: [
+    {
+      products: [{ price: 21.9, currency: "USD", quantity: 100 }],
+      shipmentMethods: [
+        { shipmentMethodUid: "usps_priority_mail_standard", name: "USPS Priority Mail", price: 9.59, currency: "USD", minDeliveryDays: 5, maxDeliveryDays: 6, type: "express" },
+        { shipmentMethodUid: "usps_ground_advantage", name: "USPS Ground Advantage", price: 5.73, currency: "USD", minDeliveryDays: 6, maxDeliveryDays: 7, type: "normal" },
+      ],
+    },
+  ],
+};
+
+test("business card quote: cheapest by default, every option listed cheapest first, product + shipping split", async () => {
+  const m = mockFetch([json(200, bcQuote)]);
+  const q = await createGelatoProvider({ fetch: m.fetch, env: bcEnv }).getQuote({
+    testMode: false,
+    mode: "ship_to_host",
+    country: "US",
+    quantity: 100,
+    item: "business_card",
+    to: host,
+  });
+  const sent = JSON.parse(String(m.calls[0]!.init.body));
+  assert.deepEqual(sent.products, [{ itemReferenceId: "quote-business-cards", productUid: "cards_pf_bx_test", quantity: 100 }]);
+  assert.equal(q.costCents, 2190 + 573);
+  assert.equal(q.productCostCents, 2190);
+  assert.equal(q.shippingCostCents, 573);
+  assert.equal(q.shipmentMethodUid, "usps_ground_advantage");
+  assert.deepEqual(
+    q.shippingOptions?.map((o) => [o.shipmentMethodUid, o.name, o.priceCents, o.minDays, o.maxDays, o.type]),
+    [
+      ["usps_ground_advantage", "USPS Ground Advantage", 573, 6, 7, "normal"],
+      ["usps_priority_mail_standard", "USPS Priority Mail", 959, 5, 6, "express"],
+    ],
+  );
+});
+
+test("business card quote: a chosen shipping method is priced; an unknown one falls back to the cheapest", async () => {
+  const g = (r: Response) => createGelatoProvider({ fetch: mockFetch([r]).fetch, env: bcEnv });
+  const base = { testMode: false, mode: "ship_to_host" as const, country: "US", quantity: 100, item: "business_card" as const, to: host };
+  const fast = await g(json(200, bcQuote)).getQuote({ ...base, shipmentMethodUid: "usps_priority_mail_standard" });
+  assert.equal(fast.costCents, 2190 + 959);
+  assert.equal(fast.maxDays, 6);
+  const unknown = await g(json(200, bcQuote)).getQuote({ ...base, shipmentMethodUid: "teleport" });
+  assert.equal(unknown.shipmentMethodUid, "usps_ground_advantage");
+  // No product price: refused (business cards never fall back to an estimate).
+  const noPrice = { quotes: [{ products: [], shipmentMethods: bcQuote.quotes[0]!.shipmentMethods }] };
+  await assert.rejects(g(json(200, noPrice)).getQuote(base), PrintProviderError);
 });

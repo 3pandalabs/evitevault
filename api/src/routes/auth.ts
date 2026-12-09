@@ -18,6 +18,8 @@ import { notifyNewUser } from "../lib/newUserAlert.js";
 import { inTestMode, isTestHost, isUndeliverableEmail, mayToggleTestMode } from "../lib/testMode/policy.js";
 import { videoInvitesVisible } from "../lib/videoInvites/access.js";
 import { printVisible } from "../lib/print/access.js";
+import { businessCardsVisibleTo } from "../lib/print/businessCard.js";
+import { adminStanding } from "../lib/testMode/index.js";
 import { giftsVisible } from "../lib/gifts/access.js";
 import { paidUpgradesOn } from "../lib/upgrades/access.js";
 import { clientIp } from "../lib/analytics.js";
@@ -336,6 +338,8 @@ export async function authRoutes(app: FastifyInstance) {
         paidUpgrades: await paidUpgradesOn(req.userId!),
         // Printed cards + holiday cards (PRINT_US); a display hint for the nav.
         printCards: await printVisible(req.userId!),
+        // Admin-only business cards (ignore PRINT_US); a display hint for the Create menu.
+        businessCards: businessCardsVisibleTo(await adminStanding(req.userId!)),
       },
     };
   });

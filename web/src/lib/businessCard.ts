@@ -1,0 +1,85 @@
+// Business cards (admin only): pure helpers for the order page
+// (app/dashboard/print/business-cards/page.tsx). The API builds the real PDF
+// (api/src/lib/print/pdf.ts buildBusinessCardPdf); the preview here mirrors
+// its words (businessCardLines) and colours (BUSINESS_CARD_STYLE), so keep the
+// two in step. Tested in businessCard.test.ts.
+
+import type { BusinessCardFields, BusinessCardTemplate } from "./api/host";
+
+export const TEMPLATE_LABEL: Record<BusinessCardTemplate, string> = {
+  classic: "Classic",
+  bold: "Bold",
+  minimal: "Minimal",
+};
+
+/** Same hex values as BUSINESS_CARD_STYLE in the API's pdf.ts. */
+export const BUSINESS_CARD_STYLE: Record<
+  BusinessCardTemplate,
+  { front: { bg: string; ink: string; muted: string; accent: string }; back: { bg: string; ink: string; muted: string } }
+> = {
+  classic: {
+    front: { bg: "#ffffff", ink: "#18181b", muted: "#52525b", accent: "#6d28d9" },
+    back: { bg: "#6d28d9", ink: "#ffffff", muted: "#ede9fe" },
+  },
+  bold: {
+    front: { bg: "#ffffff", ink: "#18181b", muted: "#52525b", accent: "#6d28d9" },
+    back: { bg: "#18181b", ink: "#ffffff", muted: "#c4b5fd" },
+  },
+  minimal: {
+    front: { bg: "#faf7f2", ink: "#1c1917", muted: "#57534e", accent: "#a8a29e" },
+    back: { bg: "#faf7f2", ink: "#1c1917", muted: "#57534e" },
+  },
+};
+
+const one = (v: string) => v.replace(/[\r\n\t]+/g, " ").replace(/ {2,}/g, " ").trim();
+
+/** The words on each side, as the API prints them: blanks left off, website without its scheme. */
+export function businessCardLines(c: BusinessCardFields): {
+  front: { name: string; title: string; company: string; contacts: string[] };
+  back: { company: string; website: string };
+} {
+  const website = one(c.website)
+    .replace(/^https?:\/\//i, "")
+    .replace(/\/+$/, "");
+  return {
+    front: {
+      name: one(c.name),
+      title: one(c.title),
+      company: one(c.company),
+      contacts: [one(c.email).toLowerCase(), one(c.phone), website, one(c.addressLine)].filter(Boolean),
+    },
+    back: { company: one(c.company), website },
+  };
+}
+
+/** What a problem code from the API means, in words. */
+export const BUSINESS_CARD_ERROR_TEXT: Record<string, string> = {
+  name_required: "Add a name.",
+  company_required: "Add a company name.",
+  bad_email: "That email address doesn't look right.",
+  bad_phone: "That phone number doesn't look right.",
+  bad_website: "That website doesn't look right (for example 3pandalabs.com).",
+  too_long: "One of the lines is too long for a business card.",
+  bad_template: "Pick a design.",
+  bad_quantity: "Pick one of the quantities offered.",
+  logo_invalid: "The logo must be a PNG or JPEG image.",
+  logo_too_large: "The logo is too big (5 MB at most).",
+  quote_failed: "Couldn't get a price from the printer. Check the address and try again.",
+  address_incomplete: "That shipping address is incomplete.",
+  ship_address_required: "Add the address to ship the cards to.",
+  invalid_state: "Use a 2-letter US state code.",
+  invalid_zip: "Use a 5 or 9 digit ZIP code.",
+  print_unavailable: "Business cards can't be ordered right now.",
+  checkout_failed: "Couldn't open checkout. Please try again.",
+};
+
+/** "6 to 7 business days" style text for a shipping option. */
+export function shippingDaysText(minDays: number, maxDays: number): string {
+  if (minDays === maxDays) return `${maxDays} business day${maxDays === 1 ? "" : "s"}`;
+  return `${minDays} to ${maxDays} business days`;
+}
+
+/** Whether a ship-to address has every required field (the API does the real check). */
+export function shipToComplete(a: { name: string; addressLine1: string; city: string; region: string; postalCode: string }): boolean {
+  return Boolean(a.name.trim() && a.addressLine1.trim() && a.city.trim() && /^[A-Za-z]{2}$/.test(a.region.trim()) && /^\d{5}(-?\d{4})?$/.test(a.postalCode.trim()));
+}

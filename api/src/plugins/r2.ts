@@ -383,3 +383,24 @@ export const PRINT_ART_MAX_BYTES = 40 * 1024 * 1024;
 export function presignProviderDownload(key: string, seconds = 7 * 24 * 60 * 60): Promise<string> {
   return getSignedUrl(r2, new GetObjectCommand({ Bucket: env.R2_BUCKET, Key: key }), { expiresIn: seconds });
 }
+
+// Business cards (admin only, migration 0028): under the admin's own prefix,
+//   business-cards/<userId>/logo/<uuid>.<png|jpg>   an uploaded logo
+//   business-cards/<userId>/<orderId>/front.pdf     the 2-page card (front, back)
+// A route accepts a logo key only under the caller's own logo prefix.
+
+export function businessCardLogoKey(userId: string, ext: "png" | "jpg"): string {
+  return `business-cards/${userId}/logo/${crypto.randomUUID()}.${ext}`;
+}
+
+export function isOwnBusinessCardLogoKey(userId: string, key: string): boolean {
+  const prefix = `business-cards/${userId}/logo/`;
+  return key.startsWith(prefix) && /^[0-9a-f-]{36}\.(png|jpg)$/.test(key.slice(prefix.length));
+}
+
+export function businessCardPdfKey(userId: string, orderId: string): string {
+  return `business-cards/${userId}/${orderId}/front.pdf`;
+}
+
+/** Logos are small: 5 MB is plenty for a PNG or JPEG at business-card size. */
+export const BUSINESS_CARD_LOGO_MAX_BYTES = 5 * 1024 * 1024;

@@ -13,7 +13,7 @@ import {
   STALE_SUBMITTING_MS,
 } from "../lib/print/orderPolicy.js";
 import { PrintProviderError } from "../lib/print/providers/types.js";
-import { featureMode } from "../lib/videoInvites/policy.js";
+import { BUSINESS_CARD_SOURCE, printJobScope } from "../lib/print/businessCard.js";
 import { alertAdmin, notifyHost, rollupOrder } from "../lib/print/store.js";
 import { presignProviderDownload } from "../plugins/r2.js";
 
@@ -36,6 +36,9 @@ import { presignProviderDownload } from "../plugins/r2.js";
 //     (1, 4, 16, 64 min); a permanent error or the 5th attempt fails it with
 //     refund_needed, emails ops ("PRINT ORDER FAILED, REFUND NEEDED") and the host.
 //   - A `submitting` row older than 15 min (process died) goes back to `paid`.
+//   - PRINT_US=off: the job still runs for admin business cards (which ignore
+//     PRINT_US) when they are configured, and then touches ONLY those orders
+//     (printJobScope). Other paid orders wait, as PRINTING.md says.
 
 const EVERY_MS = 60 * 1000;
 const FIRST_RUN_MS = 2 * 60 * 1000;
@@ -51,6 +54,9 @@ function asLog(log: (msg: string) => void): Log {
 
 export async function runPrintOrdersTick(logFn: (msg: string) => void, now = new Date()): Promise<void> {
   if (running) return;
+  const scope = printJobScope(process.env);
+  if (scope === "off") return;
+  const inScope = scope === "business_cards" ? eq(printOrders.source, BUSINESS_CARD_SOURCE) : undefined;
   running = true;
   const log = asLog(logFn);
   try {
@@ -58,7 +64,7 @@ export async function runPrintOrdersTick(logFn: (msg: string) => void, now = new
     await db
       .update(printOrders)
       .set({ status: "paid", claimedAt: null, updatedAt: now })
-      .where(and(eq(printOrders.status, "submitting"), lt(printOrders.claimedAt, new Date(now.getTime() - STALE_SUBMITTING_MS))));
+      .where(and(eq(printOrders.status, "submitting"), lt(printOrders.claimedAt, new Date(now.getTime() - STALE_SUBMITTING_MS)), inScope));
 
     const candidates = await db
       .select()
@@ -66,6 +72,7 @@ export async function runPrintOrdersTick(logFn: (msg: string) => void, now = new
       .where(
         and(
           eq(printOrders.status, "paid"),
+          inScope,
           or(isNull(printOrders.nextAttemptAt), lte(printOrders.nextAttemptAt, now)),
           // Gelato waits for its send date; Lob goes at once (it holds the pieces).
           or(eq(printOrders.provider, "lob"), lte(printOrders.sendDate, isoDay(now))),
@@ -182,6 +189,8 @@ async function submitGelato(order: PrintOrder, attempts: number, log: Log): Prom
       quantity: order.quantity,
       frontUrl: await presignProviderDownload(order.frontKey),
       ...(order.shipmentMethodUid ? { shipmentMethodUid: order.shipmentMethodUid } : {}),
+      // Business cards: Gelato's business card product, counted in cards.
+      item: order.source === BUSINESS_CARD_SOURCE ? "business_card" : "card",
     });
   }
   await db
@@ -191,9 +200,9 @@ async function submitGelato(order: PrintOrder, attempts: number, log: Log): Prom
   await notifyHost(order.id, "submitted", log);
 }
 
-/** Started unless PRINT_US is off (it is off by default). */
+/** Started unless PRINT_US is off (it is off by default) and business cards are not configured. */
 export function startPrintOrdersJob(log: (msg: string) => void): void {
-  if (featureMode(process.env.PRINT_US) === "off") return;
+  if (printJobScope(process.env) === "off") return;
   const tick = () => runPrintOrdersTick(log).catch((err) => log(`print order job error: ${String(err)}`));
   setTimeout(() => {
     void tick();

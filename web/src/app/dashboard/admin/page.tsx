@@ -557,6 +557,48 @@ function PrintSection({ report }: { report: AdminPrintReport }) {
             <p className="text-slate-500">No print orders yet.</p>
           )}
         </div>
+        {report.businessCards?.length ? (
+          <div>
+            <p className="mb-2 font-medium">Business cards (our own, not revenue)</p>
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead>
+                  <tr>
+                    {["Company", "Ordered by", "Qty", "Paid", "Gelato cost", "Status", "Created"].map((h) => (
+                      <th key={h} className={th}>
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {report.businessCards.map((b) => (
+                    <tr key={b.id} className={b.refundNeeded ? "bg-amber-50" : undefined}>
+                      <td className={`${td} font-medium`} title={b.id}>
+                        {b.company ?? "Business cards"}
+                        {b.testMode ? " (test)" : ""}
+                      </td>
+                      <td className={td}>{b.orderedBy}</td>
+                      <td className={td}>{b.quantity}</td>
+                      <td className={td}>{money(b.chargeCents)}</td>
+                      <td className={td}>{maybeMoney(b.costCents)}</td>
+                      <td className={td}>
+                        {b.trackingUrl ? (
+                          <a className="underline" href={b.trackingUrl} target="_blank" rel="noreferrer">
+                            {b.status}
+                          </a>
+                        ) : (
+                          b.status
+                        )}
+                      </td>
+                      <td className={td}>{date(b.createdAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : null}
       </CardContent>
     </Card>
   );

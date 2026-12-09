@@ -12,6 +12,7 @@ import {
   printOrders,
   users,
   type Event,
+  type BusinessCardSnapshot,
   type Greeting,
   type PrintAddressSnapshot,
   type PrintOrder,
@@ -87,7 +88,7 @@ import {
 // (jobs/printOrders.ts). Owner only: a co-host never orders for an event.
 
 const modeSchema = z.enum(DELIVERY_MODES);
-const addressBody = z.object({
+export const addressBody = z.object({
   name: z.string().trim().min(1).max(100),
   addressLine1: z.string().max(200),
   addressLine2: z.string().max(200).nullish(),
@@ -227,7 +228,7 @@ function quoteView(args: {
   };
 }
 
-function orderView(o: PrintOrder, items: PrintOrderItem[]) {
+export function orderView(o: PrintOrder, items: PrintOrderItem[]) {
   const status = o.status as PrintOrderStatus;
   const plan = cancelPlan(status);
   return {
@@ -278,7 +279,7 @@ async function ordersFor(owner: { eventId: string } | { greetingId: string }, or
   return shown.map((o) => orderView(o, items.filter((i) => i.orderId === o.id)));
 }
 
-async function hostShipTo(userId: string): Promise<PrintAddressSnapshot | null> {
+export async function hostShipTo(userId: string): Promise<PrintAddressSnapshot | null> {
   const [a] = await db.select().from(hostAddresses).where(eq(hostAddresses.userId, userId)).limit(1);
   if (!a) return null;
   return { name: a.name, line1: a.line1, line2: a.line2, city: a.city, region: a.region, postalCode: a.postalCode, country: a.country };
@@ -300,7 +301,7 @@ async function artworkProblem(artworkKey: string, prefix: string): Promise<strin
  * Ship to host: the address typed now (saved back as the host's address) or
  * the saved one, with the host's email for the carrier.
  */
-async function resolveShipTo(
+export async function resolveShipTo(
   userId: string,
   typed: z.infer<typeof addressBody> | null | undefined,
   email: string,
@@ -354,10 +355,10 @@ async function buildPrintFiles(a: { mode: DeliveryMode; product: string; artwork
   }
 }
 
-type NewOrder = {
+export type NewOrder = {
   orderId: string;
   hostId: string;
-  source: "event" | "greeting";
+  source: "event" | "greeting" | "business_card";
   eventId: string | null;
   greetingId: string | null;
   provider: string;
@@ -373,7 +374,10 @@ type NewOrder = {
   frontKey: string;
   backKey: string | null;
   items: (typeof printOrderItems.$inferInsert)[];
-  artworkKey: string;
+  /** The browser's PNG, deleted once the PDFs exist (none for business cards). */
+  artworkKey: string | null;
+  /** Business cards: the card as printed. */
+  businessCard?: BusinessCardSnapshot | null;
   hostEmail: string;
   productName: string;
   /** Where Stripe sends the host back (print=paid|cancelled is appended). */
@@ -384,7 +388,7 @@ type NewOrder = {
  * Inserts the pending_payment order + its pieces and opens the Stripe
  * Checkout session (kind=print). Shared by event and holiday-card orders.
  */
-async function insertOrderAndCheckout(o: NewOrder, log: Log, reply: Reply) {
+export async function insertOrderAndCheckout(o: NewOrder, log: Log, reply: Reply) {
   await db.insert(printOrders).values({
     id: o.orderId,
     hostId: o.hostId,
@@ -404,18 +408,20 @@ async function insertOrderAndCheckout(o: NewOrder, log: Log, reply: Reply) {
     backMessage: o.backMessage,
     shipTo: o.shipTo,
     shipmentMethodUid: o.quote?.shipmentMethodUid ?? null,
+    businessCard: o.businessCard ?? null,
     testMode: o.testMode,
     frontKey: o.frontKey,
     backKey: o.backKey,
   });
   if (o.items.length) await db.insert(printOrderItems).values(o.items);
   // The browser's PNG has done its job.
-  await deleteObject(o.artworkKey).catch(() => undefined);
+  if (o.artworkKey) await deleteObject(o.artworkKey).catch(() => undefined);
   try {
     const session = await createPrintCheckoutSession({
       orderId: o.orderId,
       eventId: o.eventId,
       greetingId: o.greetingId,
+      ...(o.source === "business_card" ? { source: o.source } : {}),
       hostEmail: isUndeliverableEmail(o.hostEmail) ? null : o.hostEmail,
       amountCents: o.priced.chargeCents,
       testMode: o.testMode,
@@ -438,7 +444,7 @@ async function insertOrderAndCheckout(o: NewOrder, log: Log, reply: Reply) {
  * paid order that is cancelled is flagged refund_needed: ops refunds it in
  * Stripe, as with video invites.
  */
-async function cancelOrder(order: PrintOrder, log: Log, reply: Reply) {
+export async function cancelOrder(order: PrintOrder, log: Log, reply: Reply) {
   const status = order.status as PrintOrderStatus;
   const plan = cancelPlan(status);
   if (plan === "busy") return reply.code(409).send({ error: "try_again" });

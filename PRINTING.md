@@ -106,6 +106,55 @@ with Lob's 6-business-day maximum.
 A greeting with an order not yet at the provider can't be deleted (its PDFs
 live under its R2 prefix, which a delete sweeps).
 
+## Business cards (admin only)
+
+3PandaLabs' own printed business cards, through the same pipeline. Not a
+product: only real admins (and an admin's test host, in test mode) see it,
+**whatever `PRINT_US` says**; everyone else gets 404 and no menu entry.
+
+- Web: Create menu → **Business cards** (`features.businessCards` from
+  `/auth/me`; never in the Android app) → `/dashboard/print/business-cards`:
+  3 designs (Classic, Bold, Minimal) with a live front/back preview, name,
+  title, company, email, phone, website, optional address line and logo
+  (PNG/JPEG, uploaded to `business-cards/<userId>/logo/`), prefilled with the
+  3PandaLabs defaults. Quantity 50, 100, 250, 500 or 1000; one US ship-to
+  address; every Gelato shipping method with its total; Stripe Checkout.
+- API: `routes/businessCards.ts`, rules in `lib/print/businessCard.ts`
+  (tested), PDF `buildBusinessCardPdf` in `lib/print/pdf.ts` (tested): ONE
+  2-page vector PDF, 3.75 x 2.25in (3.5 x 2in trim + 0.125in bleed, TrimBox
+  set), page 1 the person (name, title, contact lines), page 2 the brand
+  (logo or company name, website). Stored at
+  `business-cards/<userId>/<orderId>/front.pdf`.
+- Order: a normal `print_orders` row, `source = business_card` (migration
+  0028 adds it to the CHECK, plus a `business_card` jsonb snapshot), mode
+  `ship_to_host`, provider `gelato`, send date = today. Stripe (`kind=print`,
+  `source=business_card`), the webhook, the order job, Gelato webhooks,
+  tracking, host emails and cancel are the shared code. With `PRINT_US=off`
+  the order job still runs, but only for business-card orders.
+- Price: Gelato's **live quote** (cards + the chosen shipping; no estimate
+  fallback, a failed quote blocks the order) plus
+  `PRINT_BUSINESS_CARD_MARKUP_BPS` (default 2500 = +25%), rounded up to the
+  cent (`retailFromCost`), tax included. Test mode = 50 cents + a Gelato draft.
+- Admin report (`GET /admin/print`): listed on their own in `businessCards`
+  (our own spend; admins are never in revenue).
+
+**Gelato product** (catalog `business-cards`, checked with our key
+2026-12-09):
+
+```
+cards_pf_bx_pt_130-lb-cover-coated-silk_cl_4-4_ct_matt-protection_prt_1-1_hor
+```
+
+- Format `BX` = 88.91 x 50.81 mm (3.5 x 2in), landscape, 130 lb cover silk,
+  printed both sides (`4-4`), matte protection both sides. US/CA/PR only.
+- `quantity` counts **single cards** (not packs). Live quote to a NY
+  address: 50 = $17.02, 100 = $21.90, 250 = $37.43, 500 = $52.08 (USD,
+  before shipping). Shipping from $5.73 (USPS Ground Advantage, 100 cards) /
+  $6.96 (ShipX ground, 250); express from $9.59.
+- Not verified: Gelato's bleed for this product (the catalog API gives only
+  the trim size; we send 0.125in) and that the 2-page PDF prints page 2 on
+  the back. Check with the first real order.
+
 ## Environment variables (API, on Coolify)
 
 All optional: the API starts without any of them, and printing stays off.
@@ -127,6 +176,8 @@ All optional: the API starts without any of them, and printing stays off.
 | `PRINT_PRICE_SHIP_CENTS` | Price per shipped card, tax included (50–10000, else default). Cards are sold in packs of 10 | `199` |
 | `PRINT_CUTOFF_MAIL_DAYS` | Mailed postcards must arrive this many days before the event, else the order is blocked (0–90) | `7` |
 | `PRINT_CUTOFF_SHIP_DAYS` | Same for cards shipped to the host (0–90) | `5` |
+| `GELATO_PRODUCT_UID_BUSINESS_CARD` | Gelato product UID for admin business cards (see "Business cards"). Unset = business cards off. Ignores `PRINT_US` and `PRINT_PROVIDER_GELATO` | none |
+| `PRINT_BUSINESS_CARD_MARKUP_BPS` | Markup on Gelato's business card quote (cards + shipping), basis points (0–50000, else default) | `2500` |
 | `PRINT_ALERT_EMAIL` | Where "PRINT ORDER FAILED, REFUND NEEDED" goes | `NEW_USER_ALERT_EMAIL`, else 3pandas@3pandalabs.com |
 
 Stripe uses the existing `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`. R2

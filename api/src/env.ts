@@ -101,6 +101,9 @@ export const env = {
   // GELATO_PACK_COST_CENTS (584, our cost per pack of 10 before shipping), PRINT_PRICE_MAIL_CENTS
   // (249 a postcard), PRINT_PRICE_SHIP_CENTS (199 a card, packs of 10),
   // PRINT_CUTOFF_MAIL_DAYS (7), PRINT_CUTOFF_SHIP_DAYS (5).
+  // Business cards (admin only, ignore PRINT_US): GELATO_PRODUCT_UID_BUSINESS_CARD
+  // (3.5 x 2in two-sided card; unset = off) and PRINT_BUSINESS_CARD_MARKUP_BPS
+  // (2500 = +25% on Gelato's cards + shipping).
   // Also read directly by lib/videoInvites (kept out of this object so those
   // modules stay importable from tests): GOOGLE_SA_KEY_B64 (Vertex AI service
   // account JSON, base64; Google is tried first), VERTEX_OMNI_MODEL,
