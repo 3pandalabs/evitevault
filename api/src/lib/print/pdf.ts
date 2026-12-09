@@ -563,3 +563,151 @@ export async function buildBusinessCardPdf(card: BusinessCard, logo?: Uint8Array
 
   return doc.save();
 }
+
+// ---------------------------------------------------------------------------
+// Business cards, "Upload my own": the admin's own front/back (PNG/JPEG) or a
+// 1-2 page PDF, each side cover-scaled onto the bleed page, centred.
+// ---------------------------------------------------------------------------
+
+/** What uploaded bytes are, by their first bytes (never by name or header). */
+export function uploadKind(bytes: Uint8Array): "png" | "jpg" | "pdf" | null {
+  const k = logoKind(bytes);
+  if (k) return k;
+  // %PDF- (some writers put junk first; the spec allows it within 1 KB).
+  const head = Buffer.from(bytes.subarray(0, 1024)).toString("latin1");
+  return head.includes("%PDF-") ? "pdf" : null;
+}
+
+/** Pixel size of a JPEG from its SOF marker, without decoding. */
+export function jpegSize(bytes: Uint8Array): { width: number; height: number } {
+  if (logoKind(bytes) !== "jpg") throw new Error("print_jpeg_invalid");
+  let i = 2;
+  while (i + 9 < bytes.length) {
+    if (bytes[i] !== 0xff) {
+      i++;
+      continue;
+    }
+    const marker = bytes[i + 1];
+    // Standalone markers carry no length.
+    if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0xff) {
+      i += marker === 0xff ? 1 : 2;
+      continue;
+    }
+    const len = (bytes[i + 2] << 8) | bytes[i + 3];
+    // SOF0..SOF15 except DHT (C4), JPG (C8), DAC (CC).
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      return { height: (bytes[i + 5] << 8) | bytes[i + 6], width: (bytes[i + 7] << 8) | bytes[i + 8] };
+    }
+    i += 2 + len;
+  }
+  throw new Error("print_jpeg_invalid");
+}
+
+/** A w x h source scaled to COVER a box, centred (it may overflow on one axis). */
+export function coverRect(w: number, h: number, boxW: number, boxH: number): { x: number; y: number; width: number; height: number } {
+  const k = Math.max(boxW / w, boxH / h);
+  const width = w * k;
+  const height = h * k;
+  return { x: (boxW - width) / 2, y: (boxH - height) / 2, width, height };
+}
+
+export type UploadInspection =
+  | { kind: "png" | "jpg"; widthPx: number; heightPx: number }
+  | { kind: "pdf"; pages: { widthPt: number; heightPt: number }[] };
+
+/** What an uploaded file is and how big. Throws business_card_upload_invalid for anything else. */
+export async function inspectBusinessCardUpload(bytes: Uint8Array): Promise<UploadInspection> {
+  const kind = uploadKind(bytes);
+  try {
+    if (kind === "png") {
+      const s = pngSize(bytes);
+      return { kind, widthPx: s.width, heightPx: s.height };
+    }
+    if (kind === "jpg") {
+      const s = jpegSize(bytes);
+      return { kind, widthPx: s.width, heightPx: s.height };
+    }
+    if (kind === "pdf") {
+      const doc = await PDFDocument.load(bytes);
+      return { kind, pages: doc.getPages().map((p) => ({ widthPt: p.getWidth(), heightPt: p.getHeight() })) };
+    }
+  } catch {
+    // fall through
+  }
+  throw new Error("business_card_upload_invalid");
+}
+
+/**
+ * The 2-page print file from an uploaded card. Either `front` is a PDF of 1
+ * or 2 pages (page 2 = the back; `back` is then ignored), or `front` and the
+ * optional `back` are PNG/JPEG images. Every side is cover-scaled onto the
+ * 3.75 x 2.25in bleed page, centred, over white; a missing back is a plain
+ * white page (Gelato's 2-sided product takes 2 pages). Throws
+ * business_card_upload_invalid (unreadable, encrypted, wrong type) or
+ * business_card_pdf_pages (not 1-2 pages).
+ */
+export async function buildUploadedBusinessCardPdf(files: { front: Uint8Array; back?: Uint8Array | null }): Promise<Uint8Array> {
+  const sizeIn = businessCardSizeIn();
+  const W = sizeIn.width * PT_PER_IN;
+  const H = sizeIn.height * PT_PER_IN;
+  const doc = await PDFDocument.create();
+  doc.setTitle("Business card (front, back)");
+  doc.setProducer("RsvpVault");
+  const blank = () => {
+    const p = doc.addPage([W, H]);
+    p.drawRectangle({ x: 0, y: 0, width: W, height: H, color: rgb(1, 1, 1) });
+    setPrintBoxes(p, sizeIn);
+    return p;
+  };
+
+  const frontKind = uploadKind(files.front);
+  if (frontKind === "pdf") {
+    let src: PDFDocument;
+    let count: number;
+    try {
+      src = await PDFDocument.load(files.front);
+      count = src.getPageCount();
+    } catch {
+      throw new Error("business_card_upload_invalid");
+    }
+    if (count < 1 || count > 2) throw new Error("business_card_pdf_pages");
+    for (let i = 0; i < count; i++) {
+      const page = blank();
+      // An empty page (no content stream) prints as the blank page it is;
+      // pdf-lib would only fail on it at save time.
+      if (!src.getPage(i).node.Contents()) continue;
+      let embedded: Awaited<ReturnType<PDFDocument["embedPdf"]>>[number];
+      try {
+        [embedded] = await doc.embedPdf(src, [i]);
+      } catch {
+        throw new Error("business_card_upload_invalid");
+      }
+      page.drawPage(embedded, coverRect(embedded.width, embedded.height, W, H));
+    }
+    if (count === 1) blank();
+    try {
+      return await doc.save();
+    } catch {
+      // Embedding runs at save: a page pdf-lib can't copy is an unusable upload.
+      throw new Error("business_card_upload_invalid");
+    }
+  }
+
+  const embedImage = async (bytes: Uint8Array) => {
+    const k = uploadKind(bytes);
+    try {
+      if (k === "png") return await doc.embedPng(bytes);
+      if (k === "jpg") return await doc.embedJpg(bytes);
+    } catch {
+      // fall through
+    }
+    throw new Error("business_card_upload_invalid");
+  };
+  for (const bytes of [files.front, files.back ?? null]) {
+    const page = blank();
+    if (!bytes || !bytes.length) continue;
+    const img = await embedImage(bytes);
+    page.drawImage(img, coverRect(img.width, img.height, W, H));
+  }
+  return doc.save();
+}

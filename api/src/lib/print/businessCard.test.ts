@@ -12,6 +12,7 @@ import {
   priceBusinessCards,
   printJobScope,
 } from "./businessCard.js";
+import { coverCropShare, coverDpi, uploadedCardSnapshot, uploadWarnings, BUSINESS_CARD_UPLOAD_MAX_BYTES } from "./businessCard.js";
 import { printOrderLinks } from "./orderPolicy.js";
 import { printOrderLabel } from "./report.js";
 
@@ -146,4 +147,50 @@ test("business card orders link to their own page and are labelled in the admin 
     audience: "contacts",
   });
   assert.equal(printOrderLabel("business_card", null, null), "Business cards");
+});
+
+// --- "Upload my own" checks ---------------------------------------------------
+
+
+test("upload cap is 10 MB", () => {
+  assert.equal(BUSINESS_CARD_UPLOAD_MAX_BYTES, 10 * 1024 * 1024);
+});
+
+test("coverDpi: the binding axis of a cover-scaled raster on the 3.75 x 2.25in bleed page", () => {
+  assert.equal(coverDpi(1125, 675), 300); // exactly bleed size at 300 dpi
+  assert.equal(coverDpi(1050, 600), 266.6666666666667); // trim-size 300 dpi file, enlarged to fill the bleed
+  assert.equal(coverDpi(3000, 675), 300); // very wide: height binds
+});
+
+test("coverCropShare: how much cover-scaling cuts off", () => {
+  assert.equal(coverCropShare(375, 225), 0);
+  assert.ok(Math.abs(coverCropShare(1000, 1000) - 0.4) < 1e-9); // square: 40% of the height cut
+  assert.ok(coverCropShare(4000, 1000) > 0.5);
+});
+
+test("uploadWarnings: a good 300 dpi bleed-size image has none", () => {
+  assert.deepEqual(uploadWarnings({ kind: "image", widthPx: 1125, heightPx: 675 }), []);
+  assert.deepEqual(uploadWarnings({ kind: "image", widthPx: 1050, heightPx: 600 }), []); // trim size, 266 dpi
+  assert.deepEqual(uploadWarnings({ kind: "pdf", widthPt: 270, heightPt: 162 }), []);
+});
+
+test("uploadWarnings: low resolution, far-off shape, vertical, PDF without bleed", () => {
+  assert.deepEqual(uploadWarnings({ kind: "image", widthPx: 700, heightPx: 400 }), [{ code: "low_resolution", dpi: 177 }]);
+  assert.deepEqual(uploadWarnings({ kind: "image", widthPx: 2000, heightPx: 2000 }), [{ code: "aspect", ratio: 1, croppedPercent: 40 }]);
+  const vertical = uploadWarnings({ kind: "image", widthPx: 600, heightPx: 1050 });
+  assert.deepEqual(vertical.map((w) => w.code), ["vertical", "low_resolution"]);
+  assert.deepEqual(uploadWarnings({ kind: "pdf", widthPt: 252, heightPt: 144 }), [{ code: "no_bleed" }]);
+  // A vector PDF never gets a resolution warning, however small its page.
+  assert.deepEqual(uploadWarnings({ kind: "pdf", widthPt: 612, heightPt: 792 }).map((w) => w.code), ["vertical"]);
+  // Nonsense sizes: nothing to say.
+  assert.deepEqual(uploadWarnings({ kind: "image", widthPx: 0, heightPx: 10 }), []);
+});
+
+test("uploaded-card snapshot keeps the R2 keys and marks the design", () => {
+  const s = uploadedCardSnapshot("business-cards/u/upload/a.png", null);
+  assert.equal(s.design, "upload");
+  assert.equal(s.template, "upload");
+  assert.equal(s.uploadFrontKey, "business-cards/u/upload/a.png");
+  assert.equal(s.uploadBackKey, null);
+  assert.equal(s.logoKey, null);
 });

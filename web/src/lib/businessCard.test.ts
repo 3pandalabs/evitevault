@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BUSINESS_CARD_STYLE, businessCardLines, shippingDaysText, shipToComplete } from "./businessCard";
+import { BUSINESS_CARD_STYLE, businessCardLines, shippingDaysText, shipToComplete, TRIM_INSET_PERCENT, uploadTypeOf, uploadWarningText } from "./businessCard";
 
 const card = {
   name: " Prachi  Bhatnagar ",
@@ -35,5 +35,27 @@ describe("business card preview", () => {
     expect(shipToComplete({ ...a, region: "New York" })).toBe(false);
     expect(shipToComplete({ ...a, postalCode: "1000" })).toBe(false);
     expect(shipToComplete({ ...a, city: " " })).toBe(false);
+  });
+});
+
+describe("upload my own", () => {
+  it("accepts PNG, JPEG and PDF fronts; backs are images only", () => {
+    expect(uploadTypeOf({ type: "image/png", name: "a.png" }, "front")).toBe("image/png");
+    expect(uploadTypeOf({ type: "", name: "card.JPG" }, "front")).toBe("image/jpeg");
+    expect(uploadTypeOf({ type: "application/pdf", name: "card.pdf" }, "front")).toBe("application/pdf");
+    expect(uploadTypeOf({ type: "application/pdf", name: "card.pdf" }, "back")).toBeNull();
+    expect(uploadTypeOf({ type: "image/gif", name: "a.gif" }, "front")).toBeNull();
+  });
+
+  it("puts the trim line 1/8 in inside the 3.75 x 2.25 in bleed box", () => {
+    expect(TRIM_INSET_PERCENT.x).toBeCloseTo(3.333, 2);
+    expect(TRIM_INSET_PERCENT.y).toBeCloseTo(5.556, 2);
+  });
+
+  it("says each warning plainly", () => {
+    expect(uploadWarningText({ code: "low_resolution", dpi: 177 })).toContain("177 dpi");
+    expect(uploadWarningText({ code: "aspect", ratio: 1, croppedPercent: 40 })).toContain("40%");
+    expect(uploadWarningText({ code: "vertical" })).toContain("vertical");
+    expect(uploadWarningText({ code: "no_bleed" })).toContain("no bleed");
   });
 });

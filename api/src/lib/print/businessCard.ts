@@ -215,3 +215,87 @@ export function priceBusinessCards(args: { quantity: number; providerCostCents: 
     testMode: args.testMode,
   };
 }
+
+// ---------------------------------------------------------------------------
+// "Upload my own": a card the admin already has (PNG/JPEG front + optional
+// back, or a 1-2 page PDF). Each side is scaled to COVER the 3.75 x 2.25in
+// bleed page, centred (pdf.ts buildUploadedBusinessCardPdf). The checks
+// below only warn: they never block an order.
+// ---------------------------------------------------------------------------
+
+/** Upload size cap (the presigned PUT signs the exact length; the API re-checks). */
+export const BUSINESS_CARD_UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
+/** Below this at the printed size, a raster side looks soft. */
+export const BUSINESS_CARD_MIN_DPI = 250;
+/** Trim 3.5:2 = 1.75. A side within this share of it (either way) is "close enough". */
+export const BUSINESS_CARD_ASPECT_TOLERANCE = 0.12;
+/** The bleed file (3.75 x 2.25in): what cover-scaling fills. */
+export const BUSINESS_CARD_BLEED_IN = { width: 3.75, height: 2.25 } as const;
+
+export type UploadWarning =
+  | { code: "vertical" }
+  | { code: "aspect"; ratio: number; croppedPercent: number }
+  | { code: "low_resolution"; dpi: number }
+  | { code: "no_bleed" };
+
+export type UploadSide =
+  /** A raster image, in pixels. */
+  | { kind: "image"; widthPx: number; heightPx: number }
+  /** A PDF page, in points (vector: no resolution check). */
+  | { kind: "pdf"; widthPt: number; heightPt: number };
+
+/** Effective print resolution of a raster side cover-scaled onto the bleed page. */
+export function coverDpi(widthPx: number, heightPx: number): number {
+  return Math.min(widthPx / BUSINESS_CARD_BLEED_IN.width, heightPx / BUSINESS_CARD_BLEED_IN.height);
+}
+
+/** Share (0..1) of the side that cover-scaling cuts off to fill the bleed page. */
+export function coverCropShare(width: number, height: number): number {
+  const target = BUSINESS_CARD_BLEED_IN.width / BUSINESS_CARD_BLEED_IN.height;
+  const r = width / height;
+  return r > target ? 1 - target / r : 1 - r / target;
+}
+
+/**
+ * What to warn about for one uploaded side: a portrait side (this card
+ * prints landscape), a shape far from 3.5:2 (a lot is cropped), a raster
+ * under BUSINESS_CARD_MIN_DPI at print size, or a PDF at bare trim size
+ * (3.5 x 2in, no bleed: enlarged ~7% to fill the bleed).
+ */
+export function uploadWarnings(side: UploadSide): UploadWarning[] {
+  const w = side.kind === "image" ? side.widthPx : side.widthPt;
+  const h = side.kind === "image" ? side.heightPx : side.heightPt;
+  if (!(w > 0 && h > 0)) return [];
+  const out: UploadWarning[] = [];
+  const ratio = w / h;
+  const trim = BUSINESS_CARD_TRIM_IN.width / BUSINESS_CARD_TRIM_IN.height;
+  if (ratio < 1) out.push({ code: "vertical" });
+  else if (Math.abs(ratio - trim) / trim > BUSINESS_CARD_ASPECT_TOLERANCE) {
+    out.push({ code: "aspect", ratio: Math.round(ratio * 100) / 100, croppedPercent: Math.round(coverCropShare(w, h) * 100) });
+  }
+  if (side.kind === "image") {
+    const dpi = coverDpi(side.widthPx, side.heightPx);
+    if (dpi < BUSINESS_CARD_MIN_DPI) out.push({ code: "low_resolution", dpi: Math.floor(dpi) });
+  } else if (Math.abs(side.widthPt - 252) < 2 && Math.abs(side.heightPt - 144) < 2) {
+    out.push({ code: "no_bleed" });
+  }
+  return out;
+}
+
+/** The snapshot stored on an uploaded-card order (print_orders.business_card). */
+export function uploadedCardSnapshot(frontKey: string, backKey: string | null) {
+  return {
+    name: "",
+    title: "",
+    company: "",
+    email: "",
+    phone: "",
+    website: "",
+    addressLine: "",
+    template: "upload",
+    logoKey: null,
+    design: "upload" as const,
+    uploadFrontKey: frontKey,
+    uploadBackKey: backKey,
+  };
+}

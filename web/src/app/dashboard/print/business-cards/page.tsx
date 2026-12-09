@@ -1,6 +1,6 @@
 "use client";
 
-import { IdCard, ImagePlus, Loader2, Package, X } from "lucide-react";
+import { FileUp, IdCard, ImagePlus, Loader2, Package, TriangleAlert, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -10,17 +10,25 @@ import {
   cancelBusinessCardOrder,
   getBusinessCardInfo,
   getBusinessCardQuote,
+  inspectBusinessCardUpload,
+  uploadBusinessCardFile,
   startBusinessCardCheckout,
   uploadBusinessCardLogo,
   type BusinessCardFields,
   type BusinessCardInfo,
   type BusinessCardOrder,
   type BusinessCardQuote,
+  type BusinessCardUploadInspection,
 } from "@/lib/api/host";
 import { useInAndroidApp } from "@/lib/appPayments";
 import {
   BUSINESS_CARD_ERROR_TEXT,
+  BLEED_HINT,
   BUSINESS_CARD_STYLE,
+  TRIM_INSET_PERCENT,
+  UPLOAD_MAX_BYTES,
+  uploadTypeOf,
+  uploadWarningText,
   businessCardLines,
   shippingDaysText,
   shipToComplete,
@@ -119,6 +127,11 @@ function OrderForm({ info }: { info: BusinessCardInfo }) {
   const [logo, setLogo] = useState<{ key: string; url: string } | null>(null);
   const [logoBusy, setLogoBusy] = useState(false);
   const [logoError, setLogoError] = useState<string | null>(null);
+  // "Design one" (a template) or "Upload my own" (the admin's own files).
+  const [design, setDesign] = useState<"template" | "upload">("template");
+  const [front, setFront] = useState<UploadedSide | null>(null);
+  const [back, setBack] = useState<UploadedSide | null>(null);
+  const [uploadBusy, setUploadBusy] = useState(false);
   const [quantity, setQuantity] = useState(info.quantities.includes(250) ? 250 : info.quantities[0]);
   const [ship, setShip] = useState({
     name: info.hostAddress?.name ?? info.defaults.name,
@@ -187,9 +200,12 @@ function OrderForm({ info }: { info: BusinessCardInfo }) {
     setBusy(true);
     setError(null);
     try {
+      const upload = design === "upload";
       const { checkoutUrl } = await startBusinessCardCheckout({
-        card,
-        logoKey: logo?.key ?? null,
+        design,
+        card: upload ? null : card,
+        upload: upload && front ? { frontKey: front.key, backKey: front.kind === "pdf" ? null : (back?.key ?? null) } : null,
+        logoKey: upload ? null : (logo?.key ?? null),
         quantity,
         shipTo: { ...ship, addressLine2: ship.addressLine2 || null },
         shipmentMethodUid: quote?.shipmentMethodUid ?? method,
@@ -202,7 +218,8 @@ function OrderForm({ info }: { info: BusinessCardInfo }) {
     }
   }
 
-  const canOrder = info.available && !!quote && quote.totalCents !== undefined && !!card.name.trim() && !!card.company.trim() && !logoBusy;
+  const designReady = design === "upload" ? !!front && !uploadBusy : !!card.name.trim() && !!card.company.trim() && !logoBusy;
+  const canOrder = info.available && !!quote && quote.totalCents !== undefined && designReady;
   const field = (k: Exclude<keyof BusinessCardFields, "template">, label: string, extra: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <label className="block text-sm">
       <span className="font-medium text-zinc-900">{label}</span>
@@ -213,65 +230,90 @@ function OrderForm({ info }: { info: BusinessCardInfo }) {
   return (
     <>
       <Panel title="Design" icon={IdCard} hue="violet">
-        <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          <div className="min-w-0 space-y-3">
-            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Design">
-              {info.templates.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  role="radio"
-                  aria-checked={card.template === t}
-                  onClick={() => setCard((c) => ({ ...c, template: t }))}
-                  className={cn("min-h-11 rounded-full border px-4 text-sm font-medium", card.template === t ? H.solid : "border-zinc-200 bg-white text-zinc-800")}
-                >
-                  {TEMPLATE_LABEL[t]}
-                </button>
-              ))}
-            </div>
-            <p className="text-xs font-semibold tracking-wide text-zinc-600 uppercase">Front</p>
-            <CardFront card={card} logoUrl={logo?.url ?? null} />
-            <p className="text-xs font-semibold tracking-wide text-zinc-600 uppercase">Back</p>
-            <CardBack card={card} logoUrl={logo?.url ?? null} />
-            <p className="text-xs text-zinc-600">Preview of the trimmed card. The printer gets a vector PDF with 1/8 in bleed.</p>
-          </div>
-          <div className="min-w-0 space-y-3">
-            {field("name", "Name")}
-            {field("title", "Title (optional)")}
-            {field("company", "Company")}
-            {field("email", "Email (optional)", { type: "email", inputMode: "email" })}
-            {field("phone", "Phone (optional)", { type: "tel", inputMode: "tel" })}
-            {field("website", "Website (optional)", { inputMode: "url" })}
-            {field("addressLine", "Address line (optional)")}
-            <div className="text-sm">
-              <span className="font-medium text-zinc-900">Logo (optional)</span>
-              <div className="mt-1 flex flex-wrap items-center gap-2">
-                <label className={cn("inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-zinc-200 bg-white px-4", logoBusy && "opacity-60")}>
-                  {logoBusy ? <Loader2 className="size-4 animate-spin" /> : <ImagePlus className="size-4" aria-hidden />}
-                  {logo ? "Replace logo" : "Upload a logo"}
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg"
-                    className="sr-only"
-                    disabled={logoBusy}
-                    onChange={(e) => {
-                      void pickLogo(e.target.files?.[0]);
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
-                {logo ? (
-                  <Button type="button" variant="outline" className="min-h-11 rounded-full" onClick={() => setLogo(null)}>
-                    <X className="size-4" aria-hidden />
-                    Remove
-                  </Button>
-                ) : null}
-              </div>
-              <p className="mt-1 text-xs text-zinc-600">PNG or JPEG, up to 5 MB. Without one, the company name is printed instead.</p>
-              {logoError ? <p className="mt-1 text-sm text-red-700">{logoError}</p> : null}
-            </div>
-          </div>
+        <div className="mb-4 flex flex-wrap gap-2" role="radiogroup" aria-label="Design or upload">
+          {(["template", "upload"] as const).map((d) => (
+            <button
+              key={d}
+              type="button"
+              role="radio"
+              aria-checked={design === d}
+              onClick={() => setDesign(d)}
+              className={cn("min-h-11 rounded-full border px-4 text-sm font-semibold", design === d ? H.solid : "border-zinc-200 bg-white text-zinc-800")}
+            >
+              {d === "template" ? "Design one" : "Upload my own"}
+            </button>
+          ))}
         </div>
+        {design === "upload" ? (
+          <UploadDesign
+            front={front}
+            back={back}
+            onFront={setFront}
+            onBack={setBack}
+            onBusy={setUploadBusy}
+            maxBytes={info.upload?.maxBytes ?? UPLOAD_MAX_BYTES}
+          />
+        ) : (
+          <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+            <div className="min-w-0 space-y-3">
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Design">
+                {info.templates.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    role="radio"
+                    aria-checked={card.template === t}
+                    onClick={() => setCard((c) => ({ ...c, template: t }))}
+                    className={cn("min-h-11 rounded-full border px-4 text-sm font-medium", card.template === t ? H.solid : "border-zinc-200 bg-white text-zinc-800")}
+                  >
+                    {TEMPLATE_LABEL[t]}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs font-semibold tracking-wide text-zinc-600 uppercase">Front</p>
+              <CardFront card={card} logoUrl={logo?.url ?? null} />
+              <p className="text-xs font-semibold tracking-wide text-zinc-600 uppercase">Back</p>
+              <CardBack card={card} logoUrl={logo?.url ?? null} />
+              <p className="text-xs text-zinc-600">Preview of the trimmed card. The printer gets a vector PDF with 1/8 in bleed.</p>
+            </div>
+            <div className="min-w-0 space-y-3">
+              {field("name", "Name")}
+              {field("title", "Title (optional)")}
+              {field("company", "Company")}
+              {field("email", "Email (optional)", { type: "email", inputMode: "email" })}
+              {field("phone", "Phone (optional)", { type: "tel", inputMode: "tel" })}
+              {field("website", "Website (optional)", { inputMode: "url" })}
+              {field("addressLine", "Address line (optional)")}
+              <div className="text-sm">
+                <span className="font-medium text-zinc-900">Logo (optional)</span>
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <label className={cn("inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-zinc-200 bg-white px-4", logoBusy && "opacity-60")}>
+                    {logoBusy ? <Loader2 className="size-4 animate-spin" /> : <ImagePlus className="size-4" aria-hidden />}
+                    {logo ? "Replace logo" : "Upload a logo"}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg"
+                      className="sr-only"
+                      disabled={logoBusy}
+                      onChange={(e) => {
+                        void pickLogo(e.target.files?.[0]);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                  {logo ? (
+                    <Button type="button" variant="outline" className="min-h-11 rounded-full" onClick={() => setLogo(null)}>
+                      <X className="size-4" aria-hidden />
+                      Remove
+                    </Button>
+                  ) : null}
+                </div>
+                <p className="mt-1 text-xs text-zinc-600">PNG or JPEG, up to 5 MB. Without one, the company name is printed instead.</p>
+                {logoError ? <p className="mt-1 text-sm text-red-700">{logoError}</p> : null}
+              </div>
+            </div>
+          </div>
+        )}
       </Panel>
 
       <Panel title="Order" icon={Package} hue="violet">
@@ -496,7 +538,8 @@ function OrderList({ orders, openId, onChanged }: { orders: BusinessCardOrder[];
           <div key={o.id} className={cn("rounded-xl border bg-white p-3 text-sm", o.id === openId ? "border-violet-300" : "border-zinc-200")}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="font-medium text-zinc-900">
-                {o.quantity} cards{o.card ? `: ${o.card.name}, ${o.card.company}` : ""} · {dollars(o.totalCents)}
+                {o.quantity} cards
+                {o.card?.design === "upload" ? ": your uploaded design" : o.card ? `: ${o.card.name}, ${o.card.company}` : ""} · {dollars(o.totalCents)}
                 {o.testMode ? " (test)" : ""}
               </p>
               <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-800">{ORDER_STATE_TEXT[o.state] ?? o.state}</span>
@@ -523,5 +566,203 @@ function OrderList({ orders, openId, onChanged }: { orders: BusinessCardOrder[];
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
       </div>
     </Panel>
+  );
+}
+
+// --- "Upload my own" -----------------------------------------------------------
+
+type UploadedSide = {
+  key: string;
+  /** A local object URL of the file, for the preview. */
+  url: string;
+  kind: "png" | "jpg" | "pdf";
+  inspection: BusinessCardUploadInspection;
+};
+
+/**
+ * The admin's own card: a front image (PNG/JPEG) and an optional back image,
+ * or one PDF of 1-2 pages (page 2 = the back). Each file goes straight to R2
+ * (presigned PUT, exact size signed, 10 MB cap), then the API inspects the
+ * bytes and returns warnings (shape, resolution, bleed). Warnings never block.
+ */
+function UploadDesign({
+  front,
+  back,
+  onFront,
+  onBack,
+  onBusy,
+  maxBytes,
+}: {
+  front: UploadedSide | null;
+  back: UploadedSide | null;
+  onFront: (s: UploadedSide | null) => void;
+  onBack: (s: UploadedSide | null) => void;
+  onBusy: (b: boolean) => void;
+  maxBytes: number;
+}) {
+  const [busy, setBusy] = useState<"front" | "back" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // Revoke preview URLs when a side is replaced or the page goes.
+  useEffect(() => () => (front ? URL.revokeObjectURL(front.url) : undefined), [front]);
+  useEffect(() => () => (back ? URL.revokeObjectURL(back.url) : undefined), [back]);
+
+  async function pick(side: "front" | "back", file: File | undefined) {
+    if (!file) return;
+    setError(null);
+    const type = uploadTypeOf(file, side);
+    if (!type) return setError(BUSINESS_CARD_ERROR_TEXT.upload_wrong_type);
+    if (file.size > maxBytes) return setError(BUSINESS_CARD_ERROR_TEXT.upload_too_large);
+    setBusy(side);
+    onBusy(true);
+    try {
+      const key = await uploadBusinessCardFile(file, type);
+      const inspection = await inspectBusinessCardUpload(key, side);
+      const next: UploadedSide = { key, url: URL.createObjectURL(file), kind: inspection.kind, inspection };
+      if (side === "front") {
+        onFront(next);
+        // A PDF carries its own back (page 2): a separate back image no longer applies.
+        if (inspection.kind === "pdf") onBack(null);
+      } else onBack(next);
+    } catch (err) {
+      const code = err instanceof ApiError ? err.code : "";
+      setError(BUSINESS_CARD_ERROR_TEXT[code] ?? BUSINESS_CARD_ERROR_TEXT.upload_failed);
+    } finally {
+      setBusy(null);
+      onBusy(false);
+    }
+  }
+
+  const pdf = front?.kind === "pdf";
+  const frontWarnings = front?.inspection.sides[0]?.warnings ?? [];
+  const backWarnings = pdf ? (front?.inspection.sides[1]?.warnings ?? []) : (back?.inspection.sides[0]?.warnings ?? []);
+
+  return (
+    <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="min-w-0 space-y-3">
+        <p className="text-xs font-semibold tracking-wide text-zinc-600 uppercase">Front</p>
+        <BleedPreview side={front} page={1} empty="Upload the front" />
+        <Warnings list={frontWarnings} />
+        <p className="text-xs font-semibold tracking-wide text-zinc-600 uppercase">Back</p>
+        {pdf ? (
+          front!.inspection.pages >= 2 ? <BleedPreview side={front} page={2} empty="" /> : <BleedPreview side={null} page={1} empty="Blank back (your PDF has one page)" />
+        ) : (
+          <BleedPreview side={back} page={1} empty="No back: it prints blank" />
+        )}
+        <Warnings list={backWarnings} />
+        <p className="text-xs text-zinc-600">
+          The whole box is what you upload, filled edge to edge; the dashed line is where it&apos;s cut (3.5 x 2 in). {BLEED_HINT}
+        </p>
+      </div>
+      <div className="min-w-0 space-y-4 text-sm">
+        <div>
+          <p className="font-medium text-zinc-900">Front</p>
+          <FilePick
+            label={front ? "Replace the front" : "Upload the front"}
+            accept="image/png,image/jpeg,application/pdf"
+            busy={busy === "front"}
+            disabled={busy !== null}
+            onPick={(f) => void pick("front", f)}
+          />
+          <p className="mt-1 text-xs text-zinc-600">
+            PNG or JPEG, or a PDF with 1 page (front) or 2 pages (front, then back). Up to 10 MB. Best at 1125 x 675 px (3.75 x 2.25 in at 300 dpi, bleed included).
+          </p>
+        </div>
+        {pdf ? (
+          <p className="text-xs text-zinc-700">Your PDF sets the back: page 2 if it has one, otherwise the back is blank.</p>
+        ) : (
+          <div>
+            <p className="font-medium text-zinc-900">Back (optional)</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <FilePick
+                label={back ? "Replace the back" : "Upload the back"}
+                accept="image/png,image/jpeg"
+                busy={busy === "back"}
+                disabled={busy !== null}
+                onPick={(f) => void pick("back", f)}
+              />
+              {back ? (
+                <Button type="button" variant="outline" className="mt-1 min-h-11 rounded-full" onClick={() => onBack(null)}>
+                  <X className="size-4" aria-hidden />
+                  Remove
+                </Button>
+              ) : null}
+            </div>
+            <p className="mt-1 text-xs text-zinc-600">PNG or JPEG. Without one, the back is left blank.</p>
+          </div>
+        )}
+        {error ? <p className="text-sm text-red-700">{error}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+function FilePick({ label, accept, busy, disabled, onPick }: { label: string; accept: string; busy: boolean; disabled: boolean; onPick: (f: File | undefined) => void }) {
+  return (
+    <label className={cn("mt-1 inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-zinc-200 bg-white px-4", disabled && "opacity-60")}>
+      {busy ? <Loader2 className="size-4 animate-spin" /> : <FileUp className="size-4" aria-hidden />}
+      {label}
+      <input
+        type="file"
+        accept={accept}
+        className="sr-only"
+        disabled={disabled}
+        onChange={(e) => {
+          onPick(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
+    </label>
+  );
+}
+
+function Warnings({ list }: { list: BusinessCardUploadInspection["sides"][number]["warnings"] }) {
+  if (!list.length) return null;
+  return (
+    <ul className="space-y-1 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950" role="status">
+      {list.map((w) => (
+        <li key={w.code} className="flex gap-2">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span>{uploadWarningText(w)}</span>
+        </li>
+      ))}
+      <li className="text-xs text-amber-900">You can still order: this is only a warning.</li>
+    </ul>
+  );
+}
+
+/**
+ * One side at the full 3.75 x 2.25in bleed size, filled the way the print
+ * file is (scaled to cover, centred), with the trim line dashed on top. A PDF
+ * is shown by the browser's own viewer (page `page`), fitted in the box.
+ */
+function BleedPreview({ side, page, empty }: { side: UploadedSide | null; page: 1 | 2; empty: string }) {
+  return (
+    <div className="w-full max-w-md">
+      <div className="relative aspect-[5/3] w-full overflow-hidden rounded-md border border-zinc-200 bg-white shadow-sm">
+        {side ? (
+          side.kind === "pdf" ? (
+            <object
+              data={`${side.url}#page=${page}&toolbar=0&navpanes=0&scrollbar=0&view=Fit`}
+              type="application/pdf"
+              aria-label={page === 1 ? "Front of your PDF" : "Back of your PDF"}
+              className="pointer-events-none absolute inset-0 size-full"
+            >
+              <p className="p-3 text-xs text-zinc-600">Your browser can&apos;t preview PDFs here. The printer gets it as uploaded, filled edge to edge.</p>
+            </object>
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={side.url} alt={page === 1 ? "Front of your card" : "Back of your card"} className="absolute inset-0 size-full object-cover" />
+          )
+        ) : (
+          <div className="absolute inset-0 flex items-center justify-center p-3 text-center text-xs text-zinc-500">{empty}</div>
+        )}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute border border-dashed border-rose-500"
+          style={{ left: `${TRIM_INSET_PERCENT.x}%`, right: `${TRIM_INSET_PERCENT.x}%`, top: `${TRIM_INSET_PERCENT.y}%`, bottom: `${TRIM_INSET_PERCENT.y}%` }}
+        />
+      </div>
+    </div>
   );
 }

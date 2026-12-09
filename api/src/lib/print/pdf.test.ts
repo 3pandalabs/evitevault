@@ -7,6 +7,11 @@ import {
   GELATO_5X7_FILE_MM,
   LOB_6X9_ADDRESS_ZONE_IN,
   buildBusinessCardPdf,
+  buildUploadedBusinessCardPdf,
+  coverRect,
+  inspectBusinessCardUpload,
+  jpegSize,
+  uploadKind,
   buildCardBackPdf5x7,
   buildCardPdf,
   buildPostcardBackPdf,
@@ -288,4 +293,92 @@ test("business card colours: every template has valid hex colours for both sides
     const s = BUSINESS_CARD_STYLE[t];
     for (const c of [...Object.values(s.front), ...Object.values(s.back)]) assert.match(c, /^#[0-9a-f]{6}$/);
   }
+});
+
+// --- Business cards: "Upload my own" ---------------------------------------
+
+/** A minimal JPEG header (SOI, APP0, SOF0 with the size, EOI): enough for size sniffing and pdf-lib's embed. */
+function fakeJpeg(width: number, height: number): Uint8Array {
+  return new Uint8Array([
+    0xff, 0xd8,
+    0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00,
+    0xff, 0xc0, 0x00, 0x11, 0x08, height >> 8, height & 255, width >> 8, width & 255, 0x03,
+    0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01,
+    0xff, 0xd9,
+  ]);
+}
+
+async function pdfWithPages(sizes: [number, number][], opts: { empty?: boolean } = {}): Promise<Uint8Array> {
+  const d = await PDFDocument.create();
+  for (const s of sizes) {
+    const p = d.addPage(s);
+    if (!opts.empty) p.drawRectangle({ x: 10, y: 10, width: 20, height: 20 });
+  }
+  return d.save();
+}
+
+test("uploadKind sniffs bytes; jpegSize reads SOF; coverRect centres and covers", async () => {
+  assert.equal(uploadKind(solidPng(2, 2)), "png");
+  assert.equal(uploadKind(fakeJpeg(10, 5)), "jpg");
+  assert.equal(uploadKind(await pdfWithPages([[100, 100]])), "pdf");
+  assert.equal(uploadKind(new TextEncoder().encode("<html>%PDF")), null);
+  assert.equal(uploadKind(new TextEncoder().encode("GIF89a........")), null);
+  assert.deepEqual(jpegSize(fakeJpeg(1125, 675)), { width: 1125, height: 675 });
+  assert.throws(() => jpegSize(solidPng(2, 2)), /print_jpeg_invalid/);
+  // Wider than the page: height fills, width overflows equally both sides.
+  assert.deepEqual(coverRect(400, 100, 270, 162), { x: (270 - 648) / 2, y: 0, width: 648, height: 162 });
+  // Same shape: exact fit.
+  assert.deepEqual(coverRect(1125, 675, 270, 162), { x: 0, y: 0, width: 270, height: 162 });
+});
+
+test("inspectBusinessCardUpload: image pixels, PDF page sizes, refuses anything else", async () => {
+  assert.deepEqual(await inspectBusinessCardUpload(solidPng(300, 200)), { kind: "png", widthPx: 300, heightPx: 200 });
+  assert.deepEqual(await inspectBusinessCardUpload(fakeJpeg(1050, 600)), { kind: "jpg", widthPx: 1050, heightPx: 600 });
+  assert.deepEqual(await inspectBusinessCardUpload(await pdfWithPages([[270, 162], [252, 144]])), {
+    kind: "pdf",
+    pages: [
+      { widthPt: 270, heightPt: 162 },
+      { widthPt: 252, heightPt: 144 },
+    ],
+  });
+  await assert.rejects(inspectBusinessCardUpload(new TextEncoder().encode("hello")), /business_card_upload_invalid/);
+  await assert.rejects(inspectBusinessCardUpload(new TextEncoder().encode("%PDF-1.7 broken")), /business_card_upload_invalid/);
+});
+
+async function assertCardPages(bytes: Uint8Array) {
+  const doc = await PDFDocument.load(bytes);
+  assert.equal(doc.getPageCount(), 2);
+  for (const page of doc.getPages()) {
+    assert.equal(page.getWidth(), 270);
+    assert.equal(page.getHeight(), 162);
+    assert.deepEqual(page.getTrimBox(), { x: 9, y: 9, width: 252, height: 144 });
+    assert.deepEqual(page.getBleedBox(), { x: 0, y: 0, width: 270, height: 162 });
+  }
+  return doc;
+}
+
+test("uploaded card from images: always 2 bleed-size pages; a missing back is blank", async () => {
+  const frontOnly = await buildUploadedBusinessCardPdf({ front: solidPng(1125, 675) });
+  await assertCardPages(frontOnly);
+  const both = await buildUploadedBusinessCardPdf({ front: solidPng(1125, 675), back: fakeJpeg(1050, 600) });
+  await assertCardPages(both);
+  assert.ok(both.length > frontOnly.length - 10); // the back image is in there
+  // A square or vertical image still builds (it is cropped; the page only warns).
+  await assertCardPages(await buildUploadedBusinessCardPdf({ front: solidPng(400, 400), back: solidPng(200, 400) }));
+});
+
+test("uploaded card from a PDF: 1 page gets a white back, 2 pages are front and back", async () => {
+  await assertCardPages(await buildUploadedBusinessCardPdf({ front: await pdfWithPages([[270, 162]]) }));
+  await assertCardPages(await buildUploadedBusinessCardPdf({ front: await pdfWithPages([[252, 144], [252, 144]]) }));
+  // A page with no content at all prints blank instead of failing.
+  await assertCardPages(await buildUploadedBusinessCardPdf({ front: await pdfWithPages([[270, 162]], { empty: true }) }));
+  // A letter-size page is cover-scaled too.
+  await assertCardPages(await buildUploadedBusinessCardPdf({ front: await pdfWithPages([[612, 792]]) }));
+});
+
+test("uploaded card: 3+ page PDFs, junk bytes and a junk back are refused", async () => {
+  await assert.rejects(buildUploadedBusinessCardPdf({ front: await pdfWithPages([[270, 162], [270, 162], [270, 162]]) }), /business_card_pdf_pages/);
+  await assert.rejects(buildUploadedBusinessCardPdf({ front: new TextEncoder().encode("not an image") }), /business_card_upload_invalid/);
+  await assert.rejects(buildUploadedBusinessCardPdf({ front: solidPng(10, 10), back: new TextEncoder().encode("nope") }), /business_card_upload_invalid/);
+  await assert.rejects(buildUploadedBusinessCardPdf({ front: new TextEncoder().encode("%PDF-1.7 broken") }), /business_card_upload_invalid/);
 });

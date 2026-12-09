@@ -19,11 +19,21 @@ import {
   businessCardMarkupBps,
   businessCardsConfigured,
   businessCardsVisibleTo,
+  BUSINESS_CARD_MIN_DPI,
+  BUSINESS_CARD_UPLOAD_MAX_BYTES,
   normalizeBusinessCard,
   priceBusinessCards,
+  uploadedCardSnapshot,
+  uploadWarnings,
 } from "../lib/print/businessCard.js";
 import { isoDay } from "../lib/print/orderPolicy.js";
-import { buildBusinessCardPdf } from "../lib/print/pdf.js";
+import {
+  buildBusinessCardPdf,
+  buildUploadedBusinessCardPdf,
+  inspectBusinessCardUpload,
+  uploadKind,
+  type UploadInspection,
+} from "../lib/print/pdf.js";
 import { addDeliveryDays, retailFromCost } from "../lib/print/policy.js";
 import type { Quote } from "../lib/print/providers/types.js";
 import { printStripeConfigured } from "../lib/print/stripe.js";
@@ -32,6 +42,9 @@ import {
   BUSINESS_CARD_LOGO_MAX_BYTES,
   businessCardLogoKey,
   businessCardPdfKey,
+  businessCardUploadKey,
+  isOwnBusinessCardUploadKey,
+  presignUploadSized,
   getObjectBytes,
   headObject,
   isOwnBusinessCardLogoKey,
@@ -68,9 +81,42 @@ const quoteBody = z.object({
 });
 
 const checkoutBody = quoteBody.extend({
-  card: cardBody,
+  /** "template" (default): the card fields; "upload": the admin's own files. */
+  design: z.enum(["template", "upload"]).nullish(),
+  card: cardBody.nullish(),
   logoKey: z.string().max(300).nullish(),
+  upload: z
+    .object({
+      /** A PNG/JPEG front, or a PDF of 1-2 pages (page 2 = the back). */
+      frontKey: z.string().max(300),
+      /** Optional PNG/JPEG back (not with a PDF front). */
+      backKey: z.string().max(300).nullish(),
+    })
+    .nullish(),
 });
+
+type UploadKindName = "png" | "jpg" | "pdf";
+
+/**
+ * An uploaded file: under the caller's own upload prefix, present, at most
+ * 10 MB, and its BYTES (not its name or the browser's type) a PNG, JPEG or
+ * PDF matching its extension and one of `allowed`.
+ */
+async function loadUpload(
+  userId: string,
+  key: string,
+  allowed: readonly UploadKindName[],
+): Promise<{ ok: true; bytes: Uint8Array; kind: UploadKindName } | { ok: false; error: "upload_invalid" | "upload_too_large" | "upload_wrong_type" }> {
+  if (!isOwnBusinessCardUploadKey(userId, key)) return { ok: false, error: "upload_invalid" };
+  const head = await headObject(key);
+  if (!head) return { ok: false, error: "upload_invalid" };
+  if (head.size > BUSINESS_CARD_UPLOAD_MAX_BYTES) return { ok: false, error: "upload_too_large" };
+  const bytes = new Uint8Array(await getObjectBytes(key));
+  const kind = uploadKind(bytes);
+  if (!kind || !key.endsWith(`.${kind}`)) return { ok: false, error: "upload_wrong_type" };
+  if (!allowed.includes(kind)) return { ok: false, error: "upload_wrong_type" };
+  return { ok: true, bytes, kind };
+}
 
 function markup(): number {
   return businessCardMarkupBps(process.env[BUSINESS_CARD_MARKUP_ENV]);
@@ -147,7 +193,9 @@ async function businessCardOrders(hostId: string, orderId?: string) {
   const shown = orderId ? rows : rows.filter((r) => !(r.status === "cancelled" && !r.paidAt));
   return shown.map((o) => ({
     ...orderView(o, []),
-    card: o.businessCard ? { name: o.businessCard.name, company: o.businessCard.company, template: o.businessCard.template } : null,
+    card: o.businessCard
+      ? { name: o.businessCard.name, company: o.businessCard.company, template: o.businessCard.template, design: o.businessCard.design ?? "template" }
+      : null,
   }));
 }
 
@@ -174,6 +222,7 @@ export async function businessCardRoutes(app: FastifyInstance) {
         quantities: BUSINESS_CARD_QUANTITIES,
         limits: BUSINESS_CARD_LIMITS,
         markupBps: markup(),
+        upload: { maxBytes: BUSINESS_CARD_UPLOAD_MAX_BYTES, minDpi: BUSINESS_CARD_MIN_DPI },
         hostAddress: await hostShipTo(req.userId!),
         orders: await businessCardOrders(req.userId!),
       };
@@ -187,6 +236,59 @@ export async function businessCardRoutes(app: FastifyInstance) {
         const { contentType } = req.body as { contentType: "image/png" | "image/jpeg" };
         const key = businessCardLogoKey(req.userId!, contentType === "image/png" ? "png" : "jpg");
         return { key, uploadUrl: await presignUpload(key, contentType) };
+      },
+    );
+
+    // "Upload my own": a front/back image or a 1-2 page PDF, straight to R2.
+    // The exact byte length is signed into the PUT (10 MB cap); the type is
+    // re-checked from the bytes on inspect and at checkout.
+    r.post(
+      "/print/business-cards/upload/presign-upload",
+      {
+        schema: {
+          body: z.object({
+            contentType: z.enum(["image/png", "image/jpeg", "application/pdf"]),
+            size: z.number().int().min(1),
+          }),
+        },
+      },
+      async (req, reply) => {
+        const { contentType, size } = req.body as { contentType: "image/png" | "image/jpeg" | "application/pdf"; size: number };
+        if (size > BUSINESS_CARD_UPLOAD_MAX_BYTES) return reply.code(400).send({ error: "upload_too_large" });
+        const ext = contentType === "image/png" ? "png" : contentType === "image/jpeg" ? "jpg" : "pdf";
+        const key = businessCardUploadKey(req.userId!, ext);
+        return { key, uploadUrl: await presignUploadSized(key, contentType, size) };
+      },
+    );
+
+    // What an upload is, and the warnings for each side (shape, resolution,
+    // bleed). Warnings never block an order.
+    r.post(
+      "/print/business-cards/upload/inspect",
+      { schema: { body: z.object({ key: z.string().max(300), side: z.enum(["front", "back"]) }) } },
+      async (req, reply) => {
+        const { key, side } = req.body as { key: string; side: "front" | "back" };
+        const file = await loadUpload(req.userId!, key, side === "front" ? ["png", "jpg", "pdf"] : ["png", "jpg"]);
+        if (!file.ok) return reply.code(400).send({ error: file.error });
+        let info: UploadInspection;
+        try {
+          info = await inspectBusinessCardUpload(file.bytes);
+        } catch {
+          return reply.code(400).send({ error: "upload_invalid" });
+        }
+        if (info.kind === "pdf") {
+          if (info.pages.length < 1 || info.pages.length > 2) return reply.code(400).send({ error: "pdf_pages" });
+          return {
+            kind: "pdf",
+            pages: info.pages.length,
+            sides: info.pages.map((p) => ({ ...p, warnings: uploadWarnings({ kind: "pdf", ...p }) })),
+          };
+        }
+        return {
+          kind: info.kind,
+          pages: 1,
+          sides: [{ widthPx: info.widthPx, heightPx: info.heightPx, warnings: uploadWarnings({ kind: "image", widthPx: info.widthPx, heightPx: info.heightPx }) }],
+        };
       },
     );
 
@@ -214,16 +316,40 @@ export async function businessCardRoutes(app: FastifyInstance) {
       const reason = unavailableReason();
       if (reason) return reply.code(503).send({ error: "print_unavailable", reason });
       if (!(BUSINESS_CARD_QUANTITIES as readonly number[]).includes(body.quantity)) return reply.code(400).send({ error: "bad_quantity" });
-      const card = normalizeBusinessCard(body.card);
-      if (!card.ok) return reply.code(400).send({ error: card.error });
-
-      let logo: Buffer | null = null;
-      if (body.logoKey) {
-        if (!isOwnBusinessCardLogoKey(req.userId!, body.logoKey)) return reply.code(400).send({ error: "logo_invalid" });
-        const head = await headObject(body.logoKey);
-        if (!head) return reply.code(400).send({ error: "logo_invalid" });
-        if (head.size > BUSINESS_CARD_LOGO_MAX_BYTES) return reply.code(400).send({ error: "logo_too_large" });
-        logo = await getObjectBytes(body.logoKey);
+      // The print file and the snapshot, from the template fields or the uploads.
+      let buildPdf: () => Promise<Uint8Array>;
+      let snapshot: BusinessCardSnapshot;
+      let label: string;
+      if (body.design === "upload") {
+        if (!body.upload) return reply.code(400).send({ error: "upload_required" });
+        const front = await loadUpload(req.userId!, body.upload.frontKey, ["png", "jpg", "pdf"]);
+        if (!front.ok) return reply.code(400).send({ error: front.error });
+        let back: Uint8Array | null = null;
+        if (body.upload.backKey) {
+          // A PDF carries its own back as page 2.
+          if (front.kind === "pdf") return reply.code(400).send({ error: "back_with_pdf" });
+          const b = await loadUpload(req.userId!, body.upload.backKey, ["png", "jpg"]);
+          if (!b.ok) return reply.code(400).send({ error: b.error });
+          back = b.bytes;
+        }
+        buildPdf = () => buildUploadedBusinessCardPdf({ front: front.bytes, back });
+        snapshot = uploadedCardSnapshot(body.upload.frontKey, body.upload.backKey ?? null);
+        label = "Uploaded";
+      } else {
+        if (!body.card) return reply.code(400).send({ error: "name_required" });
+        const card = normalizeBusinessCard(body.card);
+        if (!card.ok) return reply.code(400).send({ error: card.error });
+        let logo: Buffer | null = null;
+        if (body.logoKey) {
+          if (!isOwnBusinessCardLogoKey(req.userId!, body.logoKey)) return reply.code(400).send({ error: "logo_invalid" });
+          const head = await headObject(body.logoKey);
+          if (!head) return reply.code(400).send({ error: "logo_invalid" });
+          if (head.size > BUSINESS_CARD_LOGO_MAX_BYTES) return reply.code(400).send({ error: "logo_too_large" });
+          logo = await getObjectBytes(body.logoKey);
+        }
+        buildPdf = () => buildBusinessCardPdf(card.card, logo ? new Uint8Array(logo) : null);
+        snapshot = { ...card.card, logoKey: body.logoKey ?? null, design: "template" };
+        label = card.card.company;
       }
 
       const [me] = await db.select({ email: users.email }).from(users).where(eq(users.id, req.userId!)).limit(1);
@@ -247,16 +373,17 @@ export async function businessCardRoutes(app: FastifyInstance) {
       const orderId = crypto.randomUUID();
       const frontKey = businessCardPdfKey(req.userId!, orderId);
       try {
-        const pdf = await buildBusinessCardPdf(card.card, logo ? new Uint8Array(logo) : null);
+        const pdf = await buildPdf();
         await putObject(frontKey, Buffer.from(pdf), "application/pdf");
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         if (msg === "business_card_logo_invalid") return reply.code(400).send({ error: "logo_invalid" });
+        if (msg === "business_card_upload_invalid") return reply.code(400).send({ error: "upload_invalid" });
+        if (msg === "business_card_pdf_pages") return reply.code(400).send({ error: "pdf_pages" });
         req.log.error({ err: msg }, "business card pdf build failed");
         return reply.code(500).send({ error: "artwork_failed" });
       }
 
-      const snapshot: BusinessCardSnapshot = { ...card.card, logoKey: body.logoKey ?? null };
       const back = `${env.WEB_ORIGIN}/dashboard/print/business-cards`;
       const done = await insertOrderAndCheckout(
         {
@@ -282,7 +409,7 @@ export async function businessCardRoutes(app: FastifyInstance) {
           artworkKey: null,
           businessCard: snapshot,
           hostEmail: me.email,
-          productName: `${card.card.company} business cards: ${body.quantity}, shipped to ${ship.shipTo.name} (tax included)`,
+          productName: `${label} business cards: ${body.quantity}, shipped to ${ship.shipTo.name} (tax included)`,
           returnUrl: (result) => `${back}?print=${result}&order=${orderId}`,
         },
         req.log,
