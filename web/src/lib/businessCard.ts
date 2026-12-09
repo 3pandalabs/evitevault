@@ -75,8 +75,8 @@ export const BUSINESS_CARD_ERROR_TEXT: Record<string, string> = {
   upload_invalid: "That file couldn't be read. Use a PNG, JPEG or PDF.",
   upload_wrong_type: "That file isn't a PNG, JPEG or PDF (the back must be a PNG or JPEG).",
   upload_too_large: "That file is too big (10 MB at most).",
-  pdf_pages: "The PDF must have 1 page (the front) or 2 pages (front and back).",
-  back_with_pdf: "A PDF carries its own back as page 2: remove the separate back image.",
+  pdf_pages: "A front PDF can have 1 page, or 2 (front, then back). A back PDF must have 1 page.",
+  back_with_pdf: "Your front PDF already has a back (page 2): remove the separate back.",
   upload_failed: "Couldn't upload the file. Please try again.",
 };
 
@@ -103,7 +103,7 @@ export function uploadTypeOf(file: { type: string; name: string }, side: "front"
         : file.type === "application/pdf" || name.endsWith(".pdf")
           ? "application/pdf"
           : null;
-  if (side === "back" && t === "application/pdf") return null;
+  void side; // both sides take PNG, JPEG or PDF (a back PDF must be 1 page: the API checks)
   return t;
 }
 

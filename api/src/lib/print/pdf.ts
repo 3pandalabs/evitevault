@@ -638,13 +638,15 @@ export async function inspectBusinessCardUpload(bytes: Uint8Array): Promise<Uplo
 }
 
 /**
- * The 2-page print file from an uploaded card. Either `front` is a PDF of 1
- * or 2 pages (page 2 = the back; `back` is then ignored), or `front` and the
- * optional `back` are PNG/JPEG images. Every side is cover-scaled onto the
+ * The 2-page print file from an uploaded card. `front` is a PNG/JPEG or a PDF
+ * of 1 or 2 pages (page 2 = the back). `back` is optional and may be a
+ * PNG/JPEG or a 1-page PDF; it is refused with a 2-page front (that PDF
+ * already carries its back). Every side is cover-scaled onto the
  * 3.75 x 2.25in bleed page, centred, over white; a missing back is a plain
  * white page (Gelato's 2-sided product takes 2 pages). Throws
- * business_card_upload_invalid (unreadable, encrypted, wrong type) or
- * business_card_pdf_pages (not 1-2 pages).
+ * business_card_upload_invalid (unreadable, encrypted, wrong type),
+ * business_card_pdf_pages (front not 1-2 pages, back PDF not 1 page) or
+ * business_card_back_with_pdf (a back with a 2-page front).
  */
 export async function buildUploadedBusinessCardPdf(files: { front: Uint8Array; back?: Uint8Array | null }): Promise<Uint8Array> {
   const sizeIn = businessCardSizeIn();
@@ -659,55 +661,68 @@ export async function buildUploadedBusinessCardPdf(files: { front: Uint8Array; b
     setPrintBoxes(p, sizeIn);
     return p;
   };
-
-  const frontKind = uploadKind(files.front);
-  if (frontKind === "pdf") {
-    let src: PDFDocument;
-    let count: number;
+  const loadPdf = async (bytes: Uint8Array) => {
     try {
-      src = await PDFDocument.load(files.front);
-      count = src.getPageCount();
+      const src = await PDFDocument.load(bytes);
+      return { src, pages: src.getPageCount() };
     } catch {
       throw new Error("business_card_upload_invalid");
     }
-    if (count < 1 || count > 2) throw new Error("business_card_pdf_pages");
-    for (let i = 0; i < count; i++) {
-      const page = blank();
-      // An empty page (no content stream) prints as the blank page it is;
-      // pdf-lib would only fail on it at save time.
-      if (!src.getPage(i).node.Contents()) continue;
-      let embedded: Awaited<ReturnType<PDFDocument["embedPdf"]>>[number];
-      try {
-        [embedded] = await doc.embedPdf(src, [i]);
-      } catch {
-        throw new Error("business_card_upload_invalid");
-      }
-      page.drawPage(embedded, coverRect(embedded.width, embedded.height, W, H));
-    }
-    if (count === 1) blank();
+  };
+  // One side from page `i` of a PDF. An empty page (no content stream) prints
+  // as the blank page it is; pdf-lib would only fail on it at save time.
+  const drawPdfPage = async (src: PDFDocument, i: number) => {
+    const page = blank();
+    if (!src.getPage(i).node.Contents()) return;
+    let embedded: Awaited<ReturnType<PDFDocument["embedPdf"]>>[number];
     try {
-      return await doc.save();
+      [embedded] = await doc.embedPdf(src, [i]);
     } catch {
-      // Embedding runs at save: a page pdf-lib can't copy is an unusable upload.
       throw new Error("business_card_upload_invalid");
     }
-  }
-
-  const embedImage = async (bytes: Uint8Array) => {
+    page.drawPage(embedded, coverRect(embedded.width, embedded.height, W, H));
+  };
+  const drawImage = async (bytes: Uint8Array) => {
+    const page = blank();
     const k = uploadKind(bytes);
+    let img: Awaited<ReturnType<PDFDocument["embedPng"]>> | null = null;
     try {
-      if (k === "png") return await doc.embedPng(bytes);
-      if (k === "jpg") return await doc.embedJpg(bytes);
+      if (k === "png") img = await doc.embedPng(bytes);
+      else if (k === "jpg") img = await doc.embedJpg(bytes);
     } catch {
       // fall through
     }
-    throw new Error("business_card_upload_invalid");
-  };
-  for (const bytes of [files.front, files.back ?? null]) {
-    const page = blank();
-    if (!bytes || !bytes.length) continue;
-    const img = await embedImage(bytes);
+    if (!img) throw new Error("business_card_upload_invalid");
     page.drawImage(img, coverRect(img.width, img.height, W, H));
+  };
+  const back = files.back && files.back.length ? files.back : null;
+
+  // Front.
+  let frontPages = 1;
+  if (uploadKind(files.front) === "pdf") {
+    const { src, pages } = await loadPdf(files.front);
+    frontPages = pages;
+    if (frontPages < 1 || frontPages > 2) throw new Error("business_card_pdf_pages");
+    if (frontPages === 2 && back) throw new Error("business_card_back_with_pdf");
+    for (let i = 0; i < frontPages; i++) await drawPdfPage(src, i);
+  } else {
+    await drawImage(files.front);
   }
-  return doc.save();
+
+  // Back (unless the front PDF already brought page 2).
+  if (frontPages === 1) {
+    if (!back) blank();
+    else if (uploadKind(back) === "pdf") {
+      const { src, pages } = await loadPdf(back);
+      if (pages !== 1) throw new Error("business_card_pdf_pages");
+      await drawPdfPage(src, 0);
+    } else await drawImage(back);
+  }
+
+  try {
+    return await doc.save();
+  } catch {
+    // Embedding runs at save: a page pdf-lib can't copy is an unusable upload.
+    throw new Error("business_card_upload_invalid");
+  }
 }
