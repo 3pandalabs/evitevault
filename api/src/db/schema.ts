@@ -1047,6 +1047,10 @@ export const printOrders = pgTable(
     shipmentMethodUid: text("shipment_method_uid"),
     // Business cards (source 'business_card', migration 0028): the card as printed.
     businessCard: jsonb("business_card").$type<BusinessCardSnapshot>(),
+    // Mixed orders (migration 0029): the Gelato "cards to hand out myself"
+    // part of an order whose postcards go by Lob. Set on the PART only; the
+    // order (parent) holds the Stripe session and pays for both.
+    parentOrderId: uuid("parent_order_id").references((): AnyPgColumn => printOrders.id, { onDelete: "cascade" }),
     stripeSessionId: text("stripe_session_id").unique(),
     stripePaymentIntentId: text("stripe_payment_intent_id"),
     testMode: boolean("test_mode").notNull().default(false),
@@ -1085,6 +1089,10 @@ export const printOrders = pgTable(
     ),
     check("print_orders_quantity_check", sql`${t.quantity} > 0`),
     check("print_orders_ship_to_check", sql`${t.deliveryMode} <> 'ship_to_host' or ${t.shipTo} is not null`),
+    uniqueIndex("uq_print_orders_parent")
+      .on(t.parentOrderId)
+      .where(sql`${t.parentOrderId} is not null`),
+    check("print_orders_part_no_session_check", sql`${t.parentOrderId} is null or ${t.stripeSessionId} is null`),
   ],
 );
 

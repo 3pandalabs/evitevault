@@ -1,7 +1,8 @@
 // Printed cards (web side): pure helpers for the "Order printed cards" panel
 // (app/dashboard/events/[eventId]/print-order.tsx). Tested in printOrder.test.ts.
 
-import type { Template, ThemeOverrides } from "./api/host";
+import type { MixedPrintQuote, Template, ThemeOverrides } from "./api/host";
+import { normalizeUsAddress, type AddressInput, type AddressProblem } from "./mailingAddress";
 import { findAnimatedBg } from "./animatedBg";
 import type { CardFonts } from "./card/render";
 import {
@@ -93,6 +94,10 @@ export const CHECKOUT_ERROR_TEXT: Record<string, string> = {
   send_date_past: "Pick a send date from today on.",
   send_date_too_far: "Pick a send date within the next 6 months.",
   bad_arrive_by: "That arrive-by date isn't valid.",
+  // Mixed orders (a choice per person + cards to hand out).
+  nothing_to_print: "Set at least one person to “Mail it”, or add cards to hand out yourself.",
+  not_mailable: "Someone set to “Mail it” no longer has a mailing address. Reload the page and try again.",
+  artwork_required: "The card couldn't be uploaded. Reload the page and try again.",
 };
 
 /**
@@ -246,4 +251,51 @@ export function greetingPrintBlock(
   overrides: { animatedBg?: { category: string; slug: string } | null } | null | undefined,
 ): string | null {
   return findAnimatedBg(overrides?.animatedBg) ? ANIMATED_PRINT_MESSAGE : null;
+}
+
+// ---------------------------------------------------------------------------
+// One order, a choice per person: "Mail it" (a postcard) or "Digital only"
+// (no paper), plus optional cards to hand out yourself. Shared by the event
+// panel and the holiday-card page (components/print/MixedOrder.tsx).
+// ---------------------------------------------------------------------------
+
+export type MailChoice = "mail" | "digital";
+
+/** One line under the per-person list: digital only means no paper, nothing else. */
+export const DIGITAL_ONLY_NOTE: Record<"guests" | "contacts", string> = {
+  guests: "“Digital only” just means no paper: their digital invitation and RSVP link work exactly as before.",
+  contacts: "“Digital only” just means no paper: it doesn't change sending the greeting itself.",
+};
+
+/** "Mail it" to start with: everyone with a complete, deliverable address (when mailing is on). */
+export function defaultMailChoice(readyIds: readonly string[], mailAvailable: boolean): Set<string> {
+  return mailAvailable ? new Set(readyIds) : new Set();
+}
+
+/** Who gets a postcard: the people who can be mailed AND are set to "Mail it", in list order. */
+export function mailedPeople<T extends { id: string }>(ready: readonly T[], mailIt: ReadonlySet<string>): T[] {
+  return ready.filter((p) => mailIt.has(p.id));
+}
+
+/** The price summary: postcards x price, packs x pack price (the total is the quote's). */
+export function priceSummaryLines(quote: Pick<MixedPrintQuote, "lines">): { label: string; amount: string }[] {
+  return (quote.lines ?? []).map((l) =>
+    l.mode === "mail_to_guests"
+      ? { label: `${l.quantity} postcard${l.quantity === 1 ? "" : "s"} × ${dollars(l.unitCents)}`, amount: dollars(l.retailCents) }
+      : {
+          label: `${l.packs ?? 0} pack${l.packs === 1 ? "" : "s"} of ${l.packs ? l.quantity / l.packs : 10} × ${dollars(l.packCents ?? 0)}`,
+          amount: dollars(l.retailCents),
+        },
+  );
+}
+
+/**
+ * The inline "add address" form on the print page: null when it can be
+ * saved, else what's wrong. Unlike the guest list, all blank is not fine
+ * here: the point is to add one. Same rules as the API (mailingAddress.ts).
+ */
+export function inlineAddressProblem(a: AddressInput): AddressProblem | null {
+  const r = normalizeUsAddress({ ...a, country: a.country ?? "US" });
+  if (!r.ok) return r.error;
+  return r.address ? null : "address_incomplete";
 }

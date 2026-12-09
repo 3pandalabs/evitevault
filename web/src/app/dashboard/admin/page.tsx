@@ -532,7 +532,9 @@ function PrintSection({ report }: { report: AdminPrintReport }) {
                         {o.eventTitle}
                       </td>
                       <td className={td}>{o.provider}</td>
-                      <td className={td}>{o.mode === "mail_to_guests" ? "mail to guests" : "ship to host"}</td>
+                      <td className={td} title={o.partOf ? `Part of mixed order ${o.partOf}` : undefined}>
+                        {o.mode === "mail_to_guests" ? "mail to guests" : o.partOf ? "hand-out pack (mixed)" : "ship to host"}
+                      </td>
                       <td className={td}>{o.quantity}</td>
                       <td className={td}>{money(o.retailCents)}</td>
                       <td className={td}>{maybeMoney(o.costCents)}</td>

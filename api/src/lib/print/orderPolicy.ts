@@ -5,7 +5,8 @@
 
 import { PrintProviderError, type DeliveryMode, type PrintProviderName, type ProviderStatus } from "./providers/types.js";
 import { normalizeUsAddress, type UsAddress } from "./address.js";
-import { orderStatusFor, transitionDecision, type PrintOrderStatus } from "./policy.js";
+import { orderStatusFor, priceOrder, transitionDecision, type PrintOrderStatus } from "./policy.js";
+import { chargeCents } from "../testMode/policy.js";
 
 // ---------------------------------------------------------------------------
 // Stripe: Checkout sessions tagged app=rsvpvault, kind=print.
@@ -276,6 +277,18 @@ export type GuestAddressRow = {
 
 export type ReadyGuest = { id: string; name: string; address: UsAddress; verified: boolean };
 
+/** What is stored now (maybe partial): the print page pre-fills its "add address" form with it. */
+export type StoredAddress = {
+  addressLine1: string | null;
+  addressLine2: string | null;
+  city: string | null;
+  region: string | null;
+  postalCode: string | null;
+};
+
+/** A person who can't be mailed (yet), with what is stored for them. */
+export type UnmailablePerson = { id: string; name: string; address: StoredAddress };
+
 /**
  * ready       = a complete US address (Lob's verify did not call it undeliverable)
  * missing     = no address, or a partial / malformed one: the host fixes these
@@ -284,14 +297,21 @@ export type ReadyGuest = { id: string; name: string; address: UsAddress; verifie
  */
 export function splitGuestsByAddress(rows: readonly GuestAddressRow[]): {
   ready: ReadyGuest[];
-  missing: { id: string; name: string }[];
-  undeliverable: { id: string; name: string }[];
+  missing: UnmailablePerson[];
+  undeliverable: UnmailablePerson[];
 } {
   const ready: ReadyGuest[] = [];
-  const missing: { id: string; name: string }[] = [];
-  const undeliverable: { id: string; name: string }[] = [];
+  const missing: UnmailablePerson[] = [];
+  const undeliverable: UnmailablePerson[] = [];
   for (const g of rows) {
     if (g.rsvpStatus === "declined") continue;
+    const stored: StoredAddress = {
+      addressLine1: g.addressLine1,
+      addressLine2: g.addressLine2,
+      city: g.city,
+      region: g.region,
+      postalCode: g.postalCode,
+    };
     const r = normalizeUsAddress({
       line1: g.addressLine1,
       line2: g.addressLine2,
@@ -301,11 +321,11 @@ export function splitGuestsByAddress(rows: readonly GuestAddressRow[]): {
       country: g.country,
     });
     if (!r.ok || !r.address) {
-      missing.push({ id: g.id, name: g.name });
+      missing.push({ id: g.id, name: g.name, address: stored });
       continue;
     }
     if (g.addressDeliverable === false) {
-      undeliverable.push({ id: g.id, name: g.name });
+      undeliverable.push({ id: g.id, name: g.name, address: stored });
       continue;
     }
     ready.push({ id: g.id, name: g.name, address: r.address, verified: g.addressDeliverable === true });
@@ -404,4 +424,159 @@ export function lobPieceRequest(
     backUrl: files.backUrl,
     sendDate,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Mixed orders (migration 0029): in ONE checkout the host picks, per person,
+// "Mail it" (a Lob postcard) or "Digital only" (no paper; the digital invite
+// or greeting is not touched), and may add packs of cards shipped to
+// themselves to hand out (Gelato). Stored as two print_orders rows: the
+// postcards order, and its pack PART (parent_order_id = the order). With only
+// one of the two it is a plain single-mode order. Each row keeps its own
+// status, retries, idempotency and webhooks; these rules add them up.
+// ---------------------------------------------------------------------------
+
+export type MixedRequest = { postcards: number; packCards: number };
+
+/** At least one postcard or one pack; counts are whole and not negative. */
+export function mixedOrderProblem(r: MixedRequest): null | "nothing_to_print" | "bad_quantity" {
+  const whole = (n: number) => Number.isInteger(n) && n >= 0;
+  if (!whole(r.postcards) || !whole(r.packCards)) return "bad_quantity";
+  if (r.postcards === 0 && r.packCards === 0) return "nothing_to_print";
+  return null;
+}
+
+/** The parts an order has, postcards first (the first one holds the Stripe session). */
+export function mixedModes(r: MixedRequest): DeliveryMode[] {
+  const modes: DeliveryMode[] = [];
+  if (r.postcards > 0) modes.push("mail_to_guests");
+  if (r.packCards > 0) modes.push("ship_to_host");
+  return modes;
+}
+
+export type MixedLine = {
+  mode: DeliveryMode;
+  /** Postcards, or cards in the packs. */
+  quantity: number;
+  /** Packs of 10 (ship to me); null for postcards. */
+  packs: number | null;
+  unitCents: number;
+  /** Price of one pack; null for postcards. */
+  packCents: number | null;
+  retailCents: number;
+  /** This part's share of the one Stripe charge (test mode: all of it on the first part). */
+  chargeCents: number;
+};
+
+export type MixedPrice =
+  | { ok: true; lines: MixedLine[]; retailCents: number; chargeCents: number; testMode: boolean }
+  | { ok: false; reason: string; mode?: DeliveryMode; min?: number; max?: number; step?: number };
+
+/**
+ * One price for the whole order: postcards x price + packs x pack price.
+ * Each part is priced by priceOrder (minimums, packs of 10), so a pack count
+ * that is not whole packs is refused exactly as before. Test mode charges
+ * 50 cents for the WHOLE order, booked on the first part.
+ */
+export function priceMixedOrder(args: {
+  postcards: number;
+  packCards: number;
+  unitCents: Record<DeliveryMode, number>;
+  testMode: boolean;
+  cardsPerPack: number;
+}): MixedPrice {
+  const problem = mixedOrderProblem({ postcards: args.postcards, packCards: args.packCards });
+  if (problem) return { ok: false, reason: problem };
+  const lines: MixedLine[] = [];
+  for (const mode of mixedModes({ postcards: args.postcards, packCards: args.packCards })) {
+    const quantity = mode === "mail_to_guests" ? args.postcards : args.packCards;
+    const p = priceOrder({ mode, quantity, unitCents: args.unitCents[mode], testMode: false });
+    if (!p.ok) return { ok: false, reason: p.reason, mode, min: p.min, max: p.max, step: p.step };
+    const ship = mode === "ship_to_host";
+    lines.push({
+      mode,
+      quantity,
+      packs: ship ? quantity / args.cardsPerPack : null,
+      unitCents: p.unitCents,
+      packCents: ship ? p.unitCents * args.cardsPerPack : null,
+      retailCents: p.retailCents,
+      chargeCents: p.retailCents,
+    });
+  }
+  const retailCents = lines.reduce((n, l) => n + l.retailCents, 0);
+  const charge = chargeCents(retailCents, args.testMode);
+  if (args.testMode) lines.forEach((l, i) => (l.chargeCents = i === 0 ? charge : 0));
+  return { ok: true, lines, retailCents, chargeCents: charge, testMode: args.testMode };
+}
+
+const CUTOFF_RANK = { ok: 0, warn: 1, block: 2 } as const;
+
+/** The worst of the parts' cutoff checks (block > warn > ok); null for none. */
+export function worstCutoff<T extends { result: "ok" | "warn" | "block" }>(checks: readonly T[]): T | null {
+  let worst: T | null = null;
+  for (const c of checks) if (!worst || CUTOFF_RANK[c.result] > CUTOFF_RANK[worst.result]) worst = c;
+  return worst;
+}
+
+const PART_PROGRESS: Partial<Record<PrintOrderStatus, number>> = {
+  paid: 0,
+  submitting: 1,
+  submitted: 2,
+  printed: 3,
+  shipped: 4,
+  delivered: 5,
+};
+
+/**
+ * The status of a whole order from its parts' statuses (the postcards and
+ * the pack). Unpaid while any part is unpaid; otherwise the slowest live part
+ * sets the pace (like pieces in rollupOrderStatus), and a part that dropped
+ * out (cancelled, failed, returned) only decides when nothing is live. Each
+ * part's own status is still shown next to it. null = no parts.
+ */
+export function rollupPartsStatus(parts: readonly PrintOrderStatus[]): PrintOrderStatus | null {
+  if (parts.length === 0) return null;
+  if (parts.length === 1) return parts[0];
+  if (parts.includes("pending_payment")) return "pending_payment";
+  const live = parts.filter((s) => PART_PROGRESS[s] !== undefined);
+  if (live.length > 0) return live.reduce((a, b) => (PART_PROGRESS[b]! < PART_PROGRESS[a]! ? b : a));
+  if (parts.every((s) => s === "cancelled")) return "cancelled";
+  if (parts.includes("failed")) return "failed";
+  if (parts.includes("refund_needed")) return "refund_needed";
+  if (parts.includes("returned")) return "returned";
+  return "cancelled";
+}
+
+/** The host-facing state of a whole order (refund pending if any part needs one). */
+export function mixedHostState(parts: readonly { status: PrintOrderStatus; refundNeeded: boolean }[]): string | null {
+  const status = rollupPartsStatus(parts.map((p) => p.status));
+  if (!status) return null;
+  return hostOrderState(status, parts.some((p) => p.refundNeeded));
+}
+
+/**
+ * Cancelling a whole order: each part by the existing rules (cancelPlan).
+ * busy = a part is being sent right now, try again (nothing is touched);
+ * no = no part can be cancelled any more; go = cancel the parts that can be.
+ */
+export function mixedCancelPlan(parts: readonly PrintOrderStatus[]): "go" | "busy" | "no" {
+  const plans = parts.map(cancelPlan);
+  if (plans.some((p) => p === "busy")) return "busy";
+  if (plans.every((p) => p === "no")) return "no";
+  return "go";
+}
+
+/** What one Stripe Checkout pays for: the order plus its part. */
+export function groupChargeCents(rows: readonly { chargeCents: number }[]): number {
+  return rows.reduce((n, r) => n + r.chargeCents, 0);
+}
+
+/**
+ * Which part of a mixed order a row is, for the ops alert (null = a plain
+ * single-mode order): refunds of a mixed order are per part.
+ */
+export function mixedPartLabel(order: { id: string; deliveryMode: string; parentOrderId: string | null }, partId: string | null): string | null {
+  if (order.parentOrderId) return `Cards to hand out (Gelato pack part) of mixed order ${order.parentOrderId}. The postcards part is separate: refund only this part.`;
+  if (partId) return `Postcards (Lob) of mixed order ${order.id}. Its cards-to-hand-out part ${partId} is separate: refund only this part.`;
+  return null;
 }
