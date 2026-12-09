@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
+import { Loader2, Printer } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -18,6 +18,7 @@ import { resolveCardDesign, type CardContent as CardContentData, type CardFrame,
 import { type MotionKind } from "@/lib/card/motion";
 import { ART_CHOICES, ART_LABELS, CoverArt, type ArtPalette } from "@/lib/coverArt";
 import { ALL_FONTS } from "@/lib/fontStacks";
+import { ANIMATED_PRINT_MESSAGE } from "@/lib/printOrder";
 import { cn } from "@/lib/utils";
 import { TemplatePicker } from "../events/template-picker";
 import { clipAccentInk, clipAccentSoft, findAnimatedBg, type AnimatedBgChoice } from "@/lib/animatedBg";
@@ -154,6 +155,7 @@ export function GreetingForm({
   greetingId,
   initialRecipients,
   initialPhotoUrl,
+  print,
 }: {
   initial?: Partial<GreetingFormValues>;
   submitLabel: string;
@@ -166,6 +168,10 @@ export function GreetingForm({
   initialRecipients?: SentRecipient[];
   /** A read URL for the greeting's saved photo, so it reopens with it (edit). */
   initialPhotoUrl?: string | null;
+  /** Print & mail box, shown from the start when printing is on for the
+   *  account (and never in the Android app). New card: a "go to print after
+   *  saving" tick (`checked`/`onChange`). Saved card: `href` to its print page. */
+  print?: { checked?: boolean; onChange?: (v: boolean) => void; href?: string };
 }) {
   const [templates, setTemplates] = useState<Template[]>([]);
 
@@ -883,6 +889,15 @@ export function GreetingForm({
             </CardContent>
           </Card>
 
+          {print ? (
+            <PrintBox
+              print={print}
+              animated={Boolean(findAnimatedBg(animatedBg))}
+              dirty={dirty}
+              onUseStill={() => setAnimatedBg(null)}
+            />
+          ) : null}
+
           {error ? (
             <p role="alert" className="text-sm text-red-600">
               {error}
@@ -1005,5 +1020,62 @@ function ArtTile({
       </div>
       <p className="truncate px-1.5 py-1 text-[11px] text-slate-600">{label}</p>
     </button>
+  );
+}
+
+/** Print & mail, visible before the host goes looking for it. A card on a
+ *  video background can't be printed: say so and offer the one-click fix. */
+function PrintBox({
+  print,
+  animated,
+  dirty,
+  onUseStill,
+}: {
+  print: { checked?: boolean; onChange?: (v: boolean) => void; href?: string };
+  animated: boolean;
+  dirty: boolean;
+  onUseStill: () => void;
+}) {
+  return (
+    <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-950">
+      <p className="flex items-center gap-2 font-semibold">
+        <Printer className="size-4" aria-hidden />
+        Print and mail it
+      </p>
+      {animated ? (
+        <>
+          <p className="mt-1">{ANIMATED_PRINT_MESSAGE}</p>
+          <Button type="button" variant="outline" size="sm" className="mt-2 min-h-11 rounded-full bg-white" onClick={onUseStill}>
+            Use a still background
+          </Button>
+        </>
+      ) : print.href ? (
+        <>
+          <p className="mt-1">We print this card and mail it to the people you pick, or ship a box of cards to you.</p>
+          {dirty ? (
+            <p className="mt-2 text-xs font-medium">Save your changes first, then mail it.</p>
+          ) : (
+            <Link href={print.href}>
+              <Button type="button" variant="outline" size="sm" className="mt-2 min-h-11 rounded-full bg-white">
+                <Printer className="size-4" />
+                Mail as printed cards
+              </Button>
+            </Link>
+          )}
+        </>
+      ) : (
+        <label className="mt-1 flex min-h-11 cursor-pointer items-start gap-2">
+          <input
+            type="checkbox"
+            className="mt-1 size-4 accent-rose-600"
+            checked={Boolean(print.checked)}
+            onChange={(e) => print.onChange?.(e.target.checked)}
+          />
+          <span>
+            After saving, take me to print and mail it: we print the card and post it to the people you pick, or ship a box of cards to you.
+          </span>
+        </label>
+      )}
+    </div>
   );
 }

@@ -2,6 +2,7 @@
 // (app/dashboard/events/[eventId]/print-order.tsx). Tested in printOrder.test.ts.
 
 import type { Template, ThemeOverrides } from "./api/host";
+import { findAnimatedBg } from "./animatedBg";
 import type { CardFonts } from "./card/render";
 import {
   CARD_SIZES,
@@ -232,4 +233,17 @@ export function toggleSelection(selected: ReadonlySet<string>, ids: readonly str
     else next.delete(id);
   }
   return next;
+}
+
+/** Shown wherever a greeting with a moving (video) background offers print:
+ *  paper can't move, so we never print a frozen frame of it. */
+export const ANIMATED_PRINT_MESSAGE =
+  "This card has a moving background, and paper can't move. Switch it to a still background to print and mail it.";
+
+/** Why this greeting can't be printed, or null when it can. Only a video
+ *  background blocks it; the card itself always has a still version. */
+export function greetingPrintBlock(
+  overrides: { animatedBg?: { category: string; slug: string } | null } | null | undefined,
+): string | null {
+  return findAnimatedBg(overrides?.animatedBg) ? ANIMATED_PRINT_MESSAGE : null;
 }

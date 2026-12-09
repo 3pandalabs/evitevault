@@ -96,6 +96,7 @@ export default function EditGreetingPage() {
         greetingId={greetingId}
         initialRecipients={recipients}
         initialPhotoUrl={photoUrl}
+        print={canPrint ? { href: `/dashboard/greetings/${greetingId}/print` } : undefined}
         submitLabel="Save changes"
         cancelHref="/dashboard/greetings"
         failureMessage="Couldn't save the greeting. Check the fields and try again."

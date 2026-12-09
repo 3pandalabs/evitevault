@@ -13,11 +13,14 @@ import {
   ChevronRight,
   MapPin,
   Pencil,
+  Printer,
   Search,
 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { EventSummary } from "@/lib/api/host";
+import { useInAndroidApp } from "@/lib/appPayments";
+import { useMe } from "../me-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatEventDate, cn } from "@/lib/utils";
@@ -158,6 +161,11 @@ export function EventsSection({
 export function EventCard({ ev, now, onDeleted }: { ev: EventSummary; now: number; onDeleted: () => void }) {
   const phase = eventPhase(ev, now);
   const { look, coverUrl, names } = useEventCardData(ev);
+  // Print & mail, visible on the card (owner only; printing on for the
+  // account; never in the Android app). Opens the invitation's print panel.
+  const me = useMe();
+  const inApp = useInAndroidApp();
+  const canPrint = Boolean(me?.features?.printCards) && !inApp && ev.myRole !== "cohost" && phase !== "past";
   return (
     // A mini version of the invitation itself: its own colours and cover art
     // up top, the RSVP donut and who's coming below. Deliberately NOT one big
@@ -225,6 +233,14 @@ export function EventCard({ ev, now, onDeleted }: { ev: EventSummary; now: numbe
             <span className="hidden sm:inline">Edit</span>
           </Button>
         </Link>
+        {canPrint ? (
+          <Link href={`/dashboard/events/${ev.id}?tab=invitation#print`} aria-label={`Print and mail ${ev.title}`}>
+            <Button variant="outline" size="sm" className="min-h-11 rounded-full border border-zinc-200 font-semibold">
+              <Printer className="size-4" />
+              Print
+            </Button>
+          </Link>
+        ) : null}
         {/* Only the owner can delete; a co-host's card has no delete. */}
         {ev.myRole !== "cohost" ? <DeleteEventButton eventId={ev.id} title={ev.title} onDeleted={onDeleted} /> : null}
       </div>

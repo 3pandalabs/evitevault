@@ -34,6 +34,7 @@ import {
   deliveryWindowText,
   dollars,
   greetingCardParts,
+  greetingPrintBlock,
   ORDER_STATE_TEXT,
   PIECE_STATE_TEXT,
   printArtSize,
@@ -122,6 +123,8 @@ function GreetingPrint() {
     );
   }
   const anyAvailable = info.modes.mail_to_guests.available || info.modes.ship_to_host.available;
+  // A video background has no paper version: explain, never print a frozen frame.
+  const blocked = greetingPrintBlock(greeting.themeOverrides);
 
   return (
     <div className="space-y-5">
@@ -134,7 +137,15 @@ function GreetingPrint() {
       {info.season ? (
         <p className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-medium text-rose-900">{seasonBannerText(info.season)}</p>
       ) : null}
-      {anyAvailable ? (
+      {blocked ? (
+        <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950" role="status">
+          <p>{blocked}</p>
+          <p className="mt-1">Open the card, then in its print box choose &ldquo;Use a still background&rdquo; and save.</p>
+          <Link href={`/dashboard/greetings/${greetingId}/edit`} className="mt-2 inline-block font-semibold underline">
+            Edit the card
+          </Link>
+        </div>
+      ) : anyAvailable ? (
         <Panel title="Order printed cards" icon={Printer} hue={KIND_HUE.greeting}>
           <OrderForm greeting={greeting} info={info} />
         </Panel>
