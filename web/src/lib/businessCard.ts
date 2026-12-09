@@ -73,7 +73,7 @@ export const BUSINESS_CARD_ERROR_TEXT: Record<string, string> = {
   checkout_failed: "Couldn't open checkout. Please try again.",
   upload_required: "Upload the front of your card.",
   upload_invalid: "That file couldn't be read. Use a PNG, JPEG or PDF.",
-  upload_wrong_type: "That file isn't a PNG, JPEG or PDF (the back must be a PNG or JPEG).",
+  upload_wrong_type: "That file isn't a PNG, JPEG or PDF.",
   upload_too_large: "That file is too big (10 MB at most).",
   pdf_pages: "A front PDF can have 1 page, or 2 (front, then back). A back PDF must have 1 page.",
   back_with_pdf: "Your front PDF already has a back (page 2): remove the separate back.",
@@ -91,6 +91,33 @@ export const UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
  * its width and height (1/8 in of bleed on every side).
  */
 export const TRIM_INSET_PERCENT = { x: (0.125 / 3.75) * 100, y: (0.125 / 2.25) * 100 } as const;
+
+/**
+ * A w x h source scaled to COVER a boxW x boxH box, centred (it may overflow
+ * on one axis), the way the API puts an uploaded side on the bleed page
+ * (api/src/lib/print/pdf.ts coverRect). The preview draws PDF pages with it.
+ */
+export function coverRect(w: number, h: number, boxW: number, boxH: number): { x: number; y: number; width: number; height: number; scale: number } {
+  const scale = Math.max(boxW / w, boxH / h);
+  const width = w * scale;
+  const height = h * scale;
+  return { x: (boxW - width) / 2, y: (boxH - height) / 2, width, height, scale };
+}
+
+/**
+ * Canvas pixel size for a preview box of cssW x cssH: sharp on high-dpi
+ * screens, capped at 2x so a phone doesn't paint a huge bitmap.
+ */
+export function previewCanvasSize(cssW: number, cssH: number, devicePixelRatio: number): { width: number; height: number } {
+  const k = Math.min(Math.max(devicePixelRatio || 1, 1), 2);
+  return { width: Math.max(1, Math.round(cssW * k)), height: Math.max(1, Math.round(cssH * k)) };
+}
+
+/** What the preview box says when a PDF page can't be drawn. */
+export function pdfPreviewErrorText(page: number, pages: number | null): string {
+  if (pages !== null && page > pages) return `This PDF has no page ${page}.`;
+  return `Couldn't draw page ${page} of this PDF here. The upload itself worked: the printer gets the file as uploaded.`;
+}
 
 /** The upload type from a file's type or name; null = not accepted for that side. */
 export function uploadTypeOf(file: { type: string; name: string }, side: "front" | "back"): BusinessCardUploadType | null {

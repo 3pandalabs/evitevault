@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { BUSINESS_CARD_STYLE, businessCardLines, shippingDaysText, shipToComplete, TRIM_INSET_PERCENT, uploadTypeOf, uploadWarningText } from "./businessCard";
+import {
+  BUSINESS_CARD_STYLE,
+  businessCardLines,
+  coverRect,
+  pdfPreviewErrorText,
+  previewCanvasSize,
+  shippingDaysText,
+  shipToComplete,
+  TRIM_INSET_PERCENT,
+  uploadTypeOf,
+  uploadWarningText,
+} from "./businessCard";
 
 const card = {
   name: " Prachi  Bhatnagar ",
@@ -57,5 +68,37 @@ describe("upload my own", () => {
     expect(uploadWarningText({ code: "aspect", ratio: 1, croppedPercent: 40 })).toContain("40%");
     expect(uploadWarningText({ code: "vertical" })).toContain("vertical");
     expect(uploadWarningText({ code: "no_bleed" })).toContain("no bleed");
+  });
+});
+
+describe("PDF page preview", () => {
+  it("covers the bleed box, centred, like the API's coverRect", () => {
+    // A 270 x 162 pt page (3.75 x 2.25 in) fills a 5:3 box exactly.
+    expect(coverRect(270, 162, 500, 300)).toEqual({ x: 0, y: 0, width: 500, height: 300, scale: 500 / 270 });
+    // A trim-size page (252 x 144) is wider than 5:3: height fills, sides overflow equally.
+    const r = coverRect(252, 144, 500, 300);
+    expect(r.height).toBeCloseTo(300);
+    expect(r.width).toBeCloseTo(525);
+    expect(r.x).toBeCloseTo(-12.5);
+    expect(r.y).toBeCloseTo(0);
+    // A portrait page: width fills, top and bottom overflow equally.
+    const p = coverRect(162, 270, 500, 300);
+    expect(p.width).toBeCloseTo(500);
+    expect(p.y).toBeCloseTo((300 - p.height) / 2);
+    expect(p.y).toBeLessThan(0);
+  });
+
+  it("sizes the canvas for the screen, between 1x and 2x", () => {
+    expect(previewCanvasSize(448, 268.8, 1)).toEqual({ width: 448, height: 269 });
+    expect(previewCanvasSize(448, 268.8, 1.5)).toEqual({ width: 672, height: 403 });
+    expect(previewCanvasSize(448, 268.8, 3)).toEqual({ width: 896, height: 538 });
+    expect(previewCanvasSize(448, 268.8, 0)).toEqual({ width: 448, height: 269 });
+    expect(previewCanvasSize(0, 0, 2)).toEqual({ width: 1, height: 1 });
+  });
+
+  it("says what went wrong when a page can't be drawn", () => {
+    expect(pdfPreviewErrorText(2, 1)).toBe("This PDF has no page 2.");
+    expect(pdfPreviewErrorText(1, null)).toMatch(/^Couldn't draw page 1 of this PDF here\. The upload itself worked/);
+    expect(pdfPreviewErrorText(2, 2)).toMatch(/^Couldn't draw page 2/);
   });
 });
