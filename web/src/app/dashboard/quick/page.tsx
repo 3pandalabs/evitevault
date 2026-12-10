@@ -371,6 +371,17 @@ export default function QuickSharePage() {
                 fonts={{ heading: template.theme.fonts.heading, body: template.theme.fonts.body }}
                 content={content}
                 art={template.theme.art ?? "plain"}
+                // The design's own cover artwork is treated as chosen: Quick
+                // share has no template picker, so this one card is the only
+                // place the design shows. Without this, over an animated clip
+                // the card goes heroless (the clip becomes "the artwork") and
+                // every design collapses to the same clip-recoloured text — so
+                // "Another design" looked like it did nothing. Marking it
+                // chosen draws each design's artwork (and its own colours)
+                // inside the frame over the clip, so cycling reads as a
+                // visibly different card. Still cards (no clip) already show
+                // the design and ignore this flag.
+                artChosen
                 templateId={template.id}
                 animatedBg={clip ? { category: clip.category, slug: clip.slug } : null}
               />
