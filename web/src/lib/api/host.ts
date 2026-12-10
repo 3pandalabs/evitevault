@@ -279,6 +279,11 @@ export type ThemeOverrides = {
   /** The card's particle-motion layer; absent = the art's own default (the
    *  public page recomputes it), a value = a host who changed the picker. */
   motion?: MotionKind;
+  /** Share the host's uploaded image unchanged instead of our generated card.
+   *  For when the upload already IS the finished invitation (e.g. a designed
+   *  flyer): the link preview and download use the raw cover, skipping the
+   *  title/date/QR/brand we normally draw on top. Only meaningful with a photo. */
+  shareOriginalImage?: boolean;
 };
 
 export type EventInput = {

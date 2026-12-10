@@ -87,11 +87,15 @@ export function CardEditor({
     body: storedOverrides.fonts?.body ?? template?.theme.fonts.body ?? "inter",
   };
   const baseAccent = storedOverrides.palette?.accent ?? template?.theme.palette.accent ?? "#b45309";
+  const baseShareOriginal = storedOverrides.shareOriginalImage ?? false;
 
   const [design, setDesign] = useState<CardDesign>(baseDesign);
   const [art, setArt] = useState<string>(baseArt);
   const [fonts, setFonts] = useState<CardFonts>(baseFonts);
   const [accent, setAccent] = useState<string>(baseAccent);
+  // Share the uploaded image unchanged (for a cover that is already the finished
+  // invitation, e.g. a designed flyer) instead of our generated card.
+  const [shareOriginal, setShareOriginal] = useState<boolean>(baseShareOriginal);
 
   // The event's own description, edited in place. Note this is the *event's*
   // field, not a card-local copy — the same string the invitation page renders,
@@ -155,6 +159,7 @@ export function CardEditor({
     descriptionDirty ||
     art !== baseArt ||
     accent !== baseAccent ||
+    shareOriginal !== baseShareOriginal ||
     fonts.heading !== baseFonts.heading ||
     fonts.body !== baseFonts.body ||
     JSON.stringify(design) !== JSON.stringify(baseDesign);
@@ -268,6 +273,9 @@ export function CardEditor({
       fonts,
       palette: { ...(storedOverrides.palette ?? {}), accent, text: accent },
       card: design,
+      // Only meaningful with a cover; drop it otherwise so a photo-less card
+      // never carries a flag that would do nothing.
+      shareOriginalImage: hasPhoto ? shareOriginal : false,
     };
   }
 
@@ -304,6 +312,22 @@ export function CardEditor({
     setBusy("export");
     setError(null);
     try {
+      // With "share as-is" on, the host wants their own uploaded image back, not
+      // our generated card. Fetch the cover and save it unchanged.
+      if (shareOriginal && hasPhoto && photoSrc) {
+        const res = await fetch(photoSrc);
+        const blob = await res.blob();
+        const ext =
+          blob.type === "image/png" ? "png" : blob.type === "image/webp" ? "webp" : "jpg";
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `invitation-${event.slug.slice(0, 8)}.${ext}`;
+        a.click();
+        URL.revokeObjectURL(url);
+        return;
+      }
+
       const { blob, contentType } = await renderExport();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -470,6 +494,26 @@ export function CardEditor({
               format={(v) => `${v.toFixed(2)}×`}
               onChange={(zoom) => patch({ photo: { ...design.photo, zoom } })}
             />
+          )}
+
+          {hasPhoto && (
+            <label className="flex items-start gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 rounded border-slate-300"
+                checked={shareOriginal}
+                onChange={(e) => setShareOriginal(e.target.checked)}
+              />
+              <span>
+                Share this image as-is
+                <span className="block text-xs text-slate-500">
+                  Use your uploaded image exactly as it is for the link preview and
+                  download — no title, date, QR or RsvpVault card drawn on top. Best
+                  when your image is already a finished invitation or flyer. The
+                  controls below still shape the invitation page itself.
+                </span>
+              </span>
+            </label>
           )}
         </Section>
 
