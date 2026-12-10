@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, Search } from "lucide-react";
+import { Loader2, Plus, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -103,7 +103,8 @@ function InlineAddressForm({
   person: UnmailablePerson | null;
   /** Adding a new contact: name (and optional email) too. */
   withName: boolean;
-  onSave: (a: { name: string; email: string } & AddressFields) => Promise<void>;
+  /** `again`: the host pressed "Save and add another". */
+  onSave: (a: { name: string; email: string } & AddressFields, again: boolean) => Promise<void>;
   onCancel: () => void;
   hue: Hue;
 }) {
@@ -121,14 +122,14 @@ function InlineAddressForm({
   const [error, setError] = useState<string | null>(null);
   const idPrefix = `addr-${person?.id ?? "new"}`;
 
-  async function save() {
+  async function save(again = false) {
     if (withName && !name.trim()) return setError(ADDRESS_PROBLEM_TEXT.name_required);
     const problem = inlineAddressProblem({ ...addr, addressLine2: addr.addressLine2 || null });
     if (problem) return setError(ADDRESS_PROBLEM_TEXT[problem]);
     setBusy(true);
     setError(null);
     try {
-      await onSave({ name: name.trim(), email: email.trim(), ...addr });
+      await onSave({ name: name.trim(), email: email.trim(), ...addr }, again);
     } catch (err) {
       setError(addressError(err));
       setBusy(false);
@@ -151,10 +152,16 @@ function InlineAddressForm({
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        <Button type="button" className={cn("min-h-11 rounded-full", hue.solid)} disabled={busy} onClick={save}>
+        <Button type="button" className={cn("min-h-11 rounded-full", hue.solid)} disabled={busy} onClick={() => void save()}>
           {busy ? <Loader2 className="size-4 animate-spin" /> : null}
           Save and mail it
         </Button>
+        {withName ? (
+          <Button type="button" variant="outline" className="min-h-11 rounded-full" disabled={busy} onClick={() => void save(true)}>
+            <Plus className="size-4" aria-hidden />
+            Save and add another
+          </Button>
+        ) : null}
         <Button type="button" variant="outline" className="min-h-11 rounded-full" disabled={busy} onClick={onCancel}>
           Cancel
         </Button>
@@ -198,6 +205,9 @@ export function PeopleChooser({
   const [query, setQuery] = useState("");
   // One inline form at a time: a person's id, "new", or none.
   const [editing, setEditing] = useState<string | null>(null);
+  // "Save and add another": a fresh form (new key) and who was just added.
+  const [newFormKey, setNewFormKey] = useState(0);
+  const [added, setAdded] = useState<string[]>([]);
   const q = query.trim().toLowerCase();
   const match = (s: string) => !q || s.toLowerCase().includes(q);
   const shownReady = ready.filter((p) => match(`${p.name} ${p.city} ${p.region}`));
@@ -308,13 +318,16 @@ export function PeopleChooser({
       {onAddPerson ? (
         editing === "new" ? (
           <InlineAddressForm
+            key={`new-${newFormKey}`}
             person={null}
             withName
             hue={hue}
             onCancel={() => setEditing(null)}
-            onSave={async (a) => {
+            onSave={async (a, again) => {
               await onAddPerson(a);
-              setEditing(null);
+              setAdded((list) => [...list, a.name]);
+              if (again) setNewFormKey((k) => k + 1);
+              else setEditing(null);
             }}
           />
         ) : (
@@ -322,6 +335,11 @@ export function PeopleChooser({
             Add a {person}
           </Button>
         )
+      ) : null}
+      {added.length ? (
+        <p className="text-emerald-800" role="status">
+          Added: {added.join(", ")}.
+        </p>
       ) : null}
       <p className="text-xs text-zinc-600">{DIGITAL_ONLY_NOTE[audience]}</p>
     </div>
