@@ -72,6 +72,7 @@ export function ShareButtons({
   phone,
   email,
   compact = false,
+  showEmail = true,
 }: {
   url: string;
   message: string;
@@ -79,6 +80,10 @@ export function ShareButtons({
   phone?: string | null;
   email?: string | null;
   compact?: boolean;
+  // Email is a `mailto:` hand-off to the host's own client. Where there's no
+  // recipient to address it to, it only opens a blank compose window, so a
+  // caller with nothing useful to put in the "To" field can drop it entirely.
+  showEmail?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -117,12 +122,14 @@ export function ShareButtons({
         </Button>
       </a>
 
-      <a href={mailtoUrl(subject, message, email)}>
-        <Button type="button" variant="outline" size={size}>
-          <Mail className="size-4" />
-          Email
-        </Button>
-      </a>
+      {showEmail ? (
+        <a href={mailtoUrl(subject, message, email)}>
+          <Button type="button" variant="outline" size={size}>
+            <Mail className="size-4" />
+            Email
+          </Button>
+        </a>
+      ) : null}
 
       <a href={smsUrl(message, phone)}>
         <Button type="button" variant="outline" size={size}>

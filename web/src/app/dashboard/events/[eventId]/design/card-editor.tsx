@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, ExternalLink, ImageUp, Loader2, RotateCcw, Save, Trash2 } from "lucide-react";
+import { AlertTriangle, Download, ExternalLink, ImageUp, Loader2, RotateCcw, Save, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
 import {
@@ -76,17 +76,22 @@ export function CardEditor({
   const template = templates.find((t) => t.id === event.templateId) ?? templates[0] ?? null;
   const storedOverrides = (event.themeOverrides as ThemeOverrides | null) ?? {};
 
-  const [design, setDesign] = useState<CardDesign>(() =>
-    resolveCardDesign(template?.theme.card, storedOverrides.card),
-  );
-  const [art, setArt] = useState<string>(storedOverrides.art ?? template?.theme.art ?? "plain");
-  const [fonts, setFonts] = useState<CardFonts>({
+  // The saved baseline, derived from the loaded event + its template. These are
+  // both the initial editor state and the thing the dirty check compares
+  // against — because the page re-fetches the event after a save (onSaved),
+  // they update with the stored design and "unsaved changes" clears itself.
+  const baseDesign = resolveCardDesign(template?.theme.card, storedOverrides.card);
+  const baseArt = storedOverrides.art ?? template?.theme.art ?? "plain";
+  const baseFonts: CardFonts = {
     heading: storedOverrides.fonts?.heading ?? template?.theme.fonts.heading ?? "playfair",
     body: storedOverrides.fonts?.body ?? template?.theme.fonts.body ?? "inter",
-  });
-  const [accent, setAccent] = useState<string>(
-    storedOverrides.palette?.accent ?? template?.theme.palette.accent ?? "#b45309",
-  );
+  };
+  const baseAccent = storedOverrides.palette?.accent ?? template?.theme.palette.accent ?? "#b45309";
+
+  const [design, setDesign] = useState<CardDesign>(baseDesign);
+  const [art, setArt] = useState<string>(baseArt);
+  const [fonts, setFonts] = useState<CardFonts>(baseFonts);
+  const [accent, setAccent] = useState<string>(baseAccent);
 
   // The event's own description, edited in place. Note this is the *event's*
   // field, not a card-local copy — the same string the invitation page renders,
@@ -142,6 +147,17 @@ export function CardEditor({
   const qrUrl = useMemo(() => invitationUrl(event.slug), [event.slug]);
   const hasMessage = Boolean(content.message?.trim());
   const descriptionDirty = description.trim() !== ((event.description as string | null) ?? "").trim();
+
+  // Anything the host has changed but not yet saved. The rendered card image the
+  // share buttons hand out is the one uploaded on the last save, so sharing with
+  // unsaved edits sends stale artwork — the banner below warns before that.
+  const dirty =
+    descriptionDirty ||
+    art !== baseArt ||
+    accent !== baseAccent ||
+    fonts.heading !== baseFonts.heading ||
+    fonts.body !== baseFonts.body ||
+    JSON.stringify(design) !== JSON.stringify(baseDesign);
 
   // The stored cover image is the card's photo — one photo per event, used by
   // the invitation page and the card alike. Exchanged for a short-lived read
@@ -316,8 +332,9 @@ export function CardEditor({
 
   return (
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
-      {/* Preview */}
-      <div className="lg:self-start">
+      {/* Preview — floats with the page as the controls column scrolls past it.
+          top-20 clears the sticky dashboard header (sticky top-0, ~60px). */}
+      <div className="lg:sticky lg:top-20 lg:self-start">
         <div className="relative mx-auto max-w-[440px]">
           <CardCanvas
             design={design}
@@ -368,9 +385,22 @@ export function CardEditor({
 
             {event.status === "published" ? (
               <>
+                {dirty ? (
+                  <div
+                    role="status"
+                    className="mt-3 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+                  >
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                    <span>
+                      You have unsaved changes. <strong>Save the card</strong> before sharing, or
+                      guests get the previously saved design.
+                    </span>
+                  </div>
+                ) : null}
                 <div className="mt-3">
                   <ShareButtons
                     compact
+                    showEmail={false}
                     url={qrUrl}
                     subject={event.title}
                     message={buildInviteMessage({
