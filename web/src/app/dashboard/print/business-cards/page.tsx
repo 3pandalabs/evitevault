@@ -1,6 +1,7 @@
 "use client";
 
 import { FileUp, IdCard, ImagePlus, Loader2, Package, TriangleAlert, X } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -47,6 +48,16 @@ import { PageHeader, Panel } from "../../ui";
 // API's PDF (api/src/lib/print/pdf.ts buildBusinessCardPdf).
 
 const H = HUES.violet;
+
+// pdf.js is big and browser-only: load it only when a PDF is shown.
+const PdfPagePreview = dynamic(() => import("./PdfPagePreview"), {
+  ssr: false,
+  loading: () => (
+    <div className="absolute inset-0 flex items-center justify-center">
+      <Loader2 className="size-5 animate-spin text-zinc-400" aria-label="Loading the preview" />
+    </div>
+  ),
+});
 
 export default function BusinessCardsPage() {
   return (
@@ -735,25 +746,31 @@ function Warnings({ list }: { list: BusinessCardUploadInspection["sides"][number
 /**
  * One side at the full 3.75 x 2.25in bleed size, filled the way the print
  * file is (scaled to cover, centred), with the trim line dashed on top. A PDF
- * is shown by the browser's own viewer (page `page`), fitted in the box.
+ * page is drawn by pdf.js onto a canvas the same way (PdfPagePreview.tsx).
  */
 function BleedPreview({ side, page, empty }: { side: UploadedSide | null; page: 1 | 2; empty: string }) {
+  const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
   return (
     <div className="w-full max-w-md">
       <div className="relative aspect-[5/3] w-full overflow-hidden rounded-md border border-zinc-200 bg-white shadow-sm">
         {side ? (
           side.kind === "pdf" ? (
-            <object
-              data={`${side.url}#page=${page}&toolbar=0&navpanes=0&scrollbar=0&view=Fit`}
-              type="application/pdf"
-              aria-label={page === 1 ? "Front of your PDF" : "Back of your PDF"}
-              className="pointer-events-none absolute inset-0 size-full"
-            >
-              <p className="p-3 text-xs text-zinc-600">Your browser can&apos;t preview PDFs here. The printer gets it as uploaded, filled edge to edge.</p>
-            </object>
+            <PdfPagePreview url={side.url} page={page} label={page === 1 ? "Front of your PDF" : "Back of your PDF"} />
           ) : (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={side.url} alt={page === 1 ? "Front of your card" : "Back of your card"} className="absolute inset-0 size-full object-cover" />
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={side.url}
+                alt={page === 1 ? "Front of your card" : "Back of your card"}
+                className="absolute inset-0 size-full object-cover"
+                onError={() => setBrokenUrl(side.url)}
+              />
+              {brokenUrl === side.url ? (
+                <p className="absolute inset-0 flex items-center justify-center bg-zinc-50 p-3 text-center text-xs text-red-700" role="alert">
+                  This browser couldn&apos;t show the image. The upload itself worked: the printer gets the file as uploaded.
+                </p>
+              ) : null}
+            </>
           )
         ) : (
           <div className="absolute inset-0 flex items-center justify-center p-3 text-center text-xs text-zinc-500">{empty}</div>
