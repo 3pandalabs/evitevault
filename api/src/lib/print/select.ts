@@ -57,3 +57,28 @@ export function selectProvider(args: {
   if (!providerEnabled(provider, env)) return { ok: false, reason: "provider_off" };
   return { ok: true, provider };
 }
+
+export type SelectManyResult =
+  | { ok: true; providers: Partial<Record<DeliveryMode, PrintProviderName>> }
+  | { ok: false; mode: DeliveryMode; reason: Extract<SelectResult, { ok: false }>["reason"] | "no_parts" };
+
+/**
+ * A mixed order (postcards + cards to hand out) needs a provider for EACH of
+ * its parts, through the same gates as one mode. The first part that can't be
+ * served decides the answer, so the host never pays for half an order.
+ */
+export function selectProviders(args: {
+  country: string;
+  modes: readonly DeliveryMode[];
+  viewer: FeatureViewer;
+  env?: Record<string, string | undefined>;
+}): SelectManyResult {
+  if (args.modes.length === 0) return { ok: false, mode: "mail_to_guests", reason: "no_parts" };
+  const providers: Partial<Record<DeliveryMode, PrintProviderName>> = {};
+  for (const mode of args.modes) {
+    const r = selectProvider({ country: args.country, deliveryMode: mode, viewer: args.viewer, env: args.env });
+    if (!r.ok) return { ok: false, mode, reason: r.reason };
+    providers[mode] = r.provider;
+  }
+  return { ok: true, providers };
+}

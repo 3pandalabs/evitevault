@@ -694,6 +694,18 @@ existing print flags (`PRINT_US`); no new env. See PRINTING.md "Holiday cards".
 - **No greeting gift cards or money of any kind** (the greeting-money blocker
   still applies): holiday cards are paper only.
 
+## Printed cards: one order, a choice per person (2026-12-09, migration 0029)
+
+Events and holiday cards: per person "Mail it" (Lob postcard) or "Digital
+only" (no paper; digital sends untouched), plus optional "cards to hand out
+myself" (Gelato packs to the host), one price, one Checkout. Stored as the
+postcards order + a pack PART row (`print_orders.parent_order_id`); each row
+keeps its own job/retries/webhooks, the host sees a roll-up. Any print code
+that counts orders must count `coalesce(parent_order_id, id)`; anything that
+reads an order's Stripe amount must add its part (`groupChargeCents`).
+Missing addresses are added inline on the print page. See PRINTING.md "One
+order, a choice per person".
+
 ## Business cards, admin only (2026-12-09, migration 0028)
 
 Admins design and order 3PandaLabs' own printed business cards

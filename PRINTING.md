@@ -10,6 +10,9 @@ Hosts can order their invitation on paper. Two ways:
   RsvpVault mark on the back). Sold in **packs of 10** (10, 20, 30...).
   Provider: **Gelato**. Price $1.99 a card ($19.90 a pack).
 
+Both in **one order**, chosen per person (see "One order, a choice per
+person" below): "5 I hand out myself, the rest mailed, 4 digital only".
+
 Prices include tax (we absorb sales tax for now). Print is an add-on: RSVPs and
 the digital invite are never behind a payment.
 
@@ -64,7 +67,67 @@ delivered`, plus `failed`, `cancelled`, `returned`, `refund_needed`.
 | `web/src/lib/appPayments.ts` | Android app detection: paid things hidden in the app |
 
 Tables: `print_orders`, `print_order_items` (one row per guest for Lob),
-migration 0026; `contacts` and the holiday-card columns, migration 0027. Addresses on `guests` and `host_addresses`, migration 0025.
+migration 0026; `print_orders.parent_order_id` (a mixed order's hand-out pack part), migration 0029; `contacts` and the holiday-card columns, migration 0027. Addresses on `guests` and `host_addresses`, migration 0025.
+
+## One order, a choice per person (mixed orders, migration 0029)
+
+For events AND holiday cards, the print page lists every person (guests, or
+contacts) with **Mail it** or **Digital only**, plus an optional **Also send
+me cards to hand out myself** (Gelato packs of 10 to the host). One price
+summary (postcards x price, packs x pack price, total), one Stripe Checkout
+(`kind=print`).
+
+- **Defaults:** Mail it for everyone with a complete address the post office
+  check did not call undeliverable; everyone else is Digital only. Digital
+  only just means no paper: the digital invitation / greeting sends are not
+  touched (the page says so).
+- **Inline addresses:** a missing or undeliverable address is added on the
+  print page, one person at a time: events through the host guest PATCH
+  (`/events/:id/guests/:guestId`), greetings by updating the contact (PATCH
+  `/me/contacts/:id`, name + email sent back unchanged) or adding a new one
+  (POST `/me/contacts`). Rules: `lib/print/address.ts` /
+  `web/src/lib/mailingAddress.ts` (`inlineAddressProblem`: blank is not
+  enough here). Once complete the person is set to Mail it.
+- **Data model:** a mixed order is TWO `print_orders` rows: the postcards
+  order (Lob, `mail_to_guests`, one item per mailed person, holds the Stripe
+  session; its id is what the host sees) and its **part** (Gelato,
+  `ship_to_host`, quantity = cards, `ship_to` = the host) with
+  `parent_order_id` = the order (migration 0029: FK cascade, at most one part
+  per order, a part never has its own session). Each row keeps its own
+  `charge_cents` share (test mode: the whole 50 cents on the order, 0 on the
+  part), retail, cost, status, attempts, idempotency key and provider ids.
+  Postcards only or packs only = a plain single-mode order, as before.
+- **Payment:** the webhook checks the session amount against order + part
+  (`groupChargeCents`) and moves BOTH to `paid` in one conditional UPDATE;
+  `expired` cancels both and deletes both sets of PDFs; paid after cancel
+  flags both for a refund.
+- **Job:** unchanged. Each row is claimed and sent on its own: Lob pieces at
+  once (`orderId:guestId` keys), the Gelato part on the send date
+  (`rsvpvault-<partId>`), same retries and webhooks. A part that fails for
+  good is `failed` + `refund_needed`; the alert's "Part" row says which part
+  (`mixedPartLabel`) and "Charged for this part" is its share to refund.
+- **Status:** each part keeps its own; the host sees one roll-up
+  (`rollupPartsStatus`: unpaid while any part is, else the slowest live part,
+  a dropped part only decides when nothing is live), the per-person postcard
+  statuses and the pack's own status + tracking (`orderView().pack`).
+- **Cancel:** each part by the existing rules (`mixedCancelPlan`: 409
+  `try_again` while a part is being sent; the parts that can still be
+  cancelled are; the answer lists `parts.postcards` / `parts.pack`).
+- **Cutoffs:** each part by its own mode's rules (Lob cutoff and closed days
+  unchanged); the worst one (`worstCutoff`) blocks or warns, naming the part.
+- **Emails:** "confirmed" (once, from the order) covers both parts and the one
+  total; "at the printer" / "shipped" / "problem" come per part, the pack's
+  say "to hand out". Links always go to the order.
+- **Admin report / metrics:** money and cards add up per row; order counts
+  use `coalesce(parent_order_id, id)`, so a mixed order counts once. The
+  recent list shows the part as "hand-out pack (mixed)" (`partOf`).
+- Code: rules `orderPolicy.ts` (`priceMixedOrder`, `mixedOrderProblem`,
+  `rollupPartsStatus`, `mixedHostState`, `mixedCancelPlan`, `worstCutoff`,
+  `groupChargeCents`, `mixedPartLabel`) and `select.ts` (`selectProviders`:
+  every part needs its provider), tested in `mixedOrder.test.ts`; routes
+  `mixedQuote` / `mixedCheckout` in `routes/print.ts`; web
+  `components/print/MixedOrder.tsx` (`PeopleChooser`, `HandOutPacks`,
+  `PriceSummary`, `PackLine`), helpers in `web/src/lib/printOrder.ts`.
 
 ## Holiday cards (greetings mailed to an address book)
 

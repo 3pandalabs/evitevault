@@ -21,6 +21,8 @@ const REAL_HOST = sql`(u.role = 'host' and u.test_owner_id is null and not u.is_
 // A print order whose money we keep (lib/print/report.ts): paid, not test
 // mode, a real customer, and not cancelled/failed/returned (refunded). Needs
 // print_orders aliased `o` joined to users `u`. The status list is constants.
+/** One key per checkout: a mixed order's hand-out pack part counts with its order. */
+const ORDER_KEY = sql.raw("coalesce(o.parent_order_id, o.id)");
 const BILLABLE_PRINT = sql`(o.paid_at is not null and not o.test_mode and ${REAL_HOST}
   and o.status in (${sql.raw(BILLABLE_PRINT_STATUSES.map((s) => `'${s}'`).join(", "))}))`;
 
@@ -57,6 +59,7 @@ type PrintMonthRow = {
 
 type PrintRecentRow = {
   id: string;
+  parent_order_id: string | null;
   source: string;
   event_id: string | null;
   event_title: string | null;
@@ -134,14 +137,16 @@ export async function adminRoutes(app: FastifyInstance) {
 
         const totals = await db.execute<PrintTotalsRow>(sql`
           select
-            count(*)::int as orders,
+            -- A mixed order is two rows (postcards + its hand-out pack part,
+            -- migration 0029): orders count once; cards and money add up.
+            count(distinct ${ORDER_KEY})::int as orders,
             coalesce(sum(o.quantity), 0)::int as cards,
             coalesce(sum(o.retail_cents), 0)::int as retail_cents,
-            count(o.provider_cost_cents)::int as costed_orders,
+            count(distinct ${ORDER_KEY}) filter (where o.provider_cost_cents is not null)::int as costed_orders,
             coalesce(sum(o.retail_cents) filter (where o.provider_cost_cents is not null), 0)::int as costed_retail_cents,
             coalesce(sum(o.provider_cost_cents), 0)::int as cost_cents,
             -- Holiday cards (source greeting): inside the totals, and on their own.
-            count(*) filter (where o.source = 'greeting')::int as holiday_orders,
+            count(distinct ${ORDER_KEY}) filter (where o.source = 'greeting')::int as holiday_orders,
             coalesce(sum(o.quantity) filter (where o.source = 'greeting'), 0)::int as holiday_cards,
             coalesce(sum(o.retail_cents) filter (where o.source = 'greeting'), 0)::int as holiday_retail_cents,
             coalesce(sum(o.retail_cents) filter (where o.source = 'greeting' and o.provider_cost_cents is not null), 0)::int as holiday_costed_retail_cents,
@@ -151,7 +156,7 @@ export async function adminRoutes(app: FastifyInstance) {
             (select count(distinct o.event_id) from print_orders o
                join users u on u.id = o.host_id join events e on e.id = o.event_id
                where ${BILLABLE_PRINT} and ${inPeriod(sql.raw("e.created_at"))})::int as events_with_print,
-            (select count(*) from print_orders o join users u on u.id = o.host_id
+            (select count(distinct ${ORDER_KEY}) from print_orders o join users u on u.id = o.host_id
                where o.refund_needed and not o.test_mode and ${REAL_HOST})::int as refund_needed
           from print_orders o join users u on u.id = o.host_id
           where ${BILLABLE_PRINT} and ${inPeriod(sql.raw("o.paid_at"))}
@@ -176,7 +181,7 @@ export async function adminRoutes(app: FastifyInstance) {
         // Every real, non-test order past checkout (abandoned checkouts left
         // out), so cancelled/failed ones waiting for a refund are visible.
         const recent = await db.execute<PrintRecentRow>(sql`
-          select o.id, o.source, o.event_id, e.title as event_title, g.title as greeting_title, o.provider,
+          select o.id, o.parent_order_id, o.source, o.event_id, e.title as event_title, g.title as greeting_title, o.provider,
                  o.delivery_mode, o.quantity, o.retail_cents, o.provider_cost_cents, o.status, o.refund_needed, o.created_at
           from print_orders o
           join users u on u.id = o.host_id
@@ -255,6 +260,8 @@ export async function adminRoutes(app: FastifyInstance) {
           recent: recent.rows.map((r) => ({
             id: r.id,
             source: r.source,
+            // Mixed orders: the hand-out pack row names the order it belongs to.
+            partOf: r.parent_order_id,
             eventId: r.event_id,
             eventTitle: printOrderLabel(r.source, r.event_title, r.greeting_title),
             provider: r.provider,

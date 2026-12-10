@@ -961,6 +961,8 @@ export type AdminPrintOrder = {
   id: string;
   /** "event" (an invitation) or "greeting" (holiday cards). */
   source?: string;
+  /** Mixed orders: set on the cards-to-hand-out row, the id of the order it belongs to. */
+  partOf?: string | null;
   eventId: string | null;
   eventTitle: string;
   provider: string;
@@ -1113,7 +1115,38 @@ export type PrintOrderView = {
   items: { id: string; guestId: string | null; contactId?: string | null; name: string; city: string; region: string; status: string; trackingUrl: string | null }[];
   /** "event" or "greeting" (holiday cards). */
   source?: string;
+  /**
+   * Mixed orders (postcards + cards to hand out, one checkout): the hand-out
+   * pack, with its own status and tracking. state/status/total above cover both.
+   */
+  pack?: PrintPackView | null;
+  /** Mixed orders: the postcards on their own. */
+  postcards?: { state: string; status: string; totalCents: number; trackingUrl: string | null } | null;
 };
+
+export type PrintPackView = {
+  id: string;
+  quantity: number;
+  packs: number;
+  totalCents: number;
+  state: string;
+  status: string;
+  sendDate: string;
+  trackingUrl: string | null;
+  cancellable: boolean;
+  shipTo: { name: string; city: string; region: string } | null;
+};
+
+/** What is stored for someone who can't be mailed yet (maybe partial). */
+export type StoredPrintAddress = {
+  addressLine1: string | null;
+  addressLine2: string | null;
+  city: string | null;
+  region: string | null;
+  postalCode: string | null;
+};
+
+export type UnmailablePerson = { id: string; name: string; address?: StoredPrintAddress };
 
 export type PrintInfo = {
   enabled: true;
@@ -1126,8 +1159,8 @@ export type PrintInfo = {
   >;
   guests: {
     ready: { id: string; name: string; city: string; region: string; verified: boolean }[];
-    missing: { id: string; name: string }[];
-    undeliverable: { id: string; name: string }[];
+    missing: UnmailablePerson[];
+    undeliverable: UnmailablePerson[];
   };
   hostAddress: PrintAddress | null;
   defaultBackMessage: string;
@@ -1191,6 +1224,49 @@ export const startPrintCheckout = (
     shipTo?: { name: string; addressLine1: string; addressLine2?: string | null; city: string; region: string; postalCode: string } | null;
   },
 ) => hostFetch<{ checkoutUrl: string; orderId: string }>(`/events/${eventId}/print/checkout`, { method: "POST", body: JSON.stringify(input) });
+
+/** Price of a mixed order: postcards x price + packs x pack price, one total. */
+export type MixedPrintQuote = {
+  mode: "mixed";
+  sendDate: string;
+  postcards: number;
+  packCards: number;
+  testMode: boolean;
+  lines?: { mode: PrintMode; quantity: number; packs: number | null; unitCents: number; packCents: number | null; retailCents: number }[];
+  retailCents?: number;
+  totalCents?: number;
+  taxIncluded?: boolean;
+  problem?: string;
+  problemMode?: PrintMode | null;
+  /** Each part's own delivery window and cutoff. */
+  parts: PrintQuote[];
+  /** The worst part's cutoff. */
+  cutoff: { result: "ok" | "warn" | "block"; reason: string | null; mode: PrintMode | null };
+};
+
+export type MixedCheckoutInput = {
+  product: "print-6x9" | "print-6x9-landscape";
+  sendDate: string;
+  artworkKey: string | null;
+  packArtworkKey: string | null;
+  backMessage?: string | null;
+  /** Guest ids (events) or contact ids (greetings) set to "Mail it". */
+  mailTo: string[];
+  /** Cards to hand out myself, in packs of 10 (0 = none). */
+  packCards: number;
+  shipTo?: { name: string; addressLine1: string; addressLine2: string | null; city: string; region: string; postalCode: string } | null;
+};
+
+export const getMixedPrintQuote = (eventId: string, sendDate: string, postcards: number, packCards: number) =>
+  hostFetch<MixedPrintQuote>(
+    `/events/${eventId}/print/mixed-quote?${new URLSearchParams({ sendDate, postcards: String(postcards), packCards: String(packCards) })}`,
+  );
+
+export const startMixedPrintCheckout = (eventId: string, input: MixedCheckoutInput) =>
+  hostFetch<{ checkoutUrl: string; orderId: string }>(`/events/${eventId}/print/checkout`, {
+    method: "POST",
+    body: JSON.stringify({ mode: "mixed", ...input }),
+  });
 
 export const cancelPrintOrder = (eventId: string, orderId: string) =>
   hostFetch<{ cancelled: boolean; partial?: boolean; refund: boolean }>(`/events/${eventId}/print/orders/${orderId}/cancel`, { method: "POST" });
@@ -1311,6 +1387,22 @@ export const startGreetingPrintCheckout = (
     shipTo?: { name: string; addressLine1: string; addressLine2: string | null; city: string; region: string; postalCode: string };
   },
 ) => hostFetch<{ checkoutUrl: string; orderId: string }>(`/greetings/${greetingId}/print/checkout`, { method: "POST", body: JSON.stringify(input) });
+
+export const getGreetingMixedPrintQuote = (greetingId: string, sendDate: string, postcards: number, packCards: number, arriveBy?: string) =>
+  hostFetch<MixedPrintQuote>(
+    `/greetings/${greetingId}/print/mixed-quote?${new URLSearchParams({
+      sendDate,
+      postcards: String(postcards),
+      packCards: String(packCards),
+      ...(arriveBy ? { arriveBy } : {}),
+    })}`,
+  );
+
+export const startGreetingMixedPrintCheckout = (greetingId: string, input: MixedCheckoutInput & { arriveBy?: string | null }) =>
+  hostFetch<{ checkoutUrl: string; orderId: string }>(`/greetings/${greetingId}/print/checkout`, {
+    method: "POST",
+    body: JSON.stringify({ mode: "mixed", ...input }),
+  });
 
 export const cancelGreetingPrintOrder = (greetingId: string, orderId: string) =>
   hostFetch<{ cancelled: boolean; partial?: boolean; refund: boolean }>(`/greetings/${greetingId}/print/orders/${orderId}/cancel`, { method: "POST" });

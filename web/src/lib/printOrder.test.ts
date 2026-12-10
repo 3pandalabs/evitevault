@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { deliveryWindowText, dollars, greetingPrintBlock, printArtSize, printCardParts, shortDay, snapCardCount } from "./printOrder";
+import {
+  defaultMailChoice,
+  deliveryWindowText,
+  DIGITAL_ONLY_NOTE,
+  dollars,
+  greetingPrintBlock,
+  inlineAddressProblem,
+  mailedPeople,
+  priceSummaryLines,
+  printArtSize,
+  printCardParts,
+  shortDay,
+  snapCardCount,
+} from "./printOrder";
 import type { Template } from "./api/host";
 import { resolveCardDesign } from "./card/spec";
 
@@ -87,5 +100,54 @@ describe("greetingPrintBlock", () => {
     expect(greetingPrintBlock({ animatedBg: null })).toBeNull();
     expect(greetingPrintBlock({ animatedBg: { category: "nope", slug: "nope" } })).toBeNull();
     expect(greetingPrintBlock({ animatedBg: { category: "baby", slug: "balloon" } })).toMatch(/moving background/);
+  });
+});
+
+describe("mixed orders: a choice per person + cards to hand out", () => {
+  const ready = [
+    { id: "a", name: "Ann" },
+    { id: "b", name: "Bo" },
+    { id: "c", name: "Cy" },
+  ];
+
+  it("defaults everyone with a mailable address to Mail it, unless mailing is off", () => {
+    expect([...defaultMailChoice(["a", "b"], true)]).toEqual(["a", "b"]);
+    expect(defaultMailChoice(["a", "b"], false).size).toBe(0);
+  });
+
+  it("mails only ready people set to Mail it, in list order", () => {
+    expect(mailedPeople(ready, new Set(["c", "a", "gone"])).map((p) => p.id)).toEqual(["a", "c"]);
+    expect(mailedPeople(ready, new Set())).toEqual([]);
+  });
+
+  it("prices each part on its own line", () => {
+    expect(
+      priceSummaryLines({
+        lines: [
+          { mode: "mail_to_guests", quantity: 12, packs: null, unitCents: 249, packCents: null, retailCents: 2988 },
+          { mode: "ship_to_host", quantity: 20, packs: 2, unitCents: 199, packCents: 1990, retailCents: 3980 },
+        ],
+      }),
+    ).toEqual([
+      { label: "12 postcards × $2.49", amount: "$29.88" },
+      { label: "2 packs of 10 × $19.90", amount: "$39.80" },
+    ]);
+    expect(
+      priceSummaryLines({ lines: [{ mode: "mail_to_guests", quantity: 1, packs: null, unitCents: 249, packCents: null, retailCents: 249 }] }),
+    ).toEqual([{ label: "1 postcard × $2.49", amount: "$2.49" }]);
+    expect(priceSummaryLines({})).toEqual([]);
+  });
+
+  it("an inline address must be complete (blank is not enough here)", () => {
+    expect(inlineAddressProblem({ addressLine1: "", city: "", region: "", postalCode: "" })).toBe("address_incomplete");
+    expect(inlineAddressProblem({ addressLine1: "1 Main St", city: "Albany", region: "NY", postalCode: "" })).toBe("address_incomplete");
+    expect(inlineAddressProblem({ addressLine1: "1 Main St", city: "Albany", region: "Nowhere", postalCode: "12207" })).toBe("invalid_state");
+    expect(inlineAddressProblem({ addressLine1: "1 Main St", city: "Albany", region: "NY", postalCode: "1220" })).toBe("invalid_zip");
+    expect(inlineAddressProblem({ addressLine1: "1 Main St", city: "Albany", region: "new york", postalCode: "12207" })).toBeNull();
+  });
+
+  it("says digital only means no paper, for guests and contacts", () => {
+    expect(DIGITAL_ONLY_NOTE.guests).toMatch(/no paper/);
+    expect(DIGITAL_ONLY_NOTE.contacts).toMatch(/no paper/);
   });
 });

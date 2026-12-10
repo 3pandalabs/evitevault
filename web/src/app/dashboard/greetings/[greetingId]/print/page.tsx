@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, Printer, Search } from "lucide-react";
+import { Loader2, Printer } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -8,20 +8,24 @@ import { PrintPreview } from "@/components/print/PrintPreview";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/browser";
+import { HandOutPacks, PackLine, PeopleChooser, PriceSummary, type AddressFields } from "@/components/print/MixedOrder";
 import {
+  addContacts,
   cancelGreetingPrintOrder,
   getGreeting,
+  getGreetingMixedPrintQuote,
   getGreetingPrintInfo,
-  getGreetingPrintQuote,
-  startGreetingPrintCheckout,
+  listContacts,
+  startGreetingMixedPrintCheckout,
+  updateContact,
   uploadGreetingPrintArtwork,
   type GreetingPrintInfo,
   type GreetingSummary,
-  type PrintMode,
+  type MixedPrintQuote,
   type PrintOrderView,
   type PrintProductId,
-  type PrintQuote,
   type Template,
+  type UnmailablePerson,
 } from "@/lib/api/host";
 import { useInAndroidApp } from "@/lib/appPayments";
 import { ensureCardFonts, loadImage, rasterizeSvg } from "@/lib/card/assets";
@@ -31,10 +35,11 @@ import { CoverArt } from "@/lib/coverArt";
 import {
   ARRIVE_BY_TEXT,
   CHECKOUT_ERROR_TEXT,
-  deliveryWindowText,
+  defaultMailChoice,
   dollars,
   greetingCardParts,
   greetingPrintBlock,
+  mailedPeople,
   ORDER_STATE_TEXT,
   PIECE_STATE_TEXT,
   printArtSize,
@@ -48,15 +53,16 @@ import { HUES, KIND_HUE } from "../../../palette";
 import { templatesById } from "../../../studio";
 import { PageHeader, Panel } from "../../../ui";
 
-// Holiday cards: "Mail as printed cards" for one greeting. The same two modes
-// as an event's print order (print-order.tsx): a 6x9 postcard mailed to each
-// chosen contact (Lob), or a box of 5x7 cards shipped to the host in packs of
-// 10 (Gelato). Recipients come from My contacts. Website only: inside the
+// Holiday cards: "Mail as printed cards" for one greeting. ONE order, a
+// choice per contact, like an event's print order (print-order.tsx): "Mail
+// it" (a 6x9 postcard, Lob) or "Digital only" (no paper; sending the greeting
+// is not touched), plus optional cards to hand out shipped to the host in
+// packs of 10 (Gelato). A missing address is added inline (the contact is
+// updated, or a new contact added). Recipients come from My contacts. Website only: inside the
 // Android app nothing here is for sale (lib/appPayments.ts). Behind PRINT_US:
 // on the API's 404 the page says printing isn't available.
 
 const H = HUES[KIND_HUE.greeting];
-const MODE_LABEL: Record<PrintMode, string> = { mail_to_guests: "Mail to each contact", ship_to_host: "Ship to me" };
 
 export default function GreetingPrintPage() {
   return (
@@ -100,7 +106,7 @@ function GreetingPrint() {
       back={{ href: `/dashboard/greetings/${greetingId}/edit`, label: "Back to the greeting" }}
       eyebrow="Holiday cards"
       title={greeting ? `Mail “${greeting.title}” as printed cards` : "Mail as printed cards"}
-      description="Your greeting printed and mailed to the people in My contacts, or shipped to you to send yourself. US addresses only."
+      description="Your greeting printed and mailed to the people you pick in My contacts, and cards shipped to you to hand out. US addresses only."
     />
   );
 
@@ -147,7 +153,7 @@ function GreetingPrint() {
         </div>
       ) : anyAvailable ? (
         <Panel title="Order printed cards" icon={Printer} hue={KIND_HUE.greeting}>
-          <OrderForm greeting={greeting} info={info} />
+          <OrderForm greeting={greeting} info={info} onChanged={reload} />
         </Panel>
       ) : (
         <p className="text-sm text-zinc-800">Printed cards can&apos;t be ordered right now. Please try again later.</p>
@@ -159,14 +165,15 @@ function GreetingPrint() {
   );
 }
 
-function OrderForm({ greeting, info }: { greeting: GreetingSummary; info: GreetingPrintInfo }) {
-  const [mode, setMode] = useState<PrintMode>(info.modes.mail_to_guests.available ? "mail_to_guests" : "ship_to_host");
+function OrderForm({ greeting, info, onChanged }: { greeting: GreetingSummary; info: GreetingPrintInfo; onChanged: () => void }) {
+  const mailAvailable = info.modes.mail_to_guests.available;
+  const shipAvailable = info.modes.ship_to_host.available;
   const [orientation, setOrientation] = useState<"print-6x9" | "print-6x9-landscape">("print-6x9");
-  const product: PrintProductId = mode === "ship_to_host" ? "print-5x7" : orientation;
   const [sendDate, setSendDate] = useState(info.today);
   const [arriveBy, setArriveBy] = useState("");
   const shipMin = info.modes.ship_to_host.minCards;
   const shipStep = info.modes.ship_to_host.cardStep ?? 10;
+  const [packOn, setPackOn] = useState(!mailAvailable && shipAvailable);
   const [qtyText, setQtyText] = useState(String(snapCardCount(10, shipMin, shipStep)));
   const quantity = snapCardCount(Number(qtyText), shipMin, shipStep);
   const [backMessage, setBackMessage] = useState(info.defaultBackMessage);
@@ -178,29 +185,26 @@ function OrderForm({ greeting, info }: { greeting: GreetingSummary; info: Greeti
     region: info.hostAddress?.region ?? "",
     postalCode: info.hostAddress?.postalCode ?? "",
   });
-  // Recipients: every ready contact to start with; the host narrows it down.
-  const [selected, setSelected] = useState<Set<string>>(() => new Set(info.contacts.ready.map((c) => c.id)));
-  const [query, setQuery] = useState("");
-  const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return q ? info.contacts.ready.filter((c) => `${c.name} ${c.city} ${c.region}`.toLowerCase().includes(q)) : info.contacts.ready;
-  }, [info.contacts.ready, query]);
-  const chosen = info.contacts.ready.filter((c) => selected.has(c.id));
+  // Per contact: "Mail it" (every contact with an address, to start with) or "Digital only".
+  const [mailIt, setMailIt] = useState<Set<string>>(() => defaultMailChoice(info.contacts.ready.map((c) => c.id), mailAvailable));
+  const mailed = mailedPeople(info.contacts.ready, mailIt);
+  const postcards = mailAvailable ? mailed.length : 0;
+  const packCards = packOn && shipAvailable ? quantity : 0;
+  const previewProduct: PrintProductId = postcards > 0 ? orientation : "print-5x7";
 
-  const [rawQuote, setQuote] = useState<PrintQuote | null>(null);
+  const [rawQuote, setQuote] = useState<MixedPrintQuote | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const artHost = useRef<HTMLDivElement>(null);
-  const card = useGreetingPrintCard(greeting, product, artHost);
+  const card = useGreetingPrintCard(greeting, previewProduct, artHost);
 
-  const quoteQty = mode === "mail_to_guests" ? chosen.length : quantity;
-  const quoteWanted = info.modes[mode].available && quoteQty >= 1;
+  const nothing = postcards === 0 && packCards === 0;
   useEffect(() => {
-    if (!quoteWanted) return;
+    if (nothing) return;
     let live = true;
     const t = setTimeout(() => {
-      getGreetingPrintQuote(greeting.id, mode, sendDate, quoteQty, arriveBy || undefined)
+      getGreetingMixedPrintQuote(greeting.id, sendDate, postcards, packCards, arriveBy || undefined)
         .then((q) => {
           if (!live) return;
           setQuote(q);
@@ -216,36 +220,36 @@ function OrderForm({ greeting, info }: { greeting: GreetingSummary; info: Greeti
       live = false;
       clearTimeout(t);
     };
-  }, [greeting.id, mode, sendDate, quoteQty, arriveBy, quoteWanted]);
-  const quote = quoteWanted && rawQuote && rawQuote.mode === mode && rawQuote.quantity === quoteQty ? rawQuote : null;
+  }, [greeting.id, sendDate, postcards, packCards, arriveBy, nothing]);
+  const quote =
+    !nothing && rawQuote && rawQuote.postcards === postcards && rawQuote.packCards === packCards && rawQuote.sendDate === sendDate ? rawQuote : null;
 
   const blocked = quote?.cutoff.result === "block";
   const canOrder =
-    info.modes[mode].available &&
+    !nothing &&
     !!quote &&
     quote.totalCents !== undefined &&
     !blocked &&
     !!card.input &&
-    (mode === "mail_to_guests" ? chosen.length > 0 : quantity >= shipMin && quantity % shipStep === 0);
+    (packCards === 0 || (quantity >= shipMin && quantity % shipStep === 0));
 
   async function order() {
     if (!card.input) return;
     setBusy(true);
     setError(null);
     try {
-      const png = await renderPrintPng(card.input, product);
-      const artworkKey = await uploadGreetingPrintArtwork(greeting.id, png);
-      const allChosen = chosen.length === info.contacts.ready.length;
-      const { checkoutUrl } = await startGreetingPrintCheckout(greeting.id, {
-        mode,
-        product,
+      const artworkKey = postcards ? await uploadGreetingPrintArtwork(greeting.id, await renderPrintPng(card.input, orientation)) : null;
+      const packArtworkKey = packCards ? await uploadGreetingPrintArtwork(greeting.id, await renderPrintPng(card.input, "print-5x7")) : null;
+      const { checkoutUrl } = await startGreetingMixedPrintCheckout(greeting.id, {
+        product: orientation,
         sendDate,
         arriveBy: arriveBy || null,
         artworkKey,
+        packArtworkKey,
         backMessage: backMessage.trim() || null,
-        ...(mode === "mail_to_guests"
-          ? { contactIds: allChosen ? null : chosen.map((c) => c.id) }
-          : { quantity, shipTo: { ...ship, addressLine2: ship.addressLine2 || null } }),
+        mailTo: postcards ? mailed.map((c) => c.id) : [],
+        packCards,
+        shipTo: packCards ? { ...ship, addressLine2: ship.addressLine2 || null } : null,
       });
       window.location.assign(checkoutUrl);
     } catch (err) {
@@ -255,38 +259,51 @@ function OrderForm({ greeting, info }: { greeting: GreetingSummary; info: Greeti
     }
   }
 
+  // A contact's address typed here goes on the contact (PATCH replaces name,
+  // email and address, so the stored name and email are sent back as they are).
+  async function saveContactAddress(person: UnmailablePerson, a: AddressFields) {
+    const list = await listContacts();
+    const c = list?.contacts.find((x) => x.id === person.id);
+    if (!c) throw new ApiError(404, "not_found");
+    await updateContact(c.id, {
+      name: c.name,
+      email: c.email,
+      addressLine1: a.addressLine1,
+      addressLine2: a.addressLine2 || null,
+      city: a.city,
+      region: a.region,
+      postalCode: a.postalCode,
+      country: "US",
+    });
+    if (mailAvailable) setMailIt((s) => toggleSelection(s, [c.id], true));
+    onChanged();
+  }
+
+  // A new contact with an address, straight into My contacts, set to "Mail it".
+  async function addContact(input: { name: string; email: string } & AddressFields) {
+    const r = await addContacts([
+      {
+        name: input.name,
+        email: input.email || null,
+        addressLine1: input.addressLine1,
+        addressLine2: input.addressLine2 || null,
+        city: input.city,
+        region: input.region,
+        postalCode: input.postalCode,
+        country: "US",
+      },
+    ]);
+    const id = r.contacts[0]?.id;
+    if (id && mailAvailable) setMailIt((s) => toggleSelection(s, [id], true));
+    onChanged();
+  }
+
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="How to send them">
-        {(["mail_to_guests", "ship_to_host"] as const).map((m) => (
-          <button
-            key={m}
-            type="button"
-            role="radio"
-            aria-checked={mode === m}
-            disabled={!info.modes[m].available}
-            onClick={() => setMode(m)}
-            className={cn(
-              "min-h-11 rounded-full border px-4 text-sm font-medium",
-              mode === m ? H.solid : "border-zinc-200 bg-white text-zinc-800",
-              !info.modes[m].available && "opacity-50",
-            )}
-          >
-            {MODE_LABEL[m]}
-            {m === "ship_to_host" ? ` (packs of ${shipStep})` : ""}
-          </button>
-        ))}
-      </div>
-      <p className="text-sm text-zinc-700">
-        {mode === "mail_to_guests"
-          ? `A 6 x 9 in postcard with your card on the front, mailed First Class to each contact you pick. ${dollars(info.modes.mail_to_guests.unitCents)} a card, tax and postage included.`
-          : `5 x 7 in cards printed on both sides, with envelopes, in packs of ${shipStep}, shipped to you in one box. ${dollars(info.modes.ship_to_host.unitCents)} a card (${dollars(info.modes.ship_to_host.unitCents * shipStep)} a pack), tax and shipping included.`}
-      </p>
-
       <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-2">
           {card.input ? (
-            <PrintPreview card={card.input} product={product} />
+            <PrintPreview card={card.input} product={previewProduct} />
           ) : (
             <div className="flex aspect-[2/3] items-center justify-center rounded-md bg-zinc-50">
               <Loader2 className="size-5 animate-spin text-zinc-400" aria-label="Drawing your card" />
@@ -295,7 +312,7 @@ function OrderForm({ greeting, info }: { greeting: GreetingSummary; info: Greeti
           <div ref={artHost} aria-hidden className="pointer-events-none absolute h-0 w-0 overflow-hidden">
             <CoverArt art={card.art} palette={card.artPalette} />
           </div>
-          {mode === "mail_to_guests" ? (
+          {postcards > 0 ? (
             <div className="flex gap-2">
               {(["print-6x9", "print-6x9-landscape"] as const).map((o) => (
                 <button
@@ -311,6 +328,7 @@ function OrderForm({ greeting, info }: { greeting: GreetingSummary; info: Greeti
             </div>
           ) : null}
           <p className="text-xs text-zinc-600">
+            {postcards > 0 ? "Mailed contacts get a 6 x 9 in postcard, First Class. " : ""}
             To change the design or words,{" "}
             <Link className="underline" href={`/dashboard/greetings/${greeting.id}/edit`}>
               edit the greeting
@@ -320,119 +338,44 @@ function OrderForm({ greeting, info }: { greeting: GreetingSummary; info: Greeti
         </div>
 
         <div className="min-w-0 space-y-4">
-          {mode === "mail_to_guests" ? (
-            <div className="space-y-2 text-sm">
-              <p className="font-medium text-zinc-900">
-                {chosen.length} of {info.contacts.ready.length} contact{info.contacts.ready.length === 1 ? "" : "s"} with a mailing address
-              </p>
-              {info.contacts.ready.length ? (
-                <>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="relative min-w-0 flex-1">
-                      <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-600" />
-                      <Input
-                        type="search"
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                        placeholder="Search contacts"
-                        aria-label="Search contacts"
-                        className="pl-9"
-                      />
-                    </div>
-                    <Button type="button" variant="outline" className="min-h-11 rounded-full" onClick={() => setSelected(toggleSelection(selected, shown.map((c) => c.id), true))}>
-                      Select all
-                    </Button>
-                    <Button type="button" variant="outline" className="min-h-11 rounded-full" onClick={() => setSelected(toggleSelection(selected, shown.map((c) => c.id), false))}>
-                      None
-                    </Button>
-                  </div>
-                  <ul className="max-h-64 space-y-1 overflow-y-auto rounded-xl border border-zinc-200 bg-white p-2">
-                    {shown.map((c) => (
-                      <li key={c.id}>
-                        <label className="flex min-h-11 items-center gap-2">
-                          <input
-                            type="checkbox"
-                            className="size-4"
-                            checked={selected.has(c.id)}
-                            onChange={(e) => setSelected(toggleSelection(selected, [c.id], e.target.checked))}
-                          />
-                          <span className="min-w-0 truncate">
-                            {c.name} <span className="text-zinc-500">({c.city}, {c.region})</span>
-                          </span>
-                        </label>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              ) : null}
-              {info.contacts.missing.length ? (
-                <p className="text-zinc-700">
-                  {info.contacts.missing.length} without a mailing address (
-                  {info.contacts.missing
-                    .slice(0, 5)
-                    .map((c) => c.name)
-                    .join(", ")}
-                  {info.contacts.missing.length > 5 ? ", ..." : ""}).{" "}
-                  <Link className="underline" href="/dashboard/contacts">
-                    Add their addresses
-                  </Link>
-                </p>
-              ) : null}
-              {info.contacts.undeliverable.length ? (
-                <p className="text-amber-900">
-                  {info.contacts.undeliverable.length} address{info.contacts.undeliverable.length === 1 ? "" : "es"} the post office can&apos;t deliver to (
-                  {info.contacts.undeliverable.map((c) => c.name).join(", ")}): left out.{" "}
-                  <Link className="underline" href="/dashboard/contacts">
-                    Fix them
-                  </Link>
-                </p>
-              ) : null}
-              {info.contacts.ready.length + info.contacts.missing.length + info.contacts.undeliverable.length === 0 ? (
-                <p className="text-zinc-700">
-                  Your address book is empty.{" "}
-                  <Link className="underline" href="/dashboard/contacts">
-                    Add contacts
-                  </Link>{" "}
-                  (one by one, from a CSV, or from an event&apos;s guests).
-                </p>
-              ) : null}
-            </div>
-          ) : (
-            <fieldset className="grid gap-2 text-sm">
-              <legend className="mb-1 font-medium text-zinc-900">Ship to</legend>
-              <Input aria-label="Name" placeholder="Name" value={ship.name} onChange={(e) => setShip({ ...ship, name: e.target.value })} />
-              <Input aria-label="Street address" placeholder="Street address" value={ship.addressLine1} onChange={(e) => setShip({ ...ship, addressLine1: e.target.value })} />
-              <Input
-                aria-label="Apartment, suite (optional)"
-                placeholder="Apartment, suite (optional)"
-                value={ship.addressLine2}
-                onChange={(e) => setShip({ ...ship, addressLine2: e.target.value })}
-              />
-              <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.3fr)] gap-2">
-                <Input aria-label="City" placeholder="City" value={ship.city} onChange={(e) => setShip({ ...ship, city: e.target.value })} />
-                <Input aria-label="State" placeholder="State" maxLength={2} value={ship.region} onChange={(e) => setShip({ ...ship, region: e.target.value.toUpperCase() })} />
-                <Input aria-label="ZIP code" placeholder="ZIP" inputMode="numeric" maxLength={10} value={ship.postalCode} onChange={(e) => setShip({ ...ship, postalCode: e.target.value })} />
-              </div>
-              <label className="mt-2 flex items-center gap-2">
-                <span className="text-zinc-800">How many cards</span>
-                <Input
-                  type="number"
-                  className="w-24"
-                  min={shipMin}
-                  max={2000}
-                  step={shipStep}
-                  value={qtyText}
-                  onChange={(e) => setQtyText(e.target.value)}
-                  onBlur={() => setQtyText(String(quantity))}
-                />
-                <span className="text-xs text-zinc-600">in packs of {shipStep}</span>
-              </label>
-            </fieldset>
-          )}
+          <PeopleChooser
+            audience="contacts"
+            ready={info.contacts.ready}
+            missing={info.contacts.missing}
+            undeliverable={info.contacts.undeliverable}
+            mailIt={mailIt}
+            onMailItChange={setMailIt}
+            mailAvailable={mailAvailable}
+            mailUnitCents={info.modes.mail_to_guests.unitCents}
+            hue={H}
+            onSaveAddress={saveContactAddress}
+            onAddPerson={addContact}
+          />
+          <p className="text-xs text-zinc-600">
+            Your address book is in{" "}
+            <Link className="underline" href="/dashboard/contacts">
+              My contacts
+            </Link>{" "}
+            (CSV import, or copy guests from an event).
+          </p>
+
+          <HandOutPacks
+            available={shipAvailable}
+            on={packOn}
+            onToggle={setPackOn}
+            ship={ship}
+            onShipChange={setShip}
+            qtyText={qtyText}
+            onQtyText={setQtyText}
+            quantity={quantity}
+            shipMin={shipMin}
+            shipStep={shipStep}
+            unitCents={info.modes.ship_to_host.unitCents}
+          />
 
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-sm">
-              <span className="font-medium text-zinc-900">{mode === "mail_to_guests" ? "Mail on" : "Send to the printer on"}</span>
+              <span className="font-medium text-zinc-900">{postcards > 0 ? "Mail on" : "Send to the printer on"}</span>
               <Input type="date" className="mt-1" min={info.today} value={sendDate} onChange={(e) => setSendDate(e.target.value)} />
             </label>
             <label className="block text-sm">
@@ -450,36 +393,16 @@ function OrderForm({ greeting, info }: { greeting: GreetingSummary; info: Greeti
             <span className="font-medium text-zinc-900">Message on the back</span>
             <Textarea className="mt-1" rows={4} maxLength={500} value={backMessage} onChange={(e) => setBackMessage(e.target.value)} />
             <span className="text-xs text-zinc-600">
-              {mode === "mail_to_guests" ? "The contact's address and postage go on the right half of the back." : "Printed in the middle of the back of each card."}
+              On postcards, the contact&apos;s address and postage go on the right half of the back; on cards to hand out, it&apos;s printed in the
+              middle.
             </span>
           </label>
 
-          <div className="rounded-xl border border-zinc-200 bg-white p-3 text-sm" aria-live="polite">
-            {quote && quote.totalCents !== undefined ? (
-              <>
-                <p className="text-base font-semibold text-zinc-900">
-                  Total {dollars(quote.totalCents)}{" "}
-                  <span className="text-sm font-normal text-zinc-600">
-                    for {quote.quantity} card{quote.quantity === 1 ? "" : "s"}, tax included
-                  </span>
-                </p>
-                <p className="text-zinc-700">
-                  {deliveryWindowText(quote.delivery.earliest, quote.delivery.latest)}
-                  {quote.delivery.estimated ? " (estimate)" : ""}.
-                </p>
-                {quote.testMode ? <p className="text-xs text-zinc-600">Test mode: you&apos;ll be charged 50 cents and nothing is mailed.</p> : null}
-              </>
-            ) : quoteError ? (
-              <p className="text-red-700">{quoteError}</p>
-            ) : quoteQty < 1 ? (
-              <p className="text-zinc-700">Pick at least one contact with a mailing address to see a price.</p>
-            ) : (
-              <Loader2 className="size-4 animate-spin text-zinc-400" aria-label="Getting a price" />
-            )}
-          </div>
+          <PriceSummary quote={quote} error={quoteError} empty={nothing} emptyText="Set a contact to “Mail it”, or add cards to hand out yourself, to see a price." />
 
           {quote && quote.cutoff.result !== "ok" ? (
             <p className={cn("rounded-xl border p-3 text-sm", blocked ? "border-rose-200 bg-rose-50 text-rose-900" : "border-amber-200 bg-amber-50 text-amber-900")}>
+              {quote.parts.length > 1 ? (quote.cutoff.mode === "ship_to_host" ? "Cards to you: " : "Postcards: ") : ""}
               {ARRIVE_BY_TEXT[quote.cutoff.reason ?? ""] ?? "The cards may not arrive by that date."}
             </p>
           ) : null}
@@ -490,7 +413,7 @@ function OrderForm({ greeting, info }: { greeting: GreetingSummary; info: Greeti
           </Button>
           {card.error ? <p className="text-sm text-amber-800">{card.error}</p> : null}
           {error ? <p className="text-sm text-red-700">{error}</p> : null}
-          <p className="text-xs text-zinc-600">Paid by card on the next page (Stripe). Nothing is printed until the payment goes through. US addresses only.</p>
+          <p className="text-xs text-zinc-600">One payment by card on the next page (Stripe). Nothing is printed until the payment goes through. US addresses only.</p>
         </div>
       </div>
     </div>
@@ -524,12 +447,14 @@ function OrderList({ greetingId, orders, openId, onChanged }: { greetingId: stri
           <div key={o.id} id={`order-${o.id}`} className={cn("rounded-xl border bg-white p-3 text-sm", o.id === openId ? "border-rose-300" : "border-zinc-200")}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="font-medium text-zinc-900">
-                {o.mode === "mail_to_guests" ? `${o.quantity} postcards to contacts` : `${o.quantity} cards to ${o.shipTo?.name ?? "you"}`} · {dollars(o.totalCents)}
+                {o.mode === "mail_to_guests" ? `${o.quantity} postcards to contacts` : `${o.quantity} cards to ${o.shipTo?.name ?? "you"}`}
+                {o.pack ? ` + ${o.pack.quantity} cards to hand out` : ""} · {dollars(o.totalCents)}
                 {o.testMode ? " (test)" : ""}
               </p>
               <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-800">{ORDER_STATE_TEXT[o.state] ?? o.state}</span>
             </div>
             <p className="text-zinc-600">
+              {o.pack && o.postcards ? `Postcards: ${ORDER_STATE_TEXT[o.postcards.state] ?? o.postcards.state} · ` : ""}
               {o.mode === "mail_to_guests" ? "Mails" : "To the printer"} {shortDay(o.sendDate)}
               {o.trackingUrl ? (
                 <>
@@ -540,6 +465,7 @@ function OrderList({ greetingId, orders, openId, onChanged }: { greetingId: stri
                 </>
               ) : null}
             </p>
+            {o.pack ? <PackLine pack={o.pack} /> : null}
             {o.items.length ? (
               <details className="mt-2" open={o.id === openId}>
                 <summary className="min-h-11 cursor-pointer py-2 text-zinc-700">Each contact</summary>

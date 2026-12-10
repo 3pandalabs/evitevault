@@ -1,5 +1,5 @@
 import { adminStanding } from "../testMode/index.js";
-import { printVisibleTo, selectProvider } from "./select.js";
+import { printVisibleTo, selectProvider, selectProviders } from "./select.js";
 import { createGelatoProvider } from "./providers/gelato.js";
 import { createLobProvider } from "./providers/lob.js";
 import type { DeliveryMode, PrintProviderName } from "./providers/types.js";
@@ -32,4 +32,9 @@ export function gelatoProvider() {
 }
 export function providerByName(name: PrintProviderName) {
   return name === "lob" ? lobProvider() : gelatoProvider();
+}
+
+/** Providers for every part of a mixed order (selectProviders). */
+export async function providersFor(userId: string, modes: readonly DeliveryMode[]) {
+  return selectProviders({ country: PRINT_COUNTRY, modes, viewer: await adminStanding(userId) });
 }

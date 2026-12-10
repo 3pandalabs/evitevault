@@ -26,6 +26,10 @@ export type PrintEmailInput = {
   testMode?: boolean;
   /** Who the postcards go to: an event's guests (default) or the host's contacts (holiday cards). */
   audience?: "guests" | "contacts";
+  /** Mixed order, "confirmed": the cards shipped to the host to hand out, paid in the same checkout. */
+  alsoShipCards?: number;
+  /** Mixed order: this email is about the hand-out pack part (not the postcards). */
+  handOut?: boolean;
 };
 
 const esc = (s: string) =>
@@ -44,10 +48,12 @@ export function buildPrintEmail(input: PrintEmailInput): Mail {
   const people = input.audience === "contacts" ? "contacts" : "guests";
   const person = input.audience === "contacts" ? "contact" : "guest";
   const page = input.audience === "contacts" ? "order page" : "event page";
+  const shipped = (n: number) => `${n} printed cards shipped to you${input.handOut || input.alsoShipCards ? " to hand out" : ""}`;
   const what =
     input.mode === "mail_to_guests"
-      ? `${input.quantity} printed postcard${input.quantity === 1 ? "" : "s"} mailed to your ${people}`
-      : `${input.quantity} printed cards shipped to you`;
+      ? `${input.quantity} printed postcard${input.quantity === 1 ? "" : "s"} mailed to your ${people}` +
+        (input.alsoShipCards ? ` and ${shipped(input.alsoShipCards)}` : "")
+      : shipped(input.quantity);
   const test = input.testMode ? " (test order: nothing is printed or mailed)" : "";
 
   let subject: string;
@@ -60,6 +66,7 @@ export function buildPrintEmail(input: PrintEmailInput): Mail {
         input.mode === "mail_to_guests"
           ? `The postcards go to the printer now and are mailed on ${longDate(input.sendDate)}. USPS First Class usually takes 4 to 6 business days.`
           : `We send your order to the printer on ${longDate(input.sendDate)}.`,
+        ...(input.alsoShipCards ? [`Your cards to hand out go to the printer on ${longDate(input.sendDate)} and ship to you in one box.`] : []),
       ];
       break;
     case "submitted":
@@ -107,14 +114,26 @@ export function buildPrintEmail(input: PrintEmailInput): Mail {
 /** The ops alert when an order fails for good (same inbox as the new-user alert). */
 export function buildPrintAdminAlert(
   to: string,
-  o: { orderId: string; provider: string; mode: string; quantity: number; chargeCents: number; testMode: boolean; paymentIntent: string | null; error: string },
+  o: {
+    orderId: string;
+    provider: string;
+    mode: string;
+    quantity: number;
+    chargeCents: number;
+    testMode: boolean;
+    paymentIntent: string | null;
+    error: string;
+    /** Mixed order: which part failed (refund only that part). */
+    part?: string | null;
+  },
 ): Mail {
   const rows: [string, string][] = [
     ["Order", o.orderId],
+    ...(o.part ? ([["Part", o.part]] as [string, string][]) : []),
     ["Provider", o.provider],
     ["Mode", o.mode],
     ["Cards", String(o.quantity)],
-    ["Charged", `${dollars(o.chargeCents)}${o.testMode ? " (test mode)" : ""}`],
+    [o.part ? "Charged for this part" : "Charged", `${dollars(o.chargeCents)}${o.testMode ? " (test mode)" : ""}`],
     ["Payment intent", o.paymentIntent ?? "none"],
     ["Error", oneLine(o.error)],
   ];

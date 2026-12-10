@@ -7,21 +7,23 @@ import { PrintPreview } from "@/components/print/PrintPreview";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/browser";
+import { HandOutPacks, PackLine, PeopleChooser, PriceSummary, type AddressFields } from "@/components/print/MixedOrder";
 import {
   cancelPrintOrder,
+  getMixedPrintQuote,
   getPrintInfo,
-  getPrintQuote,
   presignDownload,
-  startPrintCheckout,
+  startMixedPrintCheckout,
+  updateGuest,
   uploadPrintArtwork,
   verifyPrintAddresses,
   type EventSummary,
+  type MixedPrintQuote,
   type PrintInfo,
-  type PrintMode,
   type PrintOrderView,
   type PrintProductId,
-  type PrintQuote,
   type Template,
+  type UnmailablePerson,
 } from "@/lib/api/host";
 import { useInAndroidApp } from "@/lib/appPayments";
 import { ensureCardFonts, loadImage, loadQrCode, rasterizeSvg } from "@/lib/card/assets";
@@ -32,14 +34,16 @@ import { CoverArt } from "@/lib/coverArt";
 import {
   CHECKOUT_ERROR_TEXT,
   CUTOFF_TEXT,
-  deliveryWindowText,
+  defaultMailChoice,
   dollars,
+  mailedPeople,
   ORDER_STATE_TEXT,
   PIECE_STATE_TEXT,
   printArtSize,
   printCardParts,
   shortDay,
   snapCardCount,
+  toggleSelection,
 } from "@/lib/printOrder";
 import { cn } from "@/lib/utils";
 import { ExtraPanel } from "../../extra-panel";
@@ -51,16 +55,19 @@ import { templatesById } from "../../studio";
 // payments (lib/appPayments.ts). Owner only. The API decides whether printing
 // is on (PRINT_US); on its 404 this renders nothing.
 //
-//   Mail to each guest  a 6x9 postcard to every guest with an address (Lob)
-//   Ship to me          a box of two-sided 5x7 cards to the host, packs of 10 (Gelato)
+// ONE order, a choice per guest (mixed orders, migration 0029):
+//   Mail it        a 6x9 postcard to that guest (Lob); the default for every
+//                  guest with a complete, deliverable address
+//   Digital only   no paper (the digital invitation is not touched); a
+//                  missing address can be added right here, one guest at a time
+// plus, optionally, "Also send me cards to hand out myself": two-sided 5x7
+// cards shipped to the host in packs of 10 (Gelato). One price, one checkout.
 //
 // The card is drawn by the same renderer as the designer, at print size
 // (renderPrintPng), uploaded to R2, and turned into PDFs by the API. Nothing
 // is printed until Stripe says it's paid.
 
 type EventRow = EventSummary & Record<string, unknown>;
-
-const MODE_LABEL: Record<PrintMode, string> = { mail_to_guests: "Mail to each guest", ship_to_host: "Ship to me" };
 
 export function PrintOrderCard({ event, isOwner }: { event: EventRow; isOwner: boolean }) {
   const inApp = useInAndroidApp();
@@ -95,7 +102,7 @@ export function PrintOrderCard({ event, isOwner }: { event: EventRow; isOwner: b
         title="Order printed cards"
         icon={Printer}
         hue={EXTRA_HUE.print}
-        description="Your invitation printed and mailed to each guest, or shipped to you."
+        description="Your invitation printed: mailed to the guests you pick, and cards shipped to you to hand out."
         status={info.orders.length ? `${info.orders.length} order${info.orders.length === 1 ? "" : "s"}` : undefined}
         on={info.orders.length > 0}
         defaultOpen={typeof window !== "undefined" && window.location.hash === "#print"}
@@ -108,13 +115,16 @@ export function PrintOrderCard({ event, isOwner }: { event: EventRow; isOwner: b
 }
 
 function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: PrintInfo; onChanged: () => void }) {
-  const [mode, setMode] = useState<PrintMode>(info.modes.mail_to_guests.available ? "mail_to_guests" : "ship_to_host");
+  const mailAvailable = info.modes.mail_to_guests.available;
+  const shipAvailable = info.modes.ship_to_host.available;
   const [orientation, setOrientation] = useState<"print-6x9" | "print-6x9-landscape">("print-6x9");
-  const product: PrintProductId = mode === "ship_to_host" ? "print-5x7" : orientation;
   const [sendDate, setSendDate] = useState(info.today);
   const shipMin = info.modes.ship_to_host.minCards;
   const shipStep = info.modes.ship_to_host.cardStep ?? 10;
-  // What's typed; the quote and the order use the snapped count (packs of 10).
+  // Per guest: "Mail it" (default with a complete, deliverable address) or "Digital only".
+  const [mailIt, setMailIt] = useState<Set<string>>(() => defaultMailChoice(info.guests.ready.map((g) => g.id), mailAvailable));
+  // Cards to hand out myself (packs of 10, shipped to the host), in the same order.
+  const [packOn, setPackOn] = useState(!mailAvailable && shipAvailable);
   const [qtyText, setQtyText] = useState(String(snapCardCount(10, shipMin, shipStep)));
   const quantity = snapCardCount(Number(qtyText), shipMin, shipStep);
   const [backMessage, setBackMessage] = useState(info.defaultBackMessage);
@@ -126,23 +136,26 @@ function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: Pri
     region: info.hostAddress?.region ?? "",
     postalCode: info.hostAddress?.postalCode ?? "",
   });
-  const [rawQuote, setQuote] = useState<PrintQuote | null>(null);
+  const [rawQuote, setQuote] = useState<MixedPrintQuote | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [busy, setBusy] = useState<null | "order" | "verify">(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+
+  const mailed = mailedPeople(info.guests.ready, mailIt);
+  const postcards = mailAvailable ? mailed.length : 0;
+  const packCards = packOn && shipAvailable ? quantity : 0;
+  // The preview shows the postcard when anyone is mailed, else the 5x7 card.
+  const previewProduct: PrintProductId = postcards > 0 ? orientation : "print-5x7";
   const artHost = useRef<HTMLDivElement>(null);
-  const card = usePrintCard(event, product, artHost);
+  const card = usePrintCard(event, previewProduct, artHost);
 
-  const ready = info.guests.ready.length;
-  const quoteQty = mode === "mail_to_guests" ? ready : quantity;
-
-  const quoteWanted = info.modes[mode].available && quoteQty >= 1;
+  const nothing = postcards === 0 && packCards === 0;
   useEffect(() => {
-    if (!quoteWanted) return;
+    if (nothing) return;
     let live = true;
     const t = setTimeout(() => {
-      getPrintQuote(event.id, mode, sendDate, quoteQty)
+      getMixedPrintQuote(event.id, sendDate, postcards, packCards)
         .then((q) => {
           if (!live) return;
           setQuote(q);
@@ -158,33 +171,37 @@ function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: Pri
       live = false;
       clearTimeout(t);
     };
-  }, [event.id, mode, sendDate, quoteQty, quoteWanted]);
-  // A quote for another mode or quantity is never shown.
-  const quote = quoteWanted && rawQuote && rawQuote.mode === mode && rawQuote.quantity === quoteQty ? rawQuote : null;
+  }, [event.id, sendDate, postcards, packCards, nothing]);
+  // A quote for other counts or another date is never shown.
+  const quote =
+    !nothing && rawQuote && rawQuote.postcards === postcards && rawQuote.packCards === packCards && rawQuote.sendDate === sendDate ? rawQuote : null;
 
   const blocked = quote?.cutoff.result === "block";
   const canOrder =
-    info.modes[mode].available &&
+    !nothing &&
     !!quote &&
     quote.totalCents !== undefined &&
     !blocked &&
     !!card.input &&
-    (mode === "mail_to_guests" ? ready > 0 : quantity >= shipMin && quantity % shipStep === 0);
+    (packCards === 0 || (quantity >= shipMin && quantity % shipStep === 0));
 
   async function order() {
     if (!card.input) return;
     setBusy("order");
     setError(null);
     try {
-      const png = await renderPrintPng(card.input, product);
-      const artworkKey = await uploadPrintArtwork(event.id, png);
-      const { checkoutUrl } = await startPrintCheckout(event.id, {
-        mode,
-        product,
+      // One PNG per size printed: the 6x9 postcard and/or the 5x7 card.
+      const artworkKey = postcards ? await uploadPrintArtwork(event.id, await renderPrintPng(card.input, orientation)) : null;
+      const packArtworkKey = packCards ? await uploadPrintArtwork(event.id, await renderPrintPng(card.input, "print-5x7")) : null;
+      const { checkoutUrl } = await startMixedPrintCheckout(event.id, {
+        product: orientation,
         sendDate,
         artworkKey,
+        packArtworkKey,
         backMessage: backMessage.trim() || null,
-        ...(mode === "mail_to_guests" ? {} : { quantity, shipTo: { ...ship, addressLine2: ship.addressLine2 || null } }),
+        mailTo: postcards ? mailed.map((g) => g.id) : [],
+        packCards,
+        shipTo: packCards ? { ...ship, addressLine2: ship.addressLine2 || null } : null,
       });
       window.location.assign(checkoutUrl);
     } catch (err) {
@@ -212,41 +229,29 @@ function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: Pri
     }
   }
 
+  // A guest's address typed here goes on the guest (the same PATCH as the
+  // guest list); once complete, they're set to "Mail it".
+  async function saveGuestAddress(person: UnmailablePerson, a: AddressFields) {
+    await updateGuest(event.id, person.id, {
+      addressLine1: a.addressLine1,
+      addressLine2: a.addressLine2 || null,
+      city: a.city,
+      region: a.region,
+      postalCode: a.postalCode,
+      country: "US",
+    });
+    if (mailAvailable) setMailIt((s) => toggleSelection(s, [person.id], true));
+    onChanged();
+  }
+
   const h = HUES[EXTRA_HUE.print];
 
   return (
     <div className="space-y-5">
-      {/* Mode */}
-      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="How to send them">
-        {(["mail_to_guests", "ship_to_host"] as const).map((m) => (
-          <button
-            key={m}
-            type="button"
-            role="radio"
-            aria-checked={mode === m}
-            disabled={!info.modes[m].available}
-            onClick={() => setMode(m)}
-            className={cn(
-              "min-h-11 rounded-full border px-4 text-sm font-medium",
-              mode === m ? h.solid : "border-zinc-200 bg-white text-zinc-800",
-              !info.modes[m].available && "opacity-50",
-            )}
-          >
-            {MODE_LABEL[m]}
-            {m === "ship_to_host" ? ` (packs of ${shipStep})` : ""}
-          </button>
-        ))}
-      </div>
-      <p className="text-sm text-zinc-700">
-        {mode === "mail_to_guests"
-          ? `A 6 x 9 in postcard with your invitation on the front, mailed First Class to each guest with an address. ${dollars(info.modes.mail_to_guests.unitCents)} a card, tax and postage included.`
-          : `5 x 7 in cards printed on both sides, with envelopes, in packs of ${shipStep}, shipped to you in one box. ${dollars(info.modes.ship_to_host.unitCents)} a card (${dollars(info.modes.ship_to_host.unitCents * shipStep)} a pack), tax and shipping included.`}
-      </p>
-
       <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-2">
           {card.input ? (
-            <PrintPreview card={card.input} product={product} />
+            <PrintPreview card={card.input} product={previewProduct} />
           ) : (
             <div className="flex aspect-[2/3] items-center justify-center rounded-md bg-zinc-50">
               <Loader2 className="size-5 animate-spin text-zinc-400" aria-label="Drawing your card" />
@@ -256,7 +261,7 @@ function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: Pri
           <div ref={artHost} aria-hidden className="pointer-events-none absolute h-0 w-0 overflow-hidden">
             <CoverArt art={card.art} palette={card.palette} />
           </div>
-          {mode === "mail_to_guests" ? (
+          {postcards > 0 ? (
             <div className="flex gap-2">
               {(["print-6x9", "print-6x9-landscape"] as const).map((o) => (
                 <button
@@ -272,6 +277,7 @@ function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: Pri
             </div>
           ) : null}
           <p className="text-xs text-zinc-600">
+            {postcards > 0 ? "Mailed guests get a 6 x 9 in postcard, First Class. " : ""}
             To change the design, edit it in{" "}
             <Link className="underline" href={`/dashboard/events/${event.id}/design`}>
               Design the card
@@ -281,95 +287,42 @@ function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: Pri
         </div>
 
         <div className="min-w-0 space-y-4">
-          {mode === "mail_to_guests" ? (
-            <div className="space-y-2 text-sm">
-              <p className="font-medium text-zinc-900">
-                {ready} guest{ready === 1 ? "" : "s"} with a mailing address
-              </p>
-              {info.guests.missing.length ? (
-                <p className="text-zinc-700">
-                  {info.guests.missing.length} without a complete address (
-                  {info.guests.missing
-                    .slice(0, 5)
-                    .map((g) => g.name)
-                    .join(", ")}
-                  {info.guests.missing.length > 5 ? ", ..." : ""}).{" "}
-                  <Link className="underline" href={`/dashboard/events/${event.id}?tab=guests`}>
-                    Add their addresses
-                  </Link>
-                  , or turn on &ldquo;Mailing address&rdquo; on the RSVP form in Extras.
-                </p>
-              ) : null}
-              {info.guests.undeliverable.length ? (
-                <p className="text-amber-900">
-                  {info.guests.undeliverable.length} address{info.guests.undeliverable.length === 1 ? "" : "es"} the post office
-                  can&apos;t deliver to ({info.guests.undeliverable.map((g) => g.name).join(", ")}): left out.{" "}
-                  <Link className="underline" href={`/dashboard/events/${event.id}?tab=guests`}>
-                    Fix them
-                  </Link>
-                </p>
-              ) : null}
-              {ready > 0 ? (
-                <Button variant="outline" className="min-h-11 rounded-full" disabled={busy !== null} onClick={verify}>
-                  {busy === "verify" ? <Loader2 className="size-4 animate-spin" /> : null}
-                  Check addresses with the post office
-                </Button>
-              ) : null}
-              {note ? <p className="text-zinc-700">{note}</p> : null}
-            </div>
-          ) : (
-            <fieldset className="grid gap-2 text-sm">
-              <legend className="mb-1 font-medium text-zinc-900">Ship to</legend>
-              <Input aria-label="Name" placeholder="Name" value={ship.name} onChange={(e) => setShip({ ...ship, name: e.target.value })} />
-              <Input
-                aria-label="Street address"
-                placeholder="Street address"
-                value={ship.addressLine1}
-                onChange={(e) => setShip({ ...ship, addressLine1: e.target.value })}
-              />
-              <Input
-                aria-label="Apartment, suite (optional)"
-                placeholder="Apartment, suite (optional)"
-                value={ship.addressLine2}
-                onChange={(e) => setShip({ ...ship, addressLine2: e.target.value })}
-              />
-              <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.3fr)] gap-2">
-                <Input aria-label="City" placeholder="City" value={ship.city} onChange={(e) => setShip({ ...ship, city: e.target.value })} />
-                <Input
-                  aria-label="State"
-                  placeholder="State"
-                  maxLength={2}
-                  value={ship.region}
-                  onChange={(e) => setShip({ ...ship, region: e.target.value.toUpperCase() })}
-                />
-                <Input
-                  aria-label="ZIP code"
-                  placeholder="ZIP"
-                  inputMode="numeric"
-                  maxLength={10}
-                  value={ship.postalCode}
-                  onChange={(e) => setShip({ ...ship, postalCode: e.target.value })}
-                />
-              </div>
-              <label className="mt-2 flex items-center gap-2">
-                <span className="text-zinc-800">How many cards</span>
-                <Input
-                  type="number"
-                  className="w-24"
-                  min={shipMin}
-                  max={2000}
-                  step={shipStep}
-                  value={qtyText}
-                  onChange={(e) => setQtyText(e.target.value)}
-                  onBlur={() => setQtyText(String(quantity))}
-                />
-                <span className="text-xs text-zinc-600">in packs of {shipStep}</span>
-              </label>
-            </fieldset>
-          )}
+          <PeopleChooser
+            audience="guests"
+            ready={info.guests.ready}
+            missing={info.guests.missing}
+            undeliverable={info.guests.undeliverable}
+            mailIt={mailIt}
+            onMailItChange={setMailIt}
+            mailAvailable={mailAvailable}
+            mailUnitCents={info.modes.mail_to_guests.unitCents}
+            hue={h}
+            onSaveAddress={saveGuestAddress}
+          />
+          {mailAvailable && info.guests.ready.some((g) => !g.verified) ? (
+            <Button variant="outline" className="min-h-11 rounded-full" disabled={busy !== null} onClick={verify}>
+              {busy === "verify" ? <Loader2 className="size-4 animate-spin" /> : null}
+              Check addresses with the post office
+            </Button>
+          ) : null}
+          {note ? <p className="text-sm text-zinc-700">{note}</p> : null}
+
+          <HandOutPacks
+            available={shipAvailable}
+            on={packOn}
+            onToggle={setPackOn}
+            ship={ship}
+            onShipChange={setShip}
+            qtyText={qtyText}
+            onQtyText={setQtyText}
+            quantity={quantity}
+            shipMin={shipMin}
+            shipStep={shipStep}
+            unitCents={info.modes.ship_to_host.unitCents}
+          />
 
           <label className="block text-sm">
-            <span className="font-medium text-zinc-900">{mode === "mail_to_guests" ? "Mail on" : "Send to the printer on"}</span>
+            <span className="font-medium text-zinc-900">{postcards > 0 ? "Mail on" : "Send to the printer on"}</span>
             <Input type="date" className="mt-1" min={info.today} value={sendDate} onChange={(e) => setSendDate(e.target.value)} />
           </label>
 
@@ -377,40 +330,19 @@ function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: Pri
             <span className="font-medium text-zinc-900">Message on the back</span>
             <Textarea className="mt-1" rows={4} maxLength={500} value={backMessage} onChange={(e) => setBackMessage(e.target.value)} />
             <span className="text-xs text-zinc-600">
-              {mode === "mail_to_guests"
-                ? "The guest's address and postage go on the right half of the back."
-                : "Printed in the middle of the back of each card."}
+              On postcards, the guest&apos;s address and postage go on the right half of the back; on cards to hand out, it&apos;s printed in the
+              middle.
             </span>
           </label>
 
-          {/* One total, tax included, and when it arrives. */}
-          <div className="rounded-xl border border-zinc-200 bg-white p-3 text-sm" aria-live="polite">
-            {quote && quote.totalCents !== undefined ? (
-              <>
-                <p className="text-base font-semibold text-zinc-900">
-                  Total {dollars(quote.totalCents)}{" "}
-                  <span className="text-sm font-normal text-zinc-600">
-                    for {quote.quantity} card{quote.quantity === 1 ? "" : "s"}, tax included
-                  </span>
-                </p>
-                <p className="text-zinc-700">
-                  {deliveryWindowText(quote.delivery.earliest, quote.delivery.latest)}
-                  {quote.delivery.estimated ? " (estimate)" : ""}.
-                </p>
-                {quote.testMode ? <p className="text-xs text-zinc-600">Test mode: you&apos;ll be charged 50 cents and nothing is mailed.</p> : null}
-              </>
-            ) : quoteError ? (
-              <p className="text-red-700">{quoteError}</p>
-            ) : quoteQty < 1 ? (
-              <p className="text-zinc-700">Add guests&apos; mailing addresses to see a price.</p>
-            ) : (
-              <Loader2 className="size-4 animate-spin text-zinc-400" aria-label="Getting a price" />
-            )}
-          </div>
+          <PriceSummary quote={quote} error={quoteError} empty={nothing} emptyText="Set a guest to “Mail it”, or add cards to hand out yourself, to see a price." />
 
           {quote && quote.cutoff.result !== "ok" ? (
             <div className={cn("rounded-xl border p-3 text-sm", blocked ? "border-rose-200 bg-rose-50 text-rose-900" : "border-amber-200 bg-amber-50 text-amber-900")}>
-              <p>{CUTOFF_TEXT[quote.cutoff.reason ?? ""] ?? "The cards may not arrive before the event."}</p>
+              <p>
+                {quote.parts.length > 1 ? (quote.cutoff.mode === "ship_to_host" ? "Cards to you: " : "Postcards: ") : ""}
+                {CUTOFF_TEXT[quote.cutoff.reason ?? ""] ?? "The cards may not arrive before the event."}
+              </p>
               {blocked ? (
                 <Link
                   href={`/dashboard/events/${event.id}?tab=guests`}
@@ -429,7 +361,7 @@ function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: Pri
           {card.error ? <p className="text-sm text-amber-800">{card.error}</p> : null}
           {error ? <p className="text-sm text-red-700">{error}</p> : null}
           <p className="text-xs text-zinc-600">
-            Paid by card on the next page (Stripe). Nothing is printed until the payment goes through. US addresses only.
+            One payment by card on the next page (Stripe). Nothing is printed until the payment goes through. US addresses only.
           </p>
         </div>
       </div>
@@ -463,13 +395,14 @@ function OrderList({ eventId, orders, onChanged }: { eventId: string; orders: Pr
         <div key={o.id} className="rounded-xl border border-zinc-200 bg-white p-3 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="font-medium text-zinc-900">
-              {o.mode === "mail_to_guests" ? `${o.quantity} postcards to guests` : `${o.quantity} cards to ${o.shipTo?.name ?? "you"}`} ·{" "}
-              {dollars(o.totalCents)}
+              {o.mode === "mail_to_guests" ? `${o.quantity} postcards to guests` : `${o.quantity} cards to ${o.shipTo?.name ?? "you"}`}
+              {o.pack ? ` + ${o.pack.quantity} cards to hand out` : ""} · {dollars(o.totalCents)}
               {o.testMode ? " (test)" : ""}
             </p>
             <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-800">{ORDER_STATE_TEXT[o.state] ?? o.state}</span>
           </div>
           <p className="text-zinc-600">
+            {o.pack && o.postcards ? `Postcards: ${ORDER_STATE_TEXT[o.postcards.state] ?? o.postcards.state} · ` : ""}
             {o.mode === "mail_to_guests" ? "Mails" : "To the printer"} {shortDay(o.sendDate)}
             {o.trackingUrl ? (
               <>
@@ -480,6 +413,7 @@ function OrderList({ eventId, orders, onChanged }: { eventId: string; orders: Pr
               </>
             ) : null}
           </p>
+          {o.pack ? <PackLine pack={o.pack} /> : null}
           {o.items.length ? (
             <details className="mt-2">
               <summary className="cursor-pointer text-zinc-700">Each guest</summary>

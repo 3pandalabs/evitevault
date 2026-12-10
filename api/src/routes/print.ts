@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../auth/plugin.js";
@@ -22,7 +22,7 @@ import { env } from "../env.js";
 import { loadOwnedEvent, loadOwnedGreeting } from "../lib/ownership.js";
 import { contactOrderItems, splitContacts } from "../lib/print/contacts.js";
 import { normalizeUsAddress } from "../lib/print/address.js";
-import { gelatoProvider, lobProvider, printVisible, providerFor, providerByName } from "../lib/print/access.js";
+import { gelatoProvider, lobProvider, printVisible, providerFor, providerByName, providersFor } from "../lib/print/access.js";
 import {
   cancelPlan,
   checkoutGate,
@@ -30,9 +30,18 @@ import {
   defaultGreetingBackMessage,
   hostOrderState,
   isoDay,
+  mixedCancelPlan,
+  mixedHostState,
+  mixedModes,
+  mixedOrderProblem,
   MODE_PRODUCTS,
+  priceMixedOrder,
+  rollupPartsStatus,
   sendDateProblem,
   splitGuestsByAddress,
+  worstCutoff,
+  type MixedLine,
+  type ReadyGuest,
 } from "../lib/print/orderPolicy.js";
 import {
   buildCardBackPdf5x7,
@@ -49,6 +58,7 @@ import {
   checkCutoff,
   cutoffDays,
   CUTOFF_ENV,
+  GELATO_CARDS_PER_PACK,
   MIN_CARDS,
   MAX_CARDS,
   printPriceCents,
@@ -118,6 +128,37 @@ const greetingCheckoutBody = checkoutBody.omit({ guestIds: true }).extend({
   contactIds: z.array(z.string().uuid()).max(MAX_CARDS).nullish(),
   /** Optional YYYY-MM-DD the cards must arrive by; blocks a window that can't make it. */
   arriveBy: z.string().max(10).nullish(),
+});
+
+/**
+ * One order, a choice per person (mixed orders, migration 0029): the people
+ * set to "Mail it" get a Lob postcard; everyone else is "Digital only" (no
+ * paper, their digital invite or greeting is not touched). Optionally packs
+ * of cards shipped to the host to hand out (Gelato). One checkout.
+ */
+const mixedCheckoutBody = z.object({
+  mode: z.literal("mixed"),
+  /** The postcard's shape (the pack is always 5x7). */
+  product: z.enum(["print-6x9", "print-6x9-landscape"]).default("print-6x9"),
+  sendDate: z.string().max(10),
+  /** The 6x9 PNG for the postcards (needed when mailTo is not empty). */
+  artworkKey: z.string().max(300).nullish(),
+  /** The 5x7 PNG for the hand-out pack (needed when packCards > 0). */
+  packArtworkKey: z.string().max(300).nullish(),
+  backMessage: z.string().max(600).nullish(),
+  /** The people set to "Mail it": guest ids (events) or contact ids (greetings). Explicit; [] = nobody. */
+  mailTo: z.array(z.string().uuid()).max(MAX_CARDS),
+  /** Cards to hand out myself, in packs of 10 (0 = none). */
+  packCards: z.number().int().min(0).max(MAX_CARDS).default(0),
+  /** Where the pack ships (default: the saved host address). Saved back. */
+  shipTo: addressBody.nullish(),
+});
+const greetingMixedCheckoutBody = mixedCheckoutBody.extend({ arriveBy: z.string().max(10).nullish() });
+
+const mixedQuoteQuery = z.object({
+  sendDate: z.string().max(10),
+  postcards: z.coerce.number().int().min(0).max(MAX_CARDS).default(0),
+  packCards: z.coerce.number().int().min(0).max(MAX_CARDS).default(0),
 });
 
 const ORDER_STATUSES_OPEN = ["paid", "submitting"] as const;
@@ -228,7 +269,42 @@ function quoteView(args: {
   };
 }
 
-export function orderView(o: PrintOrder, items: PrintOrderItem[]) {
+/**
+ * The host's view of an order. A mixed order (postcards + a hand-out pack
+ * part) is shown as ONE order: its status rolls up both parts, the total is
+ * the one charge, and `pack` carries the part's own status and tracking.
+ */
+export function orderView(o: PrintOrder, items: PrintOrderItem[], part: PrintOrder | null = null) {
+  const base = singleOrderView(o, items);
+  if (!part) return { ...base, pack: null };
+  const statuses = [o.status as PrintOrderStatus, part.status as PrintOrderStatus];
+  const partPlan = cancelPlan(part.status as PrintOrderStatus);
+  return {
+    ...base,
+    totalCents: o.chargeCents + part.chargeCents,
+    retailCents: o.retailCents + part.retailCents,
+    status: rollupPartsStatus(statuses) ?? base.status,
+    state: mixedHostState([o, part].map((p) => ({ status: p.status as PrintOrderStatus, refundNeeded: p.refundNeeded }))) ?? base.state,
+    refundNeeded: o.refundNeeded || part.refundNeeded,
+    cancellable: mixedCancelPlan(statuses) === "go",
+    // The postcards on their own (the per-person pieces are in items).
+    postcards: { state: base.state, status: base.status, totalCents: o.chargeCents, trackingUrl: o.trackingUrl },
+    pack: {
+      id: part.id,
+      quantity: part.quantity,
+      packs: Math.round(part.quantity / GELATO_CARDS_PER_PACK),
+      totalCents: part.chargeCents,
+      state: hostOrderState(part.status as PrintOrderStatus, part.refundNeeded),
+      status: part.status,
+      sendDate: part.sendDate,
+      trackingUrl: part.trackingUrl,
+      cancellable: partPlan === "local" || partPlan === "provider",
+      shipTo: part.shipTo ? { name: part.shipTo.name, city: part.shipTo.city, region: part.shipTo.region } : null,
+    },
+  };
+}
+
+function singleOrderView(o: PrintOrder, items: PrintOrderItem[]) {
   const status = o.status as PrintOrderStatus;
   const plan = cancelPlan(status);
   return {
@@ -265,18 +341,30 @@ export function orderView(o: PrintOrder, items: PrintOrderItem[]) {
 /** The newest orders of an event or a greeting (owner already checked), with their pieces. */
 async function ordersFor(owner: { eventId: string } | { greetingId: string }, orderId?: string) {
   const base = "eventId" in owner ? eq(printOrders.eventId, owner.eventId) : eq(printOrders.greetingId, owner.greetingId);
+  // Orders only: a mixed order's hand-out pack part is shown inside its order.
+  const top = and(base, isNull(printOrders.parentOrderId));
   const rows = await db
     .select()
     .from(printOrders)
-    .where(orderId ? and(base, eq(printOrders.id, orderId)) : base)
+    .where(orderId ? and(top, eq(printOrders.id, orderId)) : top)
     .orderBy(desc(printOrders.createdAt))
     .limit(20);
   // Abandoned checkouts are noise on the host's list.
   const shown = orderId ? rows : rows.filter((r) => !(r.status === "cancelled" && !r.paidAt));
-  const items = shown.length
-    ? await db.select().from(printOrderItems).where(inArray(printOrderItems.orderId, shown.map((r) => r.id)))
-    : [];
-  return shown.map((o) => orderView(o, items.filter((i) => i.orderId === o.id)));
+  const ids = shown.map((r) => r.id);
+  const [items, parts] = ids.length
+    ? await Promise.all([
+        db.select().from(printOrderItems).where(inArray(printOrderItems.orderId, ids)),
+        db.select().from(printOrders).where(inArray(printOrders.parentOrderId, ids)),
+      ])
+    : [[], []];
+  return shown.map((o) =>
+    orderView(
+      o,
+      items.filter((i) => i.orderId === o.id),
+      parts.find((p) => p.parentOrderId === o.id) ?? null,
+    ),
+  );
 }
 
 export async function hostShipTo(userId: string): Promise<PrintAddressSnapshot | null> {
@@ -382,7 +470,31 @@ export type NewOrder = {
   productName: string;
   /** Where Stripe sends the host back (print=paid|cancelled is appended). */
   returnUrl: (result: "paid" | "cancelled") => string;
+  /**
+   * Mixed orders: the hand-out pack part (Gelato), paid by the SAME checkout.
+   * Stored as its own print_orders row with parent_order_id = orderId.
+   */
+  part?: NewOrderPart | null;
 };
+
+export type NewOrderPart = Pick<
+  NewOrder,
+  "orderId" | "provider" | "mode" | "product" | "quantity" | "priced" | "quote" | "shipTo" | "frontKey" | "backKey" | "artworkKey"
+>;
+
+/** A mixed-order line as the priced shape insertOrderAndCheckout stores. */
+function pricedFromLine(line: MixedLine, testMode: boolean): NewOrder["priced"] {
+  return {
+    ok: true,
+    unitCents: line.unitCents,
+    quantity: line.quantity,
+    retailCents: line.retailCents,
+    chargeCents: line.chargeCents,
+    taxCents: 0,
+    taxInclusive: true,
+    testMode,
+  };
+}
 
 /**
  * Inserts the pending_payment order + its pieces and opens the Stripe
@@ -413,9 +525,37 @@ export async function insertOrderAndCheckout(o: NewOrder, log: Log, reply: Reply
     frontKey: o.frontKey,
     backKey: o.backKey,
   });
+  const part = o.part ?? null;
+  if (part) {
+    await db.insert(printOrders).values({
+      id: part.orderId,
+      parentOrderId: o.orderId,
+      hostId: o.hostId,
+      source: o.source,
+      eventId: o.eventId,
+      greetingId: o.greetingId,
+      provider: part.provider,
+      deliveryMode: part.mode,
+      product: part.product,
+      quantity: part.quantity,
+      unitCents: part.priced.unitCents,
+      retailCents: part.priced.retailCents,
+      chargeCents: part.priced.chargeCents,
+      providerCostCents: part.quote?.costCents ?? null,
+      status: "pending_payment",
+      sendDate: o.sendDate,
+      backMessage: o.backMessage,
+      shipTo: part.shipTo,
+      shipmentMethodUid: part.quote?.shipmentMethodUid ?? null,
+      testMode: o.testMode,
+      frontKey: part.frontKey,
+      backKey: part.backKey,
+    });
+  }
+  const orderIds = part ? [o.orderId, part.orderId] : [o.orderId];
   if (o.items.length) await db.insert(printOrderItems).values(o.items);
-  // The browser's PNG has done its job.
-  if (o.artworkKey) await deleteObject(o.artworkKey).catch(() => undefined);
+  // The browser's PNGs have done their job.
+  for (const key of [o.artworkKey, part?.artworkKey]) if (key) await deleteObject(key).catch(() => undefined);
   try {
     const session = await createPrintCheckoutSession({
       orderId: o.orderId,
@@ -423,7 +563,8 @@ export async function insertOrderAndCheckout(o: NewOrder, log: Log, reply: Reply
       greetingId: o.greetingId,
       ...(o.source === "business_card" ? { source: o.source } : {}),
       hostEmail: isUndeliverableEmail(o.hostEmail) ? null : o.hostEmail,
-      amountCents: o.priced.chargeCents,
+      // One charge for the order and its part.
+      amountCents: o.priced.chargeCents + (part?.priced.chargeCents ?? 0),
       testMode: o.testMode,
       productName: o.productName,
       successUrl: o.returnUrl("paid"),
@@ -433,7 +574,7 @@ export async function insertOrderAndCheckout(o: NewOrder, log: Log, reply: Reply
     return { checkoutUrl: session.url, orderId: o.orderId };
   } catch (err) {
     log.error(err);
-    await db.update(printOrders).set({ status: "cancelled", updatedAt: new Date() }).where(eq(printOrders.id, o.orderId));
+    await db.update(printOrders).set({ status: "cancelled", updatedAt: new Date() }).where(inArray(printOrders.id, orderIds));
     return reply.code(502).send({ error: "checkout_failed" });
   }
 }
@@ -445,10 +586,49 @@ export async function insertOrderAndCheckout(o: NewOrder, log: Log, reply: Reply
  * Stripe, as with video invites.
  */
 export async function cancelOrder(order: PrintOrder, log: Log, reply: Reply) {
-  const status = order.status as PrintOrderStatus;
-  const plan = cancelPlan(status);
+  const [part] = order.parentOrderId
+    ? []
+    : await db.select().from(printOrders).where(eq(printOrders.parentOrderId, order.id)).limit(1);
+  if (!part) {
+    const r = await cancelOne(order, log);
+    return r.ok ? r.result : reply.code(409).send({ error: r.error });
+  }
+
+  // A mixed order: each part by the same rules, the ones that still can be.
+  const plan = mixedCancelPlan([order.status as PrintOrderStatus, part.status as PrintOrderStatus]);
   if (plan === "busy") return reply.code(409).send({ error: "try_again" });
   if (plan === "no") return reply.code(409).send({ error: "not_cancellable" });
+  const parts: Record<string, CancelResult | { cancelled: false; error: string }> = {};
+  for (const [name, row] of [
+    ["postcards", order],
+    ["pack", part],
+  ] as const) {
+    if (cancelPlan(row.status as PrintOrderStatus) === "no") {
+      parts[name] = { cancelled: false, error: "not_cancellable" };
+      continue;
+    }
+    const r = await cancelOne(row, log);
+    parts[name] = r.ok ? r.result : { cancelled: false, error: r.error };
+  }
+  const results = Object.values(parts);
+  const done = results.filter((r) => r.cancelled || ("partial" in r && r.partial));
+  if (done.length === 0) return reply.code(409).send({ error: "not_cancellable" });
+  return {
+    cancelled: results.every((r) => r.cancelled),
+    partial: !results.every((r) => r.cancelled),
+    refund: results.some((r) => "refund" in r && r.refund),
+    parts,
+  };
+}
+
+type CancelResult = { cancelled: boolean; partial?: boolean; cancelledCards?: number; refusedCards?: number; refund: boolean };
+
+/** Cancels one print_orders row by the rules above (a single order, or one part of a mixed one). */
+async function cancelOne(order: PrintOrder, log: Log): Promise<{ ok: true; result: CancelResult } | { ok: false; error: string }> {
+  const status = order.status as PrintOrderStatus;
+  const plan = cancelPlan(status);
+  if (plan === "busy") return { ok: false, error: "try_again" };
+  if (plan === "no") return { ok: false, error: "not_cancellable" };
 
   if (plan === "local") {
     const done = await db
@@ -456,24 +636,24 @@ export async function cancelOrder(order: PrintOrder, log: Log, reply: Reply) {
       .set({ status: "cancelled", refundNeeded: status === "paid", updatedAt: new Date() })
       .where(and(eq(printOrders.id, order.id), eq(printOrders.status, status)))
       .returning({ id: printOrders.id });
-    if (!done.length) return reply.code(409).send({ error: "try_again" });
+    if (!done.length) return { ok: false, error: "try_again" };
     await db.update(printOrderItems).set({ status: "cancelled", updatedAt: new Date() }).where(eq(printOrderItems.orderId, order.id));
     if (status === "pending_payment" && order.stripeSessionId) await expireCheckout(order.stripeSessionId).catch(() => undefined);
-    return { cancelled: true, refund: status === "paid" };
+    return { ok: true, result: { cancelled: true, refund: status === "paid" } };
   }
 
   // Submitted: ask the provider.
   const provider = providerByName(order.provider as "lob" | "gelato");
   if (order.provider === "gelato") {
-    if (!order.providerOrderId) return reply.code(409).send({ error: "not_cancellable" });
+    if (!order.providerOrderId) return { ok: false, error: "not_cancellable" };
     try {
       await provider.cancelOrder(order.providerOrderId, { testMode: order.testMode });
     } catch (err) {
       log.warn({ err: String(err) }, "gelato cancel refused");
-      return reply.code(409).send({ error: "not_cancellable" });
+      return { ok: false, error: "not_cancellable" };
     }
     await moveOrder(order, "cancelled", log, { refundNeeded: true });
-    return { cancelled: true, refund: true };
+    return { ok: true, result: { cancelled: true, refund: true } };
   }
 
   const items = await db.select().from(printOrderItems).where(eq(printOrderItems.orderId, order.id));
@@ -498,10 +678,218 @@ export async function cancelOrder(order: PrintOrder, log: Log, reply: Reply) {
       if (!(err instanceof PrintProviderError) || err.transient) log.warn({ err: String(err) }, "lob cancel failed");
     }
   }
-  if (cancelled === 0) return reply.code(409).send({ error: "not_cancellable" });
+  if (cancelled === 0) return { ok: false, error: "not_cancellable" };
   await db.update(printOrders).set({ refundNeeded: true, updatedAt: new Date() }).where(eq(printOrders.id, order.id));
   await rollupOrder(order.id, log);
-  return { cancelled: refused === 0, partial: refused > 0, cancelledCards: cancelled, refusedCards: refused, refund: true };
+  return { ok: true, result: { cancelled: refused === 0, partial: refused > 0, cancelledCards: cancelled, refusedCards: refused, refund: true } };
+}
+
+// --- Mixed orders: a choice per person, plus cards to hand out --------------
+
+type MixedQuoteInput = {
+  deadline: Deadline;
+  sendDate: string;
+  postcards: number;
+  packCards: number;
+  testMode: boolean;
+  shipTo: PrintAddressSnapshot | null;
+};
+
+/**
+ * Price, delivery window and cutoff of a mixed order, part by part, with ONE
+ * total: postcards x price + packs x pack price. The cutoff is the worst of
+ * the parts' (each by its own mode's rules, unchanged).
+ */
+async function mixedQuote(c: MixedQuoteInput) {
+  const price = priceMixedOrder({
+    postcards: c.postcards,
+    packCards: c.packCards,
+    unitCents: { mail_to_guests: unitPrice("mail_to_guests"), ship_to_host: unitPrice("ship_to_host") },
+    testMode: c.testMode,
+    cardsPerPack: GELATO_CARDS_PER_PACK,
+  });
+  const parts = [];
+  for (const mode of mixedModes(c)) {
+    const quantity = mode === "mail_to_guests" ? c.postcards : c.packCards;
+    const quote = await providerQuote(mode, quantity, c.testMode, mode === "ship_to_host" ? (c.shipTo ?? undefined) : undefined);
+    const q = quoteView({ deadline: c.deadline, mode, quantity, sendDate: c.sendDate, testMode: c.testMode, quote });
+    parts.push({ mode, quantity, quote, cutoff: q.cutoff, view: q.view });
+  }
+  const worst = worstCutoff(parts.map((p) => ({ result: p.cutoff.result, reason: p.cutoff.reason, mode: p.mode })));
+  return {
+    price,
+    parts,
+    worst,
+    view: {
+      mode: "mixed" as const,
+      sendDate: c.sendDate,
+      postcards: c.postcards,
+      packCards: c.packCards,
+      testMode: c.testMode,
+      ...(price.ok
+        ? {
+            lines: price.lines.map((l) => ({
+              mode: l.mode,
+              quantity: l.quantity,
+              packs: l.packs,
+              unitCents: l.unitCents,
+              packCents: l.packCents,
+              retailCents: l.retailCents,
+            })),
+            retailCents: price.retailCents,
+            totalCents: price.chargeCents,
+            taxIncluded: true,
+          }
+        : { problem: price.reason, problemMode: price.mode ?? null }),
+      parts: parts.map((p) => p.view),
+      cutoff: worst ?? { result: "ok" as const, reason: null, mode: null },
+    },
+  };
+}
+
+type MixedOwner = {
+  source: "event" | "greeting";
+  eventId: string | null;
+  greetingId: string | null;
+  /** R2 prefix of the owner: events/<id> or greetings/<id>. */
+  prefix: string;
+  deadline: Deadline;
+  /** Everyone who can be mailed now (complete, not undeliverable). */
+  ready: readonly ReadyGuest[];
+  itemsFor: (orderId: string, people: readonly ReadyGuest[]) => (typeof printOrderItems.$inferInsert)[];
+  /** True when an order already in flight would mail or ship twice. */
+  busy: (modes: readonly DeliveryMode[], mailIds: readonly string[]) => Promise<boolean>;
+  pdfKey: (orderId: string, side: "front" | "back") => string;
+  message: string;
+  productName: (postcards: number, packCards: number) => string;
+  returnUrl: (orderId: string, result: "paid" | "cancelled") => string;
+};
+
+/**
+ * Checkout for a mixed order. Postcards only or packs only = a plain
+ * single-mode order (exactly as before); both = the postcards order plus its
+ * hand-out pack part, in ONE Stripe Checkout. Nothing reaches a printer
+ * before the signed webhook marks them paid.
+ */
+async function mixedCheckout(req: FastifyRequest, reply: Reply, body: z.infer<typeof mixedCheckoutBody>, owner: MixedOwner) {
+  const userId = req.userId!;
+  const mailTo = [...new Set(body.mailTo)];
+  const want = { postcards: mailTo.length, packCards: body.packCards };
+  const problem = mixedOrderProblem(want);
+  if (problem) return reply.code(400).send({ error: problem });
+  const modes = mixedModes(want);
+
+  const sel = await providersFor(userId, modes);
+  const gate = checkoutGate(sel.ok ? { ok: true } : { ok: false, reason: sel.reason }, printStripeConfigured());
+  if (gate || !sel.ok) {
+    return reply.code(gate?.code ?? 503).send({ error: gate?.error ?? "print_unavailable", reason: gate?.reason, mode: sel.ok ? undefined : sel.mode });
+  }
+  const dateProblem = sendDateProblem(body.sendDate, new Date());
+  if (dateProblem) return reply.code(400).send({ error: dateProblem });
+  const mail = want.postcards > 0;
+  const ship = want.packCards > 0;
+  if (mail) {
+    const art = body.artworkKey ? await artworkProblem(body.artworkKey, owner.prefix) : "artwork_required";
+    if (art) return reply.code(400).send({ error: art, mode: "mail_to_guests" });
+  }
+  if (ship) {
+    const art = body.packArtworkKey ? await artworkProblem(body.packArtworkKey, owner.prefix) : "artwork_required";
+    if (art) return reply.code(400).send({ error: art, mode: "ship_to_host" });
+  }
+
+  // Everyone set to "Mail it" must be mailable now; the page only offers them.
+  const byId = new Map(owner.ready.map((p) => [p.id, p]));
+  const people = mailTo.map((id) => byId.get(id)).filter((p): p is ReadyGuest => !!p);
+  if (people.length !== mailTo.length) {
+    return reply.code(400).send({ error: "not_mailable", ids: mailTo.filter((id) => !byId.has(id)) });
+  }
+  if (await owner.busy(modes, mailTo)) return reply.code(409).send({ error: "print_order_in_progress" });
+
+  const [me] = await db.select({ email: users.email }).from(users).where(eq(users.id, userId)).limit(1);
+  if (!me) return reply.code(401).send({ error: "not_authenticated" });
+  const identity = await hostIdentity(userId);
+  let shipTo: PrintAddressSnapshot | null = null;
+  if (ship) {
+    const r = await resolveShipTo(userId, body.shipTo, me.email);
+    if (!r.ok) return reply.code(400).send({ error: r.error });
+    shipTo = r.shipTo;
+  }
+
+  const q = await mixedQuote({ deadline: owner.deadline, sendDate: body.sendDate, ...want, testMode: identity.testMode, shipTo });
+  if (!q.price.ok) {
+    const f = q.price;
+    return reply.code(400).send({ error: f.reason, mode: f.mode, min: f.min, max: f.max, step: f.step });
+  }
+  if (q.worst?.result === "block") {
+    return reply.code(409).send({ error: "print_cutoff", reason: q.worst.reason, mode: q.worst.mode, quote: q.view });
+  }
+
+  // Who / where, snapshotted now: later edits never change a paid order.
+  const ids = modes.map(() => crypto.randomUUID());
+  const built: NewOrderPart[] = [];
+  try {
+    for (const [i, mode] of modes.entries()) {
+      const orderId = ids[i];
+      const line = q.price.lines.find((l) => l.mode === mode)!;
+      const quote = q.parts.find((p) => p.mode === mode)?.quote ?? null;
+      const product = mode === "mail_to_guests" ? body.product : "print-5x7";
+      const artworkKey = (mode === "mail_to_guests" ? body.artworkKey : body.packArtworkKey)!;
+      const frontKey = owner.pdfKey(orderId, "front");
+      const backKey = mode === "mail_to_guests" ? owner.pdfKey(orderId, "back") : null;
+      await buildPrintFiles({ mode, product, artworkKey, message: owner.message, frontKey, backKey });
+      built.push({
+        orderId,
+        provider: sel.providers[mode]!,
+        mode,
+        product,
+        quantity: line.quantity,
+        priced: pricedFromLine(line, identity.testMode),
+        quote,
+        shipTo: mode === "ship_to_host" ? shipTo : null,
+        frontKey,
+        backKey,
+        artworkKey,
+      });
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg === "print_png_wrong_size" || msg === "print_png_invalid") return reply.code(400).send({ error: msg });
+    req.log.error({ err: msg }, "print pdf build failed");
+    return reply.code(500).send({ error: "artwork_failed" });
+  }
+
+  const [first, part] = built;
+  const done = await insertOrderAndCheckout(
+    {
+      ...first,
+      hostId: userId,
+      source: owner.source,
+      eventId: owner.eventId,
+      greetingId: owner.greetingId,
+      sendDate: body.sendDate,
+      backMessage: body.backMessage?.trim() || null,
+      testMode: identity.testMode,
+      items: first.mode === "mail_to_guests" ? owner.itemsFor(first.orderId, people) : [],
+      hostEmail: me.email,
+      productName: owner.productName(want.postcards, want.packCards),
+      returnUrl: (r) => owner.returnUrl(first.orderId, r),
+      part: part ?? null,
+    },
+    req.log,
+    reply,
+  );
+  return "checkoutUrl" in (done as object) ? { ...(done as object), quote: q.view } : done;
+}
+
+/** What one checkout buys, for the Stripe line and the receipt. */
+function mixedProductName(kind: "event" | "greeting", postcards: number, packCards: number): string {
+  const who = kind === "event" ? "your guests" : "your contacts";
+  const head = kind === "event" ? "RsvpVault printed cards" : "RsvpVault holiday cards";
+  const bits = [
+    ...(postcards ? [`${postcards} postcard${postcards === 1 ? "" : "s"} mailed to ${who}`] : []),
+    ...(packCards ? [`${packCards} cards shipped to you`] : []),
+  ];
+  return `${head}: ${bits.join(" + ")} (tax included)`;
 }
 
 /** What every "Order printed cards" form needs to know per mode. */
@@ -660,11 +1048,52 @@ export async function printRoutes(app: FastifyInstance) {
       },
     );
 
-    host.post("/events/:eventId/print/checkout", { schema: { params, body: checkoutBody } }, async (req, reply) => {
+    // Price of a mixed order: per person "Mail it" (postcards) + cards to hand out (packCards).
+    host.get("/events/:eventId/print/mixed-quote", { schema: { params, querystring: mixedQuoteQuery } }, async (req, reply) => {
       const { eventId } = req.params as { eventId: string };
-      const body = req.body as z.infer<typeof checkoutBody>;
+      const q = req.query as z.infer<typeof mixedQuoteQuery>;
       const event = await loadOwnedEvent(eventId, req.userId!, reply);
       if (!event) return;
+      const problem = sendDateProblem(q.sendDate, new Date());
+      if (problem) return reply.code(400).send({ error: problem });
+      const { testMode } = await hostIdentity(req.userId!);
+      const shipTo = q.packCards > 0 ? await hostShipTo(req.userId!) : null;
+      return (await mixedQuote({ deadline: { eventStart: event.startsAt }, sendDate: q.sendDate, postcards: q.postcards, packCards: q.packCards, testMode, shipTo })).view;
+    });
+
+    host.post("/events/:eventId/print/checkout", { schema: { params, body: z.union([checkoutBody, mixedCheckoutBody]) } }, async (req, reply) => {
+      const { eventId } = req.params as { eventId: string };
+      const event = await loadOwnedEvent(eventId, req.userId!, reply);
+      if (!event) return;
+      const raw = req.body as z.infer<typeof checkoutBody> | z.infer<typeof mixedCheckoutBody>;
+      if (raw.mode === "mixed") {
+        const back = `${env.WEB_ORIGIN}/dashboard/events/${eventId}?tab=invitation`;
+        return mixedCheckout(req, reply, raw, {
+          source: "event",
+          eventId,
+          greetingId: null,
+          prefix: `events/${eventId}`,
+          deadline: { eventStart: event.startsAt },
+          ready: (await readyGuests(eventId)).ready,
+          itemsFor: (orderId, people) => people.map((g) => ({ orderId, guestId: g.id, name: g.name, ...g.address })),
+          // One order per mode in flight: a second one would mail everyone twice.
+          busy: async (modes) => {
+            const [busy] = await db
+              .select({ id: printOrders.id })
+              .from(printOrders)
+              .where(and(eq(printOrders.eventId, eventId), inArray(printOrders.deliveryMode, [...modes]), inArray(printOrders.status, [...ORDER_STATUSES_OPEN])))
+              .limit(1);
+            return !!busy;
+          },
+          pdfKey: (orderId, side) => printPdfKey(eventId, orderId, side),
+          message:
+            raw.backMessage?.trim() ||
+            defaultBackMessage({ title: event.title, whenLine: whenLine(event), rsvpUrl: `${env.WEB_ORIGIN}/e/${event.slug}` }),
+          productName: (p, c) => mixedProductName("event", p, c),
+          returnUrl: (_orderId, r) => `${back}&print=${r}#print`,
+        });
+      }
+      const body = raw;
 
       const sel = await providerFor(req.userId!, body.mode);
       const gate = checkoutGate(sel, printStripeConfigured());
@@ -866,11 +1295,68 @@ export async function printRoutes(app: FastifyInstance) {
       },
     );
 
-    host.post("/greetings/:greetingId/print/checkout", { schema: { params: gParams, body: greetingCheckoutBody } }, async (req, reply) => {
+    // Price of a mixed holiday-card order (contacts set to "Mail it" + cards to hand out).
+    host.get(
+      "/greetings/:greetingId/print/mixed-quote",
+      { schema: { params: gParams, querystring: mixedQuoteQuery.extend({ arriveBy: z.string().max(10).optional() }) } },
+      async (req, reply) => {
+        const { greetingId } = req.params as { greetingId: string };
+        const q = req.query as z.infer<typeof mixedQuoteQuery> & { arriveBy?: string };
+        if (!(await loadOwnedGreeting(greetingId, req.userId!, reply))) return;
+        const problem = sendDateProblem(q.sendDate, new Date());
+        if (problem) return reply.code(400).send({ error: problem });
+        const arriveBy = arriveByDate(q.arriveBy);
+        if (arriveBy === "bad") return reply.code(400).send({ error: "bad_arrive_by" });
+        const { testMode } = await hostIdentity(req.userId!);
+        const shipTo = q.packCards > 0 ? await hostShipTo(req.userId!) : null;
+        return (await mixedQuote({ deadline: { arriveBy }, sendDate: q.sendDate, postcards: q.postcards, packCards: q.packCards, testMode, shipTo })).view;
+      },
+    );
+
+    host.post(
+      "/greetings/:greetingId/print/checkout",
+      { schema: { params: gParams, body: z.union([greetingCheckoutBody, greetingMixedCheckoutBody]) } },
+      async (req, reply) => {
       const { greetingId } = req.params as { greetingId: string };
-      const body = req.body as z.infer<typeof greetingCheckoutBody>;
       const greeting = await loadOwnedGreeting(greetingId, req.userId!, reply);
       if (!greeting) return;
+      const raw = req.body as z.infer<typeof greetingCheckoutBody> | z.infer<typeof greetingMixedCheckoutBody>;
+      if (raw.mode === "mixed") {
+        const arriveBy = arriveByDate(raw.arriveBy);
+        if (arriveBy === "bad") return reply.code(400).send({ error: "bad_arrive_by" });
+        const back = `${env.WEB_ORIGIN}/dashboard/greetings/${greetingId}/print`;
+        return mixedCheckout(req, reply, raw, {
+          source: "greeting",
+          eventId: null,
+          greetingId,
+          prefix: `greetings/${greetingId}`,
+          deadline: { arriveBy },
+          ready: splitContacts(await hostContacts(req.userId!)).ready,
+          itemsFor: (orderId, people) => contactOrderItems(orderId, people),
+          // The same card to the same person twice while the first is still on its way: refuse.
+          busy: async (_modes, mailIds) => {
+            if (mailIds.length === 0) return false;
+            const [dup] = await db
+              .select({ id: printOrderItems.id })
+              .from(printOrderItems)
+              .innerJoin(printOrders, eq(printOrders.id, printOrderItems.orderId))
+              .where(
+                and(
+                  eq(printOrders.greetingId, greetingId),
+                  inArray(printOrders.status, [...ORDER_STATUSES_OPEN]),
+                  inArray(printOrderItems.contactId, [...mailIds]),
+                ),
+              )
+              .limit(1);
+            return !!dup;
+          },
+          pdfKey: (orderId, side) => greetingPrintPdfKey(greetingId, orderId, side),
+          message: raw.backMessage?.trim() || greetingBackMessage(greeting),
+          productName: (p, c) => mixedProductName("greeting", p, c),
+          returnUrl: (orderId, r) => `${back}?print=${r}&order=${orderId}`,
+        });
+      }
+      const body = raw;
 
       const sel = await providerFor(req.userId!, body.mode);
       const gate = checkoutGate(sel, printStripeConfigured());
@@ -967,7 +1453,8 @@ export async function printRoutes(app: FastifyInstance) {
         reply,
       );
       return "checkoutUrl" in (done as object) ? { ...(done as object), quote: view } : done;
-    });
+      },
+    );
 
     const gOrderParams = z.object({ greetingId: z.string().uuid(), orderId: z.string().uuid() });
 

@@ -36,6 +36,11 @@ import { presignProviderDownload } from "../plugins/r2.js";
 //     (1, 4, 16, 64 min); a permanent error or the 5th attempt fails it with
 //     refund_needed, emails ops ("PRINT ORDER FAILED, REFUND NEEDED") and the host.
 //   - A `submitting` row older than 15 min (process died) goes back to `paid`.
+//   - Mixed orders (migration 0029): the postcards (Lob) and the cards to
+//     hand out (Gelato, a row with parent_order_id) are separate rows, paid
+//     together by one Stripe webhook. Each is claimed, sent, retried and
+//     failed on its own exactly as above (Lob at once, Gelato on the send
+//     date); the alert names the part that failed so ops refunds only it.
 //   - PRINT_US=off: the job still runs for admin business cards (which ignore
 //     PRINT_US) when they are configured, and then touches ONLY those orders
 //     (printJobScope). Other paid orders wait, as PRINTING.md says.
@@ -115,7 +120,8 @@ export async function runPrintOrdersTick(logFn: (msg: string) => void, now = new
         })
         .where(and(eq(printOrders.id, order.id), eq(printOrders.status, "submitting")));
       if (outcome.alert) {
-        logFn(`PRINT ORDER FAILED, REFUND NEEDED: order ${order.id} (${order.chargeCents} cents, ${order.stripePaymentIntentId ?? "no payment intent"}): ${message}`);
+        const part = order.parentOrderId ? ` (cards-to-hand-out part of mixed order ${order.parentOrderId})` : "";
+        logFn(`PRINT ORDER FAILED, REFUND NEEDED: order ${order.id}${part} (${order.chargeCents} cents, ${order.stripePaymentIntentId ?? "no payment intent"}): ${message}`);
         await alertAdmin(order, message, log);
         await notifyHost(order.id, "problem", log);
       } else {
