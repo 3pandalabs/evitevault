@@ -24,6 +24,10 @@ export type PublicEvent = {
   // The flattened card from the designer, when the host has saved one. Used as
   // the link-preview image; the page itself renders live HTML, not this.
   cardImageUrl: string | null;
+  // When true, the host's uploaded cover IS the finished invitation, so the
+  // link preview / download should use it unchanged instead of the generated
+  // card. Absent on an older API, treated as false.
+  shareOriginalImage?: boolean;
   /** The host's paid video invite, shown at the top of the page. Null when none. */
   videoInviteUrl?: string | null;
   /**
