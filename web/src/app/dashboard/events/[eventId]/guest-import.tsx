@@ -34,6 +34,7 @@ export function GuestImport({
   onGuestCap?: () => void;
 }) {
   const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
   const [fileName, setFileName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,22 +48,25 @@ export function GuestImport({
     const p = buildImport(text, existing.map((g) => g.email).filter((e): e is string => Boolean(e)));
     setFileName(f.name);
     setPreview(p);
+    setSelected(new Set(p.rows.map((_, i) => i))); // all checked by default
     if (p.rows.length === 0) setError("No guests found in that file. It needs a Name (or First/Last name) column, and optionally Email and Phone.");
   }
 
   async function confirm() {
-    if (!preview?.rows.length) return;
+    const chosen = preview ? preview.rows.filter((_, i) => selected.has(i)) : [];
+    if (!chosen.length) return;
     setBusy(true);
     try {
       let added = 0;
       let emailed = 0;
-      for (let i = 0; i < preview.rows.length; i += 500) {
-        const r = await addGuests(eventId, preview.rows.slice(i, i + 500));
+      for (let i = 0; i < chosen.length; i += 500) {
+        const r = await addGuests(eventId, chosen.slice(i, i + 500));
         added += r.added;
         emailed += r.emailed;
       }
       onImported(`Imported ${added} guest${added === 1 ? "" : "s"}, ${emailed} emailed so far.`);
       setPreview(null);
+      setSelected(new Set());
       if (input.current) input.current.value = "";
     } catch (err) {
       if (err instanceof ApiError && err.code === "guest_cap") {
@@ -75,6 +79,18 @@ export function GuestImport({
       setBusy(false);
     }
   }
+
+  const total = preview?.rows.length ?? 0;
+  const selectedCount = selected.size;
+  const allSelected = total > 0 && selectedCount === total;
+  const toggle = (i: number) =>
+    setSelected((cur) => {
+      const next = new Set(cur);
+      if (next.has(i)) next.delete(i);
+      else next.add(i);
+      return next;
+    });
+  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(preview?.rows.map((_, i) => i)));
 
   return (
     <ExtraPanel title="Import from a file" icon={FileUp} hue={EXTRA_HUE.import} description="A CSV from a spreadsheet or Google Contacts.">
@@ -90,20 +106,45 @@ export function GuestImport({
         <div className="mt-4 space-y-3">
           <p className="text-sm text-zinc-700">
             <strong>{preview.rows.length}</strong> guest{preview.rows.length === 1 ? "" : "s"} from {fileName}
-            {preview.skipped.length ? `, ${preview.skipped.length} skipped` : ""}.
+            {preview.skipped.length ? `, ${preview.skipped.length} skipped` : ""}. Untick anyone you don&apos;t want to add.
           </p>
           <div className="max-h-64 overflow-auto rounded-xl border border-zinc-200">
             <table className="w-full text-sm">
               <thead className="sticky top-0 bg-zinc-50 text-left text-xs text-zinc-500 uppercase">
                 <tr>
-                  <th className="px-3 py-2 font-medium">Name</th>
-                  <th className="px-3 py-2 font-medium">Email</th>
-                  <th className="hidden px-3 py-2 font-medium sm:table-cell">Phone</th>
+                  <th scope="col" className="w-10 px-3 py-2">
+                    <label className="flex min-h-11 cursor-pointer items-center justify-center">
+                      <input
+                        ref={(el) => {
+                          if (el) el.indeterminate = selectedCount > 0 && !allSelected;
+                        }}
+                        type="checkbox"
+                        className="size-4 accent-emerald-600"
+                        checked={allSelected}
+                        onChange={toggleAll}
+                        aria-label={allSelected ? "Clear all" : "Select all"}
+                      />
+                    </label>
+                  </th>
+                  <th scope="col" className="px-3 py-2 font-medium">Name</th>
+                  <th scope="col" className="px-3 py-2 font-medium">Email</th>
+                  <th scope="col" className="hidden px-3 py-2 font-medium sm:table-cell">Phone</th>
                 </tr>
               </thead>
               <tbody>
                 {preview.rows.slice(0, 200).map((r, i) => (
                   <tr key={i} className="border-t border-zinc-100">
+                    <td className="px-3 py-1.5">
+                      <label className="flex min-h-11 cursor-pointer items-center justify-center">
+                        <input
+                          type="checkbox"
+                          className="size-4 accent-emerald-600"
+                          checked={selected.has(i)}
+                          onChange={() => toggle(i)}
+                          aria-label={`Add ${r.name}`}
+                        />
+                      </label>
+                    </td>
                     <td className="max-w-[9rem] truncate px-3 py-1.5">{r.name}</td>
                     <td className="max-w-[10rem] truncate px-3 py-1.5 text-zinc-600">{r.email ?? "—"}</td>
                     <td className="hidden px-3 py-1.5 text-zinc-600 sm:table-cell">{r.phone ?? "—"}</td>
@@ -137,11 +178,11 @@ export function GuestImport({
             Guests with an email are sent their invitation, like adding them by hand. Past today&apos;s email limit, the rest go out automatically over the next days.
           </p>
           <div className="flex gap-2">
-            <Button size="sm" className="rounded-full" disabled={busy} onClick={confirm}>
+            <Button size="sm" className="rounded-full" disabled={busy || selectedCount === 0} onClick={confirm}>
               {busy ? <Loader2 className="size-4 animate-spin" /> : null}
-              Add {preview.rows.length} guest{preview.rows.length === 1 ? "" : "s"}
+              Add {selectedCount} guest{selectedCount === 1 ? "" : "s"}
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => setPreview(null)}>
+            <Button size="sm" variant="ghost" onClick={() => { setPreview(null); setSelected(new Set()); }}>
               Cancel
             </Button>
           </div>
