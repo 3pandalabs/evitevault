@@ -3,6 +3,7 @@ import Link from "next/link";
 import { AppSourceMarker } from "@/components/AppSourceMarker";
 import { FollowUs } from "@/components/FollowUs";
 import { PandaHelper } from "@/components/PandaHelper";
+import { VisitTracker } from "@/components/VisitTracker";
 import "./globals.css";
 import { SITE_URL } from "@/lib/site";
 
@@ -55,6 +56,7 @@ export default function RootLayout({
     <html lang="en">
       <body className="flex min-h-screen flex-col bg-slate-50 text-slate-900 antialiased">
         <AppSourceMarker />
+        <VisitTracker />
         <div className="flex-1">{children}</div>
         {/* On every page — landing, invitations and the dashboard — since this
             footer is the root layout's. Keeps the app's light background; it is
