@@ -19,9 +19,45 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const video = await fetchPublicPandaVideo(id);
   if (!video) return { title: "Video not found" };
 
+  const title = `A video greeting — ${CATEGORY_LABELS[video.category] ?? "RsvpVault"}`;
+  const description = "Wishes read aloud over a clip, made with RsvpVault.";
+  // The video has no stored thumbnail, so the preview image is the category's
+  // static panda poster (always present; "default" is the guaranteed fallback).
+  // Relative path → absolute via the root layout's metadataBase, which
+  // Facebook requires. og:video points at the clip itself so platforms that
+  // show inline video can; videoUrl is a presigned R2 URL on the same
+  // fetch-it-immediately bet as /e/[slug]'s card image.
+  const POSTER: Record<string, string> = {
+    wedding: "wedding",
+    baby: "baby-shower",
+    birthday: "birthday",
+    housewarming: "housewarming",
+    party: "party",
+    thanksgiving: "thanksgiving",
+    christmas: "holiday",
+    newyear: "holiday",
+    festival: "diwali",
+  };
+  const image = `/video-invites/pandas-${POSTER[video.category] ?? "default"}.jpg`;
+
   return {
-    title: `A video greeting — ${CATEGORY_LABELS[video.category] ?? "RsvpVault"}`,
-    description: "Wishes read aloud over a clip, made with RsvpVault.",
+    title,
+    description,
+    openGraph: {
+      type: "video.other",
+      siteName: "RsvpVault",
+      url: `/p/${id}`,
+      title,
+      description,
+      images: [image],
+      videos: video.videoUrl ? [{ url: video.videoUrl, type: "video/mp4" }] : undefined,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [image],
+    },
     // Unlisted by design: the id is the only credential, so it must never end
     // up in a search index — same rule as /e/[slug] and /g/[greetingId].
     robots: { index: false, follow: false },

@@ -19,9 +19,35 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const greeting = await fetchPublicGreeting(greetingId);
   if (!greeting) return { title: "Greeting not found" };
 
+  const description = greeting.hostDisplayName
+    ? `From ${greeting.hostDisplayName} — open your animated greeting.`
+    : "Open your animated greeting.";
+  // The host's uploaded photo is the only flattened image a greeting has (the
+  // card itself is drawn client-side, so there's nothing to hand a crawler);
+  // fall back to the site card. photoUrl is an absolute R2 URL; "/og.png"
+  // becomes absolute via the root layout's metadataBase. Same presigned-URL
+  // bet as /e/[slug]: Facebook fetches it within seconds of the first share.
+  const image = greeting.photoUrl ?? "/og.png";
+
   return {
     title: greeting.title,
-    description: greeting.hostDisplayName ? `From ${greeting.hostDisplayName}` : undefined,
+    description,
+    // So a greeting shared on Facebook/WhatsApp unfurls with a title, line and
+    // image instead of a bare link — the whole point of making it shareable.
+    openGraph: {
+      type: "website",
+      siteName: "RsvpVault",
+      url: `/g/${greetingId}`,
+      title: greeting.title,
+      description,
+      images: [image],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: greeting.title,
+      description,
+      images: [image],
+    },
     // A greeting is unlisted by design: the id is the only credential, so it
     // must never end up in a search index — same rule as /e/[slug].
     robots: { index: false, follow: false },
