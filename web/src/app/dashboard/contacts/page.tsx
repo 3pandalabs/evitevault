@@ -292,6 +292,7 @@ function ContactForm({
 /** CSV import: read in the browser (lib/guestImport, Google Contacts understood), previewed, then added. */
 function CsvImport({ onDone }: { onDone: (msg: string) => void }) {
   const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -302,14 +303,16 @@ function CsvImport({ onDone }: { onDone: (msg: string) => void }) {
     if (f.size > 2_000_000) return setError("That file is too big. Export just the contacts you want (under 2 MB).");
     const p = buildImport(await f.text());
     setPreview(p);
+    setSelected(new Set(p.rows.map((_, i) => i))); // all checked by default
     if (p.rows.length === 0) setError("No contacts found. The file needs a Name (or First/Last name) column; address columns are optional.");
   }
 
   async function confirm() {
-    if (!preview?.rows.length) return;
+    const chosen = preview ? preview.rows.filter((_, i) => selected.has(i)) : [];
+    if (!chosen.length) return;
     setBusy(true);
     try {
-      const all = importRowsToContacts(preview.rows);
+      const all = importRowsToContacts(chosen);
       const total = { added: 0, skipped: 0, overLimit: 0 };
       for (let i = 0; i < all.length; i += 500) {
         const r = await addContacts(all.slice(i, i + 500));
@@ -319,6 +322,7 @@ function CsvImport({ onDone }: { onDone: (msg: string) => void }) {
       }
       onDone(addedSummary(total));
       setPreview(null);
+      setSelected(new Set());
       if (input.current) input.current.value = "";
     } catch {
       setError("Couldn't import. Please try again.");
@@ -327,20 +331,81 @@ function CsvImport({ onDone }: { onDone: (msg: string) => void }) {
     }
   }
 
+  const found = preview?.rows.length ?? 0;
   const withAddress = preview?.rows.filter((r) => r.addressLine1).length ?? 0;
+  const selectedCount = selected.size;
+  const allSelected = found > 0 && selectedCount === found;
+  const toggle = (i: number) =>
+    setSelected((cur) => {
+      const next = new Set(cur);
+      if (next.has(i)) next.delete(i);
+      else next.add(i);
+      return next;
+    });
+  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(preview?.rows.map((_, i) => i)));
+
   return (
     <Panel title="Import a CSV" icon={FileUp} hue={KIND_HUE.greeting} description="From a spreadsheet, or Google Contacts (Export > Google CSV). Read in your browser, never uploaded as a file.">
       <input ref={input} type="file" accept=".csv,text/csv" aria-label="CSV file" className="block w-full text-sm" onChange={(e) => onFile(e.target.files?.[0])} />
       {preview && preview.rows.length ? (
         <div className="mt-3 space-y-2 text-sm">
           <p className="text-zinc-800">
-            {preview.rows.length} contact{preview.rows.length === 1 ? "" : "s"} found, {withAddress} with a complete US address
-            {preview.badAddress?.length ? ` (${preview.badAddress.length} address${preview.badAddress.length === 1 ? "" : "es"} incomplete, kept without it)` : ""}.
+            {found} contact{found === 1 ? "" : "s"} found, {withAddress} with a complete US address
+            {preview.badAddress?.length ? ` (${preview.badAddress.length} address${preview.badAddress.length === 1 ? "" : "es"} incomplete, kept without it)` : ""}. Untick anyone you don&apos;t want to add.
           </p>
-          <Button className={cn("min-h-11 rounded-full", H.solid)} disabled={busy} onClick={confirm}>
-            {busy ? <Loader2 className="size-4 animate-spin" /> : null}
-            Add them
-          </Button>
+          <div className="max-h-56 overflow-auto rounded-xl border border-zinc-200">
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 bg-zinc-50 text-left text-xs text-zinc-500 uppercase">
+                <tr>
+                  <th scope="col" className="w-10 px-3 py-2">
+                    <label className="flex min-h-11 cursor-pointer items-center justify-center">
+                      <input
+                        ref={(el) => {
+                          if (el) el.indeterminate = selectedCount > 0 && !allSelected;
+                        }}
+                        type="checkbox"
+                        className="size-4 accent-rose-600"
+                        checked={allSelected}
+                        onChange={toggleAll}
+                        aria-label={allSelected ? "Clear all" : "Select all"}
+                      />
+                    </label>
+                  </th>
+                  <th scope="col" className="px-3 py-2 font-medium">Name</th>
+                  <th scope="col" className="px-3 py-2 font-medium">Email</th>
+                </tr>
+              </thead>
+              <tbody>
+                {preview.rows.slice(0, 200).map((r, i) => (
+                  <tr key={i} className="border-t border-zinc-100">
+                    <td className="px-3 py-1.5">
+                      <label className="flex min-h-11 cursor-pointer items-center justify-center">
+                        <input
+                          type="checkbox"
+                          className="size-4 accent-rose-600"
+                          checked={selected.has(i)}
+                          onChange={() => toggle(i)}
+                          aria-label={`Add ${r.name}`}
+                        />
+                      </label>
+                    </td>
+                    <td className="max-w-[9rem] truncate px-3 py-1.5">{r.name}</td>
+                    <td className="max-w-[10rem] truncate px-3 py-1.5 text-zinc-600">{r.email ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {found > 200 ? <p className="text-xs text-zinc-500">Showing the first 200.</p> : null}
+          <div className="flex gap-2">
+            <Button className={cn("min-h-11 rounded-full", H.solid)} disabled={busy || selectedCount === 0} onClick={confirm}>
+              {busy ? <Loader2 className="size-4 animate-spin" /> : null}
+              Add {selectedCount} contact{selectedCount === 1 ? "" : "s"}
+            </Button>
+            <Button type="button" variant="outline" className="min-h-11 rounded-full" onClick={() => { setPreview(null); setSelected(new Set()); }}>
+              Cancel
+            </Button>
+          </div>
         </div>
       ) : null}
       {error ? <p className="mt-2 text-sm text-red-700">{error}</p> : null}
