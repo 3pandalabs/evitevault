@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Copy, Mail, MessageCircle, MessageSquare, Share2 } from "lucide-react";
+import { Check, Copy, Facebook, Mail, MessageCircle, MessageSquare, Share2 } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 
@@ -12,6 +12,14 @@ import { Button } from "@/components/ui/button";
 // seen, addressed to someone who never signed up, is exactly the profile that
 // lands in Promotions or spam. It also costs nothing, has no daily cap, and
 // needs no SPF/DKIM/DMARC work.
+
+// Facebook's sharer takes only the URL — it pulls the title, description and
+// image from that page's Open Graph tags (/e/[slug], /g/[greetingId] and
+// /p/[id] all set them), so a shared invitation or greeting unfurls with its
+// own card, not a bare link. Any custom text/quote param is ignored by FB.
+export function facebookShareUrl(url: string): string {
+  return `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`;
+}
 
 // wa.me wants digits only — no +, spaces, brackets or dashes.
 //
@@ -119,6 +127,16 @@ export function ShareButtons({
         >
           <MessageCircle className="size-4" />
           Share on WhatsApp
+        </Button>
+      </a>
+
+      {/* Facebook posts the link; its preview card is the page's OG metadata.
+          Deliberately the general share link only — never a guest's personal
+          token link, which anyone seeing the post could RSVP with. */}
+      <a href={facebookShareUrl(url)} target="_blank" rel="noopener noreferrer">
+        <Button type="button" variant="outline" size={size}>
+          <Facebook className="size-4" />
+          Facebook
         </Button>
       </a>
 
