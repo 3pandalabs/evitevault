@@ -134,6 +134,12 @@ export default function PrivacyPage() {
             a salted, one-way hash of the visitor&apos;s IP address and browser identifier. The IP address itself is not
             stored, and the hash cannot be turned back into it.
           </li>
+          <li>
+            <strong>Visit counts, in total only:</strong> we count visits to this site ourselves &mdash; the day, the
+            section of the site, the kind of place the visit came from (for example Facebook, WhatsApp, or a site that
+            links to us), the country and the type of device. We don&apos;t store your IP address, your browser details
+            or anything that identifies you, and we keep no record of any one visitor.
+          </li>
         </UL>
       </Section>
 
