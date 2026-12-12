@@ -365,9 +365,10 @@ haven't paid holds the mail:
 - **Lob** bills from prepaid **Lob Credits**. Our first live postcard sat on
   `lob_credits_funding_status: "funding_hold"` (and Lob emailed "Mail in
   Funding Hold") because the balance was empty. Keep auto-reload on
-  (dashboard.lob.com, Settings > Billing): **reload when the balance drops
-  below $75, add $150** (about 145 postcards at ~$1.03; one 60-card event
-  order is ~$62, so a single big order never empties it).
+  (dashboard.lob.com, Billing > Auto Pay, "Threshold"). Set 2026-12-13 to
+  **below $20, add $25** (Anil: start low); a 60-card event order is ~$62,
+  more than one refill, so its extra pieces wait for the next nightly refill.
+  Raise it (e.g. below $75, add $150) once orders grow.
 - **Gelato** charges each API order to the account's default payment method
   (Billing > Payment > Methods), in EUR unless a wallet in the order's
   currency has money ("We do not dispatch in case of insufficient balance").
