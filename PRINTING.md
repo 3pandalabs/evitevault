@@ -83,11 +83,16 @@ summary (postcards x price, packs x pack price, total), one Stripe Checkout
   can still send them the digital invitation / greeting, or leave them out
   completely (the page says so; renamed from "Digital only" 2026-12-12).
 - **Save for later** (2026-12-12): the host's choices (who is mailed, packs,
-  dates, back message, ship-to) are kept in that browser's localStorage
-  (`web/src/lib/printDraft.ts`, key `rv-print-draft:<event|greeting>:<id>`)
-  until they come back, press "Start over", or go to checkout. Device only,
-  nothing on the server. People added since are Mail it by default; past
-  dates move to today.
+  dates, back message, ship-to) are kept on the server, one `print_drafts`
+  row per host and page (migration 0030, `api/src/lib/print/drafts.ts`,
+  PUT/DELETE `.../print/draft`, read back as `draft` in the print info), so
+  they work on any device, until the host presses "Start over" or goes to
+  checkout. The API stores an opaque object (max 32 KB); only
+  `web/src/lib/printDraft.ts` reads it. People added since are Mail it by
+  default; past dates move to today. Deleted with the event, greeting or account.
+- **Addresses on the list:** each mailable person shows the full address the
+  postcard goes to under their name, with "Edit address" (the same inline
+  form; saving sets them to Mail it).
 - **Inline addresses:** a missing or undeliverable address is added on the
   print page, one person at a time: events through the host guest PATCH
   (`/events/:id/guests/:guestId`), greetings by updating the contact (PATCH

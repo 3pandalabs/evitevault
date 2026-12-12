@@ -24,9 +24,11 @@ import {
   type PrintProductId,
   type Template,
   type UnmailablePerson,
+  deletePrintDraftRemote,
+  savePrintDraftRemote,
 } from "@/lib/api/host";
 import { useInAndroidApp } from "@/lib/appPayments";
-import { printDraftKey, loadPrintDraft, savePrintDraft, clearPrintDraft, restoreMailIt, type PrintDraft, type PrintShipTo } from "@/lib/printDraft";
+import { parsePrintDraft, restoreMailIt, type PrintDraft, type PrintShipTo } from "@/lib/printDraft";
 import { ensureCardFonts, loadImage, loadQrCode, rasterizeSvg } from "@/lib/card/assets";
 import { renderPrintPng } from "@/lib/card/print";
 import { artRasterSize, type CardInput } from "@/lib/card/render";
@@ -118,10 +120,9 @@ export function PrintOrderCard({ event, isOwner }: { event: EventRow; isOwner: b
 function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: PrintInfo; onChanged: () => void }) {
   const mailAvailable = info.modes.mail_to_guests.available;
   const shipAvailable = info.modes.ship_to_host.available;
-  // "Save for later": choices kept in this browser (lib/printDraft.ts).
-  const draftKey = printDraftKey("event", event.id);
+  // "Save for later": choices kept on the server, any device (lib/printDraft.ts).
   const readyIds = info.guests.ready.map((p) => p.id);
-  const [draft] = useState(() => loadPrintDraft(draftKey, info.today));
+  const [draft] = useState(() => parsePrintDraft(info.draft, info.today));
   const [savedAt, setSavedAt] = useState<string | null>(draft?.savedAt ?? null);
   const [restored, setRestored] = useState(!!draft);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -194,7 +195,7 @@ function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: Pri
     !!card.input &&
     (packCards === 0 || (quantity >= shipMin && quantity % shipStep === 0));
 
-  function saveForLater() {
+  async function saveForLater() {
     const d: PrintDraft = {
       v: 1,
       savedAt: new Date().toISOString(),
@@ -208,14 +209,17 @@ function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: Pri
       orientation,
       ship,
     };
-    const ok = savePrintDraft(draftKey, d);
+    const ok = await savePrintDraftRemote("event", event.id, d).then(
+      () => true,
+      () => false,
+    );
     setSaveFailed(!ok);
     setRestored(false);
     setSavedAt(ok ? d.savedAt : null);
   }
 
   function startOver() {
-    clearPrintDraft(draftKey);
+    void deletePrintDraftRemote("event", event.id).catch(() => {});
     setSavedAt(null);
     setRestored(false);
     setSaveFailed(false);
@@ -246,7 +250,7 @@ function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: Pri
         packCards,
         shipTo: packCards ? { ...ship, addressLine2: ship.addressLine2 || null } : null,
       });
-      clearPrintDraft(draftKey);
+      await deletePrintDraftRemote("event", event.id).catch(() => {});
       window.location.assign(checkoutUrl);
     } catch (err) {
       const code = err instanceof ApiError ? err.code : "";

@@ -1173,3 +1173,26 @@ export const printOrderItems = pgTable(
 );
 
 export type PrintOrderItem = typeof printOrderItems.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Print "Save for later" (migration 0030, lib/print/drafts.ts): the host's
+// unfinished choices on an event's or a greeting's print page, one row per
+// host and page, so they can pick it up on any device. Opaque JSON for the
+// web (validated there and size-capped here); deleted with the event or
+// greeting, and with the account.
+export const printDrafts = pgTable(
+  "print_drafts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    hostId: uuid("host_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // "event:<id>" or "greeting:<id>".
+    target: text("target").notNull(),
+    eventId: uuid("event_id").references(() => events.id, { onDelete: "cascade" }),
+    greetingId: uuid("greeting_id").references(() => greetings.id, { onDelete: "cascade" }),
+    data: jsonb("data").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("uq_print_drafts_host_target").on(t.hostId, t.target)],
+);

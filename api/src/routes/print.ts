@@ -22,6 +22,7 @@ import { env } from "../env.js";
 import { loadOwnedEvent, loadOwnedGreeting } from "../lib/ownership.js";
 import { contactOrderItems, splitContacts } from "../lib/print/contacts.js";
 import { normalizeUsAddress } from "../lib/print/address.js";
+import { loadDraft } from "../lib/print/drafts.js";
 import { gelatoProvider, lobProvider, printVisible, providerFor, providerByName, providersFor } from "../lib/print/access.js";
 import {
   cancelPlan,
@@ -180,6 +181,11 @@ function whenLine(event: Event): string {
   } catch {
     return event.startsAt.toUTCString();
   }
+}
+
+/** The full mailing address shown under each person on the print page (host-only route). */
+function readyAddress(a: { line1: string; line2: string | null; city: string; region: string; postalCode: string }) {
+  return { addressLine1: a.line1, addressLine2: a.line2, city: a.city, region: a.region, postalCode: a.postalCode };
 }
 
 async function readyGuests(eventId: string) {
@@ -967,12 +973,13 @@ export async function printRoutes(app: FastifyInstance) {
         today: isoDay(new Date()),
         modes,
         guests: {
-          ready: split.ready.map((g) => ({ id: g.id, name: g.name, city: g.address.city, region: g.address.region, verified: g.verified })),
+          ready: split.ready.map((g) => ({ id: g.id, name: g.name, city: g.address.city, region: g.address.region, address: readyAddress(g.address), verified: g.verified })),
           missing: split.missing,
           undeliverable: split.undeliverable,
         },
         hostAddress: await hostShipTo(req.userId!),
         defaultBackMessage: defaultBackMessage({ title: event.title, whenLine: whenLine(event), rsvpUrl: `${env.WEB_ORIGIN}/e/${event.slug}` }),
+        draft: await loadDraft(req.userId!, { kind: "event", eventId }),
         orders: await ordersFor({ eventId }),
       };
     });
@@ -1241,12 +1248,13 @@ export async function printRoutes(app: FastifyInstance) {
         season: holidaySeason(new Date()),
         modes: await modesFor(req.userId!),
         contacts: {
-          ready: split.ready.map((c) => ({ id: c.id, name: c.name, city: c.address.city, region: c.address.region, verified: c.verified })),
+          ready: split.ready.map((c) => ({ id: c.id, name: c.name, city: c.address.city, region: c.address.region, address: readyAddress(c.address), verified: c.verified })),
           missing: split.missing,
           undeliverable: split.undeliverable,
         },
         hostAddress: await hostShipTo(req.userId!),
         defaultBackMessage: greetingBackMessage(greeting),
+        draft: await loadDraft(req.userId!, { kind: "greeting", greetingId }),
         orders: await ordersFor({ greetingId }),
       };
     });

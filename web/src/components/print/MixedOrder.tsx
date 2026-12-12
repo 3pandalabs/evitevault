@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/browser";
-import type { MixedPrintQuote, PrintPackView, UnmailablePerson } from "@/lib/api/host";
+import type { MixedPrintQuote, PrintPackView, StoredPrintAddress, UnmailablePerson } from "@/lib/api/host";
 import { ADDRESS_PROBLEM_TEXT, type AddressProblem } from "@/lib/mailingAddress";
 import {
   CHECKOUT_ERROR_TEXT,
@@ -35,7 +35,14 @@ import { cn } from "@/lib/utils";
 
 type Hue = { solid: string; pill: string };
 
-export type ReadyPerson = { id: string; name: string; city: string; region: string };
+export type ReadyPerson = { id: string; name: string; city: string; region: string; address?: StoredPrintAddress };
+
+/** "12 Oak St, Apt 4, Austin, TX 78701": where the postcard goes, shown under the name. */
+export function addressLine(p: ReadyPerson): string {
+  const a = p.address;
+  if (!a?.addressLine1) return `${p.city}, ${p.region}`;
+  return [a.addressLine1, a.addressLine2, a.city, `${a.region ?? ""} ${a.postalCode ?? ""}`.trim()].filter(Boolean).join(", ");
+}
 
 export type AddressFields = {
   addressLine1: string;
@@ -172,9 +179,10 @@ function InlineAddressForm({
 }
 
 /**
- * Each person: "Mail it" or "Don't mail". Mail it is the default for anyone
- * with a complete, deliverable address; the others are not mailed until an
- * address is added (inline, one person at a time).
+ * Each person: "Mail it" or "Don't mail", with the address the postcard goes
+ * to under the name and "Edit address" (inline, one person at a time). Mail
+ * it is the default for anyone with a complete, deliverable address; the
+ * others are not mailed until an address is added.
  */
 export function PeopleChooser({
   audience,
@@ -211,7 +219,7 @@ export function PeopleChooser({
   const [added, setAdded] = useState<string[]>([]);
   const q = query.trim().toLowerCase();
   const match = (s: string) => !q || s.toLowerCase().includes(q);
-  const shownReady = ready.filter((p) => match(`${p.name} ${p.city} ${p.region}`));
+  const shownReady = ready.filter((p) => match(`${p.name} ${addressLine(p)}`));
   const unmailable = useMemo(
     () => [
       ...missing.map((p) => ({ ...p, why: "No mailing address yet" })),
@@ -259,11 +267,13 @@ export function PeopleChooser({
           {shownReady.map((p) => {
             const on = mailIt.has(p.id);
             return (
-              <li key={p.id} className="flex flex-wrap items-center justify-between gap-2">
-                <span className="min-w-0 truncate">
-                  {p.name} <span className="text-zinc-500">({p.city}, {p.region})</span>
-                </span>
-                <span className="flex gap-1" role="group" aria-label={`How ${p.name} gets it`}>
+              <li key={p.id}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="min-w-0">
+                    <span className="block truncate">{p.name}</span>
+                    <span className="block text-xs break-words text-zinc-600">{addressLine(p)}</span>
+                  </span>
+                  <span className="flex flex-wrap items-center gap-1" role="group" aria-label={`How ${p.name} gets it`}>
                   {(["mail", "digital"] as const).map((c) => (
                     <button
                       key={c}
@@ -280,7 +290,26 @@ export function PeopleChooser({
                       {c === "mail" ? "Mail it" : "Don't mail"}
                     </button>
                   ))}
-                </span>
+                  {editing !== p.id ? (
+                    <Button type="button" variant="ghost" className="min-h-11 rounded-full text-xs" onClick={() => setEditing(p.id)} aria-label={`Edit ${p.name}'s address`}>
+                      Edit address
+                    </Button>
+                  ) : null}
+                  </span>
+                </div>
+                {editing === p.id ? (
+                  <InlineAddressForm
+                    key={p.id}
+                    person={{ id: p.id, name: p.name, address: p.address }}
+                    withName={false}
+                    hue={hue}
+                    onCancel={() => setEditing(null)}
+                    onSave={async (a) => {
+                      await onSaveAddress({ id: p.id, name: p.name, address: p.address }, a);
+                      setEditing(null);
+                    }}
+                  />
+                ) : null}
               </li>
             );
           })}
@@ -486,7 +515,7 @@ export function PackLine({ pack }: { pack: PrintPackView }) {
 
 export { EMPTY_ADDRESS };
 
-/** "Save for later": the choices stay in this browser until the host comes back, orders, or starts over. */
+/** "Save for later": the choices are kept on the server until the host comes back (any device), orders, or starts over. */
 export function SaveForLater({
   savedAt,
   restored,
@@ -497,7 +526,7 @@ export function SaveForLater({
   savedAt: string | null;
   /** The form opened with choices saved earlier. */
   restored: boolean;
-  /** The browser refused to save (private mode, storage full). */
+  /** The save failed (offline, server error). */
   failed: boolean;
   onSave: () => void;
   onStartOver: () => void;
@@ -518,14 +547,14 @@ export function SaveForLater({
       </div>
       {failed ? (
         <p className="text-amber-900" role="status">
-          This browser wouldn&apos;t save your choices (private browsing?).
+          Couldn&apos;t save your choices. Please try again.
         </p>
       ) : savedAt ? (
         <p className="text-emerald-800" role="status">
-          {restored ? `Picked up where you left off (saved ${when}).` : `Saved ${when}. Come back any time: your choices will be here.`}
+          {restored ? `Picked up where you left off (saved ${when}).` : `Saved ${when}. Pick it up any time, on any device.`}
         </p>
       ) : null}
-      <p className="text-xs text-zinc-600">Saved on this device only. Nothing is ordered or charged until you pay.</p>
+      <p className="text-xs text-zinc-600">Nothing is ordered or charged until you pay.</p>
     </div>
   );
 }

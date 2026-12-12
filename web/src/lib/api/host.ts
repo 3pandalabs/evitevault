@@ -1158,13 +1158,15 @@ export type PrintInfo = {
     { available: boolean; reason: string | null; products: PrintProductId[]; unitCents: number; minCards: number; cardStep?: number; cutoffDays: number }
   >;
   guests: {
-    ready: { id: string; name: string; city: string; region: string; verified: boolean }[];
+    ready: { id: string; name: string; city: string; region: string; address?: StoredPrintAddress; verified: boolean }[];
     missing: UnmailablePerson[];
     undeliverable: UnmailablePerson[];
   };
   hostAddress: PrintAddress | null;
   defaultBackMessage: string;
   orders: PrintOrderView[];
+  /** "Save for later" (lib/printDraft.ts parses it); null when none. */
+  draft?: unknown;
 };
 
 export type PrintQuote = {
@@ -1342,6 +1344,13 @@ export async function getPrintSeason(): Promise<{ today: string; season: Holiday
     throw err;
   }
 }
+
+/** "Save for later" on a print page: kept on the server, so it works on any device. */
+export const savePrintDraftRemote = (kind: "event" | "greeting", id: string, draft: object) =>
+  hostFetch<{ ok: true }>(`/${kind === "event" ? "events" : "greetings"}/${id}/print/draft`, { method: "PUT", body: JSON.stringify({ draft }) });
+
+export const deletePrintDraftRemote = (kind: "event" | "greeting", id: string) =>
+  hostFetch<void>(`/${kind === "event" ? "events" : "greetings"}/${id}/print/draft`, { method: "DELETE" });
 
 /** Null when printing is off for this account (or the greeting isn't theirs). */
 export async function getGreetingPrintInfo(greetingId: string): Promise<GreetingPrintInfo | null> {
