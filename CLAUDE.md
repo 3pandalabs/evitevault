@@ -716,6 +716,17 @@ Admins design and order 3PandaLabs' own printed business cards
 when `GELATO_PRODUCT_UID_BUSINESS_CARD` is set. Same pipeline as printed
 cards (`print_orders.source = business_card`). See PRINTING.md "Business cards".
 
+## Marketing stats (2026-12-13, migration 0031)
+
+Admin "Marketing" card (`GET /admin/marketing`): real sign-ups by first-touch
+`utm_source/medium/campaign` (web `lib/attribution.ts` keeps the first tagged
+visit 30 days in localStorage via `AppSourceMarker`, sent with
+`POST /auth/register`; API `lib/attribution.ts` cleans to `[a-z0-9._-]`, max
+64, into `users.signup_*`), plus Meta ads per campaign (`lib/metaAds.ts`,
+read-only Marketing API insights) when `META_AD_ACCOUNT_ID` (RsvpVault Ads =
+3124496937948848) and `META_ADS_ACCESS_TOKEN` (system user, `ads_read`) are
+set. Tag every ad/post link with `utm_source`.
+
 ## Quick share + ready-made wishes (2026-12-04)
 
 Minimum-effort greetings for WhatsApp. **Signed-in only** (Anil's call).

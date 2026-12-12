@@ -15,6 +15,7 @@ import { Input, Label } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { WordmarkName, WordmarkTag } from "@/components/Wordmark";
 import { geistSans } from "@/lib/fonts";
+import { storedUtm } from "@/lib/attribution";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -44,6 +45,7 @@ export default function LoginPage() {
                 email,
                 password,
                 displayName,
+                ...storedUtm(),
                 ...(turnstileToken ? { "cf-turnstile-response": turnstileToken } : {}),
               },
         ),

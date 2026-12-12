@@ -7,6 +7,8 @@ import { requireRealAdmin } from "../lib/testMode/index.js";
 import { mayMarkInternal, mayMarkTest } from "../lib/testMode/policy.js";
 import { BILLABLE_PRINT_STATUSES, orderMarginCents, printCountry, printOrderLabel, summarizeHoliday, summarizePrint } from "../lib/print/report.js";
 import { printFundingReport } from "../lib/print/funding.js";
+import { metaAdsReport } from "../lib/metaAds.js";
+import { costPerSignupCents, META_SOURCES } from "../lib/metaAdsPolicy.js";
 
 // The admin area behind /dashboard/admin. Every route re-reads the caller's
 // role from the DATABASE (requireRealAdmin) and refuses sessions inside a test
@@ -121,6 +123,35 @@ export async function adminRoutes(app: FastifyInstance) {
           (select coalesce(sum(platform_fee_cents), 0) from gifts where not test_mode and status = 'paid')::int as gift_platform_fee_cents
       `);
       return r.rows[0];
+    });
+
+    // --- marketing ------------------------------------------------------------------
+    // Real sign-ups by first-touch utm source (lib/attribution.ts) and, when
+    // configured, Meta ads spend/results (lib/metaAds.ts), with cost per
+    // sign-up from Facebook/Instagram.
+    admin.get("/admin/marketing", async () => {
+      const rows = await db.execute<{ source: string | null; medium: string | null; campaign: string | null; total: number; last7: number; last30: number }>(sql`
+        select u.signup_source as source, u.signup_medium as medium, u.signup_campaign as campaign,
+          count(*)::int as total,
+          count(*) filter (where u.created_at > now() - interval '7 days')::int as last7,
+          count(*) filter (where u.created_at > now() - interval '30 days')::int as last30
+        from users u
+        where ${REAL_HOST}
+        group by 1, 2, 3
+        order by total desc
+        limit 50
+      `);
+      const sources = rows.rows;
+      const meta = await metaAdsReport();
+      const metaSignups = sources.filter((r) => r.source && (META_SOURCES as readonly string[]).includes(r.source)).reduce((n, r) => n + r.total, 0);
+      const metaSpend = meta.configured ? meta.campaigns.reduce((n, c) => n + c.spendCents, 0) : 0;
+      return {
+        sources,
+        meta,
+        metaSignups,
+        metaSpendCents: metaSpend,
+        costPerMetaSignupCents: meta.configured ? costPerSignupCents(metaSpend, metaSignups) : null,
+      };
     });
 
     // --- printer accounts -----------------------------------------------------------
