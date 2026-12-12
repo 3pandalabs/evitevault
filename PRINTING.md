@@ -82,6 +82,12 @@ summary (postcards x price, packs x pack price, total), one Stripe Checkout
   just means no postcard: this page never sends anything digital, so the host
   can still send them the digital invitation / greeting, or leave them out
   completely (the page says so; renamed from "Digital only" 2026-12-12).
+- **Save for later** (2026-12-12): the host's choices (who is mailed, packs,
+  dates, back message, ship-to) are kept in that browser's localStorage
+  (`web/src/lib/printDraft.ts`, key `rv-print-draft:<event|greeting>:<id>`)
+  until they come back, press "Start over", or go to checkout. Device only,
+  nothing on the server. People added since are Mail it by default; past
+  dates move to today.
 - **Inline addresses:** a missing or undeliverable address is added on the
   print page, one person at a time: events through the host guest PATCH
   (`/events/:id/guests/:guestId`), greetings by updating the contact (PATCH

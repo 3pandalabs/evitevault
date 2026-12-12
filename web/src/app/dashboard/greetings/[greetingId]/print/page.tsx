@@ -8,7 +8,7 @@ import { PrintPreview } from "@/components/print/PrintPreview";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/browser";
-import { HandOutPacks, PackLine, PeopleChooser, PriceSummary, type AddressFields } from "@/components/print/MixedOrder";
+import { HandOutPacks, PackLine, PeopleChooser, PriceSummary, SaveForLater, type AddressFields } from "@/components/print/MixedOrder";
 import {
   addContacts,
   cancelGreetingPrintOrder,
@@ -28,6 +28,7 @@ import {
   type UnmailablePerson,
 } from "@/lib/api/host";
 import { useInAndroidApp } from "@/lib/appPayments";
+import { printDraftKey, loadPrintDraft, savePrintDraft, clearPrintDraft, restoreMailIt, type PrintDraft, type PrintShipTo } from "@/lib/printDraft";
 import { ensureCardFonts, loadImage, rasterizeSvg } from "@/lib/card/assets";
 import { renderPrintPng } from "@/lib/card/print";
 import { artRasterSize, type CardInput } from "@/lib/card/render";
@@ -168,16 +169,23 @@ function GreetingPrint() {
 function OrderForm({ greeting, info, onChanged }: { greeting: GreetingSummary; info: GreetingPrintInfo; onChanged: () => void }) {
   const mailAvailable = info.modes.mail_to_guests.available;
   const shipAvailable = info.modes.ship_to_host.available;
-  const [orientation, setOrientation] = useState<"print-6x9" | "print-6x9-landscape">("print-6x9");
-  const [sendDate, setSendDate] = useState(info.today);
-  const [arriveBy, setArriveBy] = useState("");
+  // "Save for later": choices kept in this browser (lib/printDraft.ts).
+  const draftKey = printDraftKey("greeting", greeting.id);
+  const readyIds = info.contacts.ready.map((p) => p.id);
+  const [draft] = useState(() => loadPrintDraft(draftKey, info.today));
+  const [savedAt, setSavedAt] = useState<string | null>(draft?.savedAt ?? null);
+  const [restored, setRestored] = useState(!!draft);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [orientation, setOrientation] = useState<"print-6x9" | "print-6x9-landscape">(draft?.orientation ?? "print-6x9");
+  const [sendDate, setSendDate] = useState(draft?.sendDate ?? info.today);
+  const [arriveBy, setArriveBy] = useState(draft?.arriveBy ?? "");
   const shipMin = info.modes.ship_to_host.minCards;
   const shipStep = info.modes.ship_to_host.cardStep ?? 10;
-  const [packOn, setPackOn] = useState(!mailAvailable && shipAvailable);
-  const [qtyText, setQtyText] = useState(String(snapCardCount(10, shipMin, shipStep)));
+  const [packOn, setPackOn] = useState(draft ? draft.packOn : !mailAvailable && shipAvailable);
+  const [qtyText, setQtyText] = useState(draft?.qtyText ?? String(snapCardCount(10, shipMin, shipStep)));
   const quantity = snapCardCount(Number(qtyText), shipMin, shipStep);
-  const [backMessage, setBackMessage] = useState(info.defaultBackMessage);
-  const [ship, setShip] = useState({
+  const [backMessage, setBackMessage] = useState(draft?.backMessage ?? info.defaultBackMessage);
+  const defaultShip = (): PrintShipTo => ({
     name: info.hostAddress?.name ?? "",
     addressLine1: info.hostAddress?.line1 ?? "",
     addressLine2: info.hostAddress?.line2 ?? "",
@@ -185,8 +193,9 @@ function OrderForm({ greeting, info, onChanged }: { greeting: GreetingSummary; i
     region: info.hostAddress?.region ?? "",
     postalCode: info.hostAddress?.postalCode ?? "",
   });
+  const [ship, setShip] = useState<PrintShipTo>(() => draft?.ship ?? defaultShip());
   // Per contact: "Mail it" (every contact with an address, to start with) or "Don't mail".
-  const [mailIt, setMailIt] = useState<Set<string>>(() => defaultMailChoice(info.contacts.ready.map((c) => c.id), mailAvailable));
+  const [mailIt, setMailIt] = useState<Set<string>>(() => (draft ? restoreMailIt(draft, readyIds, mailAvailable) : defaultMailChoice(readyIds, mailAvailable)));
   const mailed = mailedPeople(info.contacts.ready, mailIt);
   const postcards = mailAvailable ? mailed.length : 0;
   const packCards = packOn && shipAvailable ? quantity : 0;
@@ -233,6 +242,41 @@ function OrderForm({ greeting, info, onChanged }: { greeting: GreetingSummary; i
     !!card.input &&
     (packCards === 0 || (quantity >= shipMin && quantity % shipStep === 0));
 
+  function saveForLater() {
+    const d: PrintDraft = {
+      v: 1,
+      savedAt: new Date().toISOString(),
+      mailIt: [...mailIt],
+      known: readyIds,
+      packOn,
+      qtyText,
+      backMessage,
+      sendDate,
+      arriveBy: arriveBy,
+      orientation,
+      ship,
+    };
+    const ok = savePrintDraft(draftKey, d);
+    setSaveFailed(!ok);
+    setRestored(false);
+    setSavedAt(ok ? d.savedAt : null);
+  }
+
+  function startOver() {
+    clearPrintDraft(draftKey);
+    setSavedAt(null);
+    setRestored(false);
+    setSaveFailed(false);
+    setOrientation("print-6x9");
+    setSendDate(info.today);
+    setArriveBy("");
+    setMailIt(defaultMailChoice(readyIds, mailAvailable));
+    setPackOn(!mailAvailable && shipAvailable);
+    setQtyText(String(snapCardCount(10, shipMin, shipStep)));
+    setBackMessage(info.defaultBackMessage);
+    setShip(defaultShip());
+  }
+
   async function order() {
     if (!card.input) return;
     setBusy(true);
@@ -251,6 +295,7 @@ function OrderForm({ greeting, info, onChanged }: { greeting: GreetingSummary; i
         packCards,
         shipTo: packCards ? { ...ship, addressLine2: ship.addressLine2 || null } : null,
       });
+      clearPrintDraft(draftKey);
       window.location.assign(checkoutUrl);
     } catch (err) {
       const code = err instanceof ApiError ? err.code : "";
@@ -414,6 +459,7 @@ function OrderForm({ greeting, info, onChanged }: { greeting: GreetingSummary; i
           {card.error ? <p className="text-sm text-amber-800">{card.error}</p> : null}
           {error ? <p className="text-sm text-red-700">{error}</p> : null}
           <p className="text-xs text-zinc-600">One payment by card on the next page (Stripe). Nothing is printed until the payment goes through. US addresses only.</p>
+          <SaveForLater savedAt={savedAt} restored={restored} failed={saveFailed} onSave={saveForLater} onStartOver={startOver} />
         </div>
       </div>
     </div>

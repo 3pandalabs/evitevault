@@ -7,7 +7,7 @@ import { PrintPreview } from "@/components/print/PrintPreview";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/browser";
-import { HandOutPacks, PackLine, PeopleChooser, PriceSummary, type AddressFields } from "@/components/print/MixedOrder";
+import { HandOutPacks, PackLine, PeopleChooser, PriceSummary, SaveForLater, type AddressFields } from "@/components/print/MixedOrder";
 import {
   cancelPrintOrder,
   getMixedPrintQuote,
@@ -26,6 +26,7 @@ import {
   type UnmailablePerson,
 } from "@/lib/api/host";
 import { useInAndroidApp } from "@/lib/appPayments";
+import { printDraftKey, loadPrintDraft, savePrintDraft, clearPrintDraft, restoreMailIt, type PrintDraft, type PrintShipTo } from "@/lib/printDraft";
 import { ensureCardFonts, loadImage, loadQrCode, rasterizeSvg } from "@/lib/card/assets";
 import { renderPrintPng } from "@/lib/card/print";
 import { artRasterSize, type CardInput } from "@/lib/card/render";
@@ -117,18 +118,25 @@ export function PrintOrderCard({ event, isOwner }: { event: EventRow; isOwner: b
 function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: PrintInfo; onChanged: () => void }) {
   const mailAvailable = info.modes.mail_to_guests.available;
   const shipAvailable = info.modes.ship_to_host.available;
-  const [orientation, setOrientation] = useState<"print-6x9" | "print-6x9-landscape">("print-6x9");
-  const [sendDate, setSendDate] = useState(info.today);
+  // "Save for later": choices kept in this browser (lib/printDraft.ts).
+  const draftKey = printDraftKey("event", event.id);
+  const readyIds = info.guests.ready.map((p) => p.id);
+  const [draft] = useState(() => loadPrintDraft(draftKey, info.today));
+  const [savedAt, setSavedAt] = useState<string | null>(draft?.savedAt ?? null);
+  const [restored, setRestored] = useState(!!draft);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [orientation, setOrientation] = useState<"print-6x9" | "print-6x9-landscape">(draft?.orientation ?? "print-6x9");
+  const [sendDate, setSendDate] = useState(draft?.sendDate ?? info.today);
   const shipMin = info.modes.ship_to_host.minCards;
   const shipStep = info.modes.ship_to_host.cardStep ?? 10;
   // Per guest: "Mail it" (default with a complete, deliverable address) or "Don't mail".
-  const [mailIt, setMailIt] = useState<Set<string>>(() => defaultMailChoice(info.guests.ready.map((g) => g.id), mailAvailable));
+  const [mailIt, setMailIt] = useState<Set<string>>(() => (draft ? restoreMailIt(draft, readyIds, mailAvailable) : defaultMailChoice(readyIds, mailAvailable)));
   // Cards to hand out myself (packs of 10, shipped to the host), in the same order.
-  const [packOn, setPackOn] = useState(!mailAvailable && shipAvailable);
-  const [qtyText, setQtyText] = useState(String(snapCardCount(10, shipMin, shipStep)));
+  const [packOn, setPackOn] = useState(draft ? draft.packOn : !mailAvailable && shipAvailable);
+  const [qtyText, setQtyText] = useState(draft?.qtyText ?? String(snapCardCount(10, shipMin, shipStep)));
   const quantity = snapCardCount(Number(qtyText), shipMin, shipStep);
-  const [backMessage, setBackMessage] = useState(info.defaultBackMessage);
-  const [ship, setShip] = useState({
+  const [backMessage, setBackMessage] = useState(draft?.backMessage ?? info.defaultBackMessage);
+  const defaultShip = (): PrintShipTo => ({
     name: info.hostAddress?.name ?? "",
     addressLine1: info.hostAddress?.line1 ?? "",
     addressLine2: info.hostAddress?.line2 ?? "",
@@ -136,6 +144,7 @@ function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: Pri
     region: info.hostAddress?.region ?? "",
     postalCode: info.hostAddress?.postalCode ?? "",
   });
+  const [ship, setShip] = useState<PrintShipTo>(() => draft?.ship ?? defaultShip());
   const [rawQuote, setQuote] = useState<MixedPrintQuote | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [busy, setBusy] = useState<null | "order" | "verify">(null);
@@ -185,6 +194,40 @@ function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: Pri
     !!card.input &&
     (packCards === 0 || (quantity >= shipMin && quantity % shipStep === 0));
 
+  function saveForLater() {
+    const d: PrintDraft = {
+      v: 1,
+      savedAt: new Date().toISOString(),
+      mailIt: [...mailIt],
+      known: readyIds,
+      packOn,
+      qtyText,
+      backMessage,
+      sendDate,
+      arriveBy: "",
+      orientation,
+      ship,
+    };
+    const ok = savePrintDraft(draftKey, d);
+    setSaveFailed(!ok);
+    setRestored(false);
+    setSavedAt(ok ? d.savedAt : null);
+  }
+
+  function startOver() {
+    clearPrintDraft(draftKey);
+    setSavedAt(null);
+    setRestored(false);
+    setSaveFailed(false);
+    setOrientation("print-6x9");
+    setSendDate(info.today);
+    setMailIt(defaultMailChoice(readyIds, mailAvailable));
+    setPackOn(!mailAvailable && shipAvailable);
+    setQtyText(String(snapCardCount(10, shipMin, shipStep)));
+    setBackMessage(info.defaultBackMessage);
+    setShip(defaultShip());
+  }
+
   async function order() {
     if (!card.input) return;
     setBusy("order");
@@ -203,6 +246,7 @@ function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: Pri
         packCards,
         shipTo: packCards ? { ...ship, addressLine2: ship.addressLine2 || null } : null,
       });
+      clearPrintDraft(draftKey);
       window.location.assign(checkoutUrl);
     } catch (err) {
       const code = err instanceof ApiError ? err.code : "";
@@ -363,6 +407,7 @@ function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: Pri
           <p className="text-xs text-zinc-600">
             One payment by card on the next page (Stripe). Nothing is printed until the payment goes through. US addresses only.
           </p>
+          <SaveForLater savedAt={savedAt} restored={restored} failed={saveFailed} onSave={saveForLater} onStartOver={startOver} />
         </div>
       </div>
     </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, Plus, Search } from "lucide-react";
+import { Bookmark, Loader2, Plus, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,6 +29,7 @@ import { cn } from "@/lib/utils";
 //   HandOutPacks   "Also send me cards to hand out myself" (packs of 10)
 //   PriceSummary   postcards x price, packs x price, one total
 //   PackLine       the hand-out pack's status and tracking on an order
+//   SaveForLater   keep the choices on this device and come back later
 //
 // Never rendered inside the Android app: both callers return early there.
 
@@ -484,3 +485,47 @@ export function PackLine({ pack }: { pack: PrintPackView }) {
 }
 
 export { EMPTY_ADDRESS };
+
+/** "Save for later": the choices stay in this browser until the host comes back, orders, or starts over. */
+export function SaveForLater({
+  savedAt,
+  restored,
+  failed,
+  onSave,
+  onStartOver,
+}: {
+  savedAt: string | null;
+  /** The form opened with choices saved earlier. */
+  restored: boolean;
+  /** The browser refused to save (private mode, storage full). */
+  failed: boolean;
+  onSave: () => void;
+  onStartOver: () => void;
+}) {
+  const when = savedAt ? new Date(savedAt).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+  return (
+    <div className="space-y-1 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" variant="outline" className="min-h-11 rounded-full" onClick={onSave}>
+          <Bookmark className="size-4" />
+          Save for later
+        </Button>
+        {savedAt ? (
+          <Button type="button" variant="ghost" className="min-h-11 rounded-full text-zinc-700" onClick={onStartOver}>
+            Start over
+          </Button>
+        ) : null}
+      </div>
+      {failed ? (
+        <p className="text-amber-900" role="status">
+          This browser wouldn&apos;t save your choices (private browsing?).
+        </p>
+      ) : savedAt ? (
+        <p className="text-emerald-800" role="status">
+          {restored ? `Picked up where you left off (saved ${when}).` : `Saved ${when}. Come back any time: your choices will be here.`}
+        </p>
+      ) : null}
+      <p className="text-xs text-zinc-600">Saved on this device only. Nothing is ordered or charged until you pay.</p>
+    </div>
+  );
+}
