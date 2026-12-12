@@ -129,7 +129,7 @@ export const LOB_6X9_ADDRESS_ZONE_IN: InRect = {
 export const BACK_MESSAGE_MAX_CHARS = 500;
 const MESSAGE_MAX_PT = 16;
 const MESSAGE_MIN_PT = 9;
-const MARK_TEXT = "Made with RsvpVault";
+const MARK_TEXT = "Made with RsvpVault by 3PandaLabs";
 
 /** Keeps only characters the font can draw (the standard fonts are WinAnsi). */
 export function printableText(font: PDFFont, text: string): string {
