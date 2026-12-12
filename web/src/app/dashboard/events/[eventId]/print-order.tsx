@@ -58,7 +58,7 @@ import { templatesById } from "../../studio";
 // ONE order, a choice per guest (mixed orders, migration 0029):
 //   Mail it        a 6x9 postcard to that guest (Lob); the default for every
 //                  guest with a complete, deliverable address
-//   Digital only   no paper (the digital invitation is not touched); a
+//   Don't mail     no paper (the digital invitation is not touched); a
 //                  missing address can be added right here, one guest at a time
 // plus, optionally, "Also send me cards to hand out myself": two-sided 5x7
 // cards shipped to the host in packs of 10 (Gelato). One price, one checkout.
@@ -121,7 +121,7 @@ function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: Pri
   const [sendDate, setSendDate] = useState(info.today);
   const shipMin = info.modes.ship_to_host.minCards;
   const shipStep = info.modes.ship_to_host.cardStep ?? 10;
-  // Per guest: "Mail it" (default with a complete, deliverable address) or "Digital only".
+  // Per guest: "Mail it" (default with a complete, deliverable address) or "Don't mail".
   const [mailIt, setMailIt] = useState<Set<string>>(() => defaultMailChoice(info.guests.ready.map((g) => g.id), mailAvailable));
   // Cards to hand out myself (packs of 10, shipped to the host), in the same order.
   const [packOn, setPackOn] = useState(!mailAvailable && shipAvailable);

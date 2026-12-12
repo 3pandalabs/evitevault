@@ -9,7 +9,7 @@ import type { MixedPrintQuote, PrintPackView, UnmailablePerson } from "@/lib/api
 import { ADDRESS_PROBLEM_TEXT, type AddressProblem } from "@/lib/mailingAddress";
 import {
   CHECKOUT_ERROR_TEXT,
-  DIGITAL_ONLY_NOTE,
+  DONT_MAIL_NOTE,
   deliveryWindowText,
   dollars,
   inlineAddressProblem,
@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 // the event panel (dashboard/events/[eventId]/print-order.tsx) and the
 // holiday-card page (dashboard/greetings/[greetingId]/print/page.tsx).
 //
-//   PeopleChooser  each person: "Mail it" (a postcard) or "Digital only"; a
+//   PeopleChooser  each person: "Mail it" (a postcard) or "Don't mail"; a
 //                  missing address can be added inline, one person at a time
 //   HandOutPacks   "Also send me cards to hand out myself" (packs of 10)
 //   PriceSummary   postcards x price, packs x price, one total
@@ -171,8 +171,8 @@ function InlineAddressForm({
 }
 
 /**
- * Each person: "Mail it" or "Digital only". Mail it is the default for anyone
- * with a complete, deliverable address; the others are digital only until an
+ * Each person: "Mail it" or "Don't mail". Mail it is the default for anyone
+ * with a complete, deliverable address; the others are not mailed until an
  * address is added (inline, one person at a time).
  */
 export function PeopleChooser({
@@ -227,10 +227,10 @@ export function PeopleChooser({
     <div className="space-y-2 text-sm">
       <p className="font-medium text-zinc-900">Who gets a printed card</p>
       <p className="text-zinc-700">
-        {mailed} to mail · {total - mailed} digital only
+        {mailed} to mail · {total - mailed} not mailed
         {mailAvailable ? ` · ${dollars(mailUnitCents)} a postcard, tax and postage included` : ""}
       </p>
-      {!mailAvailable ? <p className="text-amber-900">Mailing postcards isn&apos;t available right now, so everyone is digital only.</p> : null}
+      {!mailAvailable ? <p className="text-amber-900">Mailing postcards isn&apos;t available right now, so no one is mailed.</p> : null}
       {total > 0 ? (
         <div className="flex flex-wrap items-center gap-2">
           {total > 6 ? (
@@ -245,7 +245,7 @@ export function PeopleChooser({
                 Mail all
               </Button>
               <Button type="button" variant="outline" className="min-h-11 rounded-full" onClick={() => onMailItChange(toggleSelection(mailIt, shownReady.map((p) => p.id), false))}>
-                All digital only
+                Mail none
               </Button>
             </>
           ) : null}
@@ -276,7 +276,7 @@ export function PeopleChooser({
                         !mailAvailable && c === "mail" && "opacity-50",
                       )}
                     >
-                      {c === "mail" ? "Mail it" : "Digital only"}
+                      {c === "mail" ? "Mail it" : "Don't mail"}
                     </button>
                   ))}
                 </span>
@@ -290,7 +290,7 @@ export function PeopleChooser({
                   {p.name} <span className="text-zinc-500">({p.why})</span>
                 </span>
                 <span className="flex items-center gap-2">
-                  <span className="text-xs text-zinc-600">Digital only</span>
+                  <span className="text-xs text-zinc-600">Not mailed</span>
                   {editing !== p.id ? (
                     <Button type="button" variant="outline" className="min-h-11 rounded-full text-xs" onClick={() => setEditing(p.id)}>
                       {p.address?.addressLine1 ? "Fix address" : "Add address"}
@@ -341,7 +341,7 @@ export function PeopleChooser({
           Added: {added.join(", ")}.
         </p>
       ) : null}
-      <p className="text-xs text-zinc-600">{DIGITAL_ONLY_NOTE[audience]}</p>
+      <p className="text-xs text-zinc-600">{DONT_MAIL_NOTE[audience]}</p>
     </div>
   );
 }

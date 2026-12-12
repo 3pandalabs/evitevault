@@ -11,7 +11,7 @@ Hosts can order their invitation on paper. Two ways:
   Provider: **Gelato**. Price $1.99 a card ($19.90 a pack).
 
 Both in **one order**, chosen per person (see "One order, a choice per
-person" below): "5 I hand out myself, the rest mailed, 4 digital only".
+person" below): "5 I hand out myself, the rest mailed, 4 not mailed".
 
 Prices include tax (we absorb sales tax for now). Print is an add-on: RSVPs and
 the digital invite are never behind a payment.
@@ -72,15 +72,16 @@ migration 0026; `print_orders.parent_order_id` (a mixed order's hand-out pack pa
 ## One order, a choice per person (mixed orders, migration 0029)
 
 For events AND holiday cards, the print page lists every person (guests, or
-contacts) with **Mail it** or **Digital only**, plus an optional **Also send
+contacts) with **Mail it** or **Don't mail**, plus an optional **Also send
 me cards to hand out myself** (Gelato packs of 10 to the host). One price
 summary (postcards x price, packs x pack price, total), one Stripe Checkout
 (`kind=print`).
 
 - **Defaults:** Mail it for everyone with a complete address the post office
-  check did not call undeliverable; everyone else is Digital only. Digital
-  only just means no paper: the digital invitation / greeting sends are not
-  touched (the page says so).
+  check did not call undeliverable; everyone else is Don't mail. Don't mail
+  just means no postcard: this page never sends anything digital, so the host
+  can still send them the digital invitation / greeting, or leave them out
+  completely (the page says so; renamed from "Digital only" 2026-12-12).
 - **Inline addresses:** a missing or undeliverable address is added on the
   print page, one person at a time: events through the host guest PATCH
   (`/events/:id/guests/:guestId`), greetings by updating the contact (PATCH

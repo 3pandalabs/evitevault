@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   defaultMailChoice,
   deliveryWindowText,
-  DIGITAL_ONLY_NOTE,
+  DONT_MAIL_NOTE,
   dollars,
   greetingPrintBlock,
   inlineAddressProblem,
@@ -146,8 +146,11 @@ describe("mixed orders: a choice per person + cards to hand out", () => {
     expect(inlineAddressProblem({ addressLine1: "1 Main St", city: "Albany", region: "new york", postalCode: "12207" })).toBeNull();
   });
 
-  it("says digital only means no paper, for guests and contacts", () => {
-    expect(DIGITAL_ONLY_NOTE.guests).toMatch(/no paper/);
-    expect(DIGITAL_ONLY_NOTE.contacts).toMatch(/no paper/);
+  it("says don't mail means no postcard, and digital is still up to the host", () => {
+    for (const note of [DONT_MAIL_NOTE.guests, DONT_MAIL_NOTE.contacts]) {
+      expect(note).toMatch(/no postcard/);
+      expect(note).toMatch(/never sends anything digital/);
+      expect(note).toMatch(/if you want/);
+    }
   });
 });

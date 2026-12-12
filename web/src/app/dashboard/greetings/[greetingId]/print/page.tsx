@@ -55,7 +55,7 @@ import { PageHeader, Panel } from "../../../ui";
 
 // Holiday cards: "Mail as printed cards" for one greeting. ONE order, a
 // choice per contact, like an event's print order (print-order.tsx): "Mail
-// it" (a 6x9 postcard, Lob) or "Digital only" (no paper; sending the greeting
+// it" (a 6x9 postcard, Lob) or "Don't mail" (no paper; sending the greeting
 // is not touched), plus optional cards to hand out shipped to the host in
 // packs of 10 (Gelato). A missing address is added inline (the contact is
 // updated, or a new contact added). Recipients come from My contacts. Website only: inside the
@@ -185,7 +185,7 @@ function OrderForm({ greeting, info, onChanged }: { greeting: GreetingSummary; i
     region: info.hostAddress?.region ?? "",
     postalCode: info.hostAddress?.postalCode ?? "",
   });
-  // Per contact: "Mail it" (every contact with an address, to start with) or "Digital only".
+  // Per contact: "Mail it" (every contact with an address, to start with) or "Don't mail".
   const [mailIt, setMailIt] = useState<Set<string>>(() => defaultMailChoice(info.contacts.ready.map((c) => c.id), mailAvailable));
   const mailed = mailedPeople(info.contacts.ready, mailIt);
   const postcards = mailAvailable ? mailed.length : 0;
