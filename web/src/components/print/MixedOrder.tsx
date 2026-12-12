@@ -56,6 +56,7 @@ const EMPTY_ADDRESS: AddressFields = { addressLine1: "", addressLine2: "", city:
 
 function addressError(err: unknown): string {
   const code = err instanceof ApiError ? err.code : "";
+  if (code === "guest_cap") return "This event's guest list is full on the free plan.";
   return ADDRESS_PROBLEM_TEXT[code as AddressProblem] ?? (code === "duplicate" || code === "conflict" ? "That person is already in your contacts." : "Couldn't save the address. Please try again.");
 }
 
@@ -208,7 +209,7 @@ export function PeopleChooser({
   hue: Hue;
   /** Saves a complete address for one person; afterwards they can be mailed. */
   onSaveAddress: (person: UnmailablePerson, address: AddressFields) => Promise<void>;
-  /** Holiday cards: add a new contact with an address. */
+  /** Add someone new with an address: a contact (holiday cards) or a guest (events, not emailed). */
   onAddPerson?: (input: { name: string; email: string } & AddressFields) => Promise<void>;
 }) {
   const [query, setQuery] = useState("");
@@ -362,9 +363,15 @@ export function PeopleChooser({
           />
         ) : (
           <Button type="button" variant="outline" className="min-h-11 rounded-full" onClick={() => setEditing("new")}>
+            <Plus className="size-4" aria-hidden />
             Add a {person}
           </Button>
         )
+      ) : null}
+      {onAddPerson && audience === "guests" && editing === "new" ? (
+        <p className="text-xs text-zinc-600">
+          Adding a guest here doesn&apos;t email them. You can send them the digital invitation from the Guests tab if you want.
+        </p>
       ) : null}
       {added.length ? (
         <p className="text-emerald-800" role="status">

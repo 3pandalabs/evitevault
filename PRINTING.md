@@ -93,6 +93,11 @@ summary (postcards x price, packs x pack price, total), one Stripe Checkout
 - **Addresses on the list:** each mailable person shows the full address the
   postcard goes to under their name, with "Edit address" (the same inline
   form; saving sets them to Mail it).
+- **Add a guest / contact inline** with "Save and add another": holiday cards
+  add to My contacts; events add a guest (POST `/events/:id/guests` with
+  `sendInvites: false`, so nobody is emailed from the print page; the page
+  says the digital invitation is sent from the Guests tab). New mailable
+  people start as Mail it.
 - **Inline addresses:** a missing or undeliverable address is added on the
   print page, one person at a time: events through the host guest PATCH
   (`/events/:id/guests/:guestId`), greetings by updating the contact (PATCH
