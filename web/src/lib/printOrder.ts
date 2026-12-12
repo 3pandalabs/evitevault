@@ -299,3 +299,19 @@ export function inlineAddressProblem(a: AddressInput): AddressProblem | null {
   if (!r.ok) return r.error;
   return r.address ? null : "address_incomplete";
 }
+
+/**
+ * The print line on a greeting in the list: "1 postcard · At the printer",
+ * "10 cards to you · On the way", "2 postcards + 10 cards to you · Preparing",
+ * plus "(2 orders)" when there were more.
+ */
+export function greetingPrintBadgeText(b: { state: string; postcards: number; packCards: number; orders: number }): string {
+  const what = [
+    b.postcards ? `${b.postcards} postcard${b.postcards === 1 ? "" : "s"}` : null,
+    b.packCards ? `${b.packCards} cards to you` : null,
+  ]
+    .filter(Boolean)
+    .join(" + ");
+  const state = ORDER_STATE_TEXT[b.state] ?? b.state;
+  return `${what || "Printed cards"} · ${state}${b.orders > 1 ? ` (${b.orders} orders)` : ""}`;
+}

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../auth/plugin.js";
@@ -7,6 +7,7 @@ import { eventTemplates, greetings, printOrders, scheduledSends } from "../db/sc
 import { buildGreetingEmail } from "../lib/emails/greeting.js";
 import { mergeSentRecipients } from "../lib/greetingRecipients.js";
 import { greetingViewUrl } from "../lib/greetingViewLink.js";
+import { greetingPrintBadges } from "../lib/print/greetingStatus.js";
 import { mailerConfigured } from "../lib/mailer.js";
 import { sendGuestMail } from "../lib/testMode/index.js";
 import { loadOwnedGreeting } from "../lib/ownership.js";
@@ -73,12 +74,33 @@ export async function greetingRoutes(app: FastifyInstance) {
         templateId: greetings.templateId,
         createdAt: greetings.createdAt,
         updatedAt: greetings.updatedAt,
+        // Status on each card in the list: emailed to how many, and the
+        // newest paid print order (lib/print/greetingStatus.ts).
+        sentCount: sql<number>`coalesce(jsonb_array_length(${greetings.sentRecipients}), 0)`.mapWith(Number),
       })
       .from(greetings)
       .where(eq(greetings.hostId, req.userId!))
       .orderBy(desc(greetings.createdAt));
 
-    return { greetings: rows };
+    const ids = rows.map((r) => r.id);
+    const orders = ids.length
+      ? await db
+          .select({
+            id: printOrders.id,
+            greetingId: printOrders.greetingId,
+            parentOrderId: printOrders.parentOrderId,
+            status: printOrders.status,
+            refundNeeded: printOrders.refundNeeded,
+            quantity: printOrders.quantity,
+            mode: printOrders.deliveryMode,
+            sendDate: printOrders.sendDate,
+            createdAt: printOrders.createdAt,
+          })
+          .from(printOrders)
+          .where(and(eq(printOrders.hostId, req.userId!), inArray(printOrders.greetingId, ids), isNotNull(printOrders.paidAt)))
+      : [];
+    const badges = greetingPrintBadges(orders);
+    return { greetings: rows.map((r) => ({ ...r, print: badges.get(r.id) ?? null })) };
   });
 
   // --- create ---------------------------------------------------------------

@@ -5,12 +5,15 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { GreetingSummary } from "@/lib/api/host";
 import { Button } from "@/components/ui/button";
+import { greetingPrintBadgeText } from "@/lib/printOrder";
 import { cn, formatRelative } from "@/lib/utils";
 import { useInAndroidApp } from "@/lib/appPayments";
 import { DeleteGreetingButton } from "./delete-greeting-button";
 import { useMe } from "../me-context";
 import { MiniCover } from "../mini-cover";
 import { HUES, INK, KIND_HUE, STICKER, STICKER_CHIP } from "../palette";
+
+const STATUS_CHIP = "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium";
 import { fallbackLook, resolveLook, templatesById, type Look } from "../studio";
 
 const H = HUES[KIND_HUE.greeting];
@@ -56,7 +59,23 @@ export function GreetingListCard({ g, onDeleted }: { g: GreetingSummary; onDelet
         ) : (
           <p className="text-sm text-zinc-600">No message yet.</p>
         )}
-        <p className="mt-auto pt-2 text-xs font-medium text-zinc-600">Edited {formatRelative(g.updatedAt)}</p>
+        {/* Status, so near-identical cards can be told apart at a glance. */}
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {g.sentCount ? (
+            <span className={cn(STATUS_CHIP, HUES.emerald.pill)}>Emailed to {g.sentCount}</span>
+          ) : g.print ? null : (
+            <span className={cn(STATUS_CHIP, HUES.amber.pill)}>Not sent yet</span>
+          )}
+          {g.print ? (
+            <span className={cn(STATUS_CHIP, HUES.sky.pill)}>
+              <Printer className="size-3" aria-hidden />
+              {greetingPrintBadgeText(g.print)}
+            </span>
+          ) : null}
+        </div>
+        <p className="mt-auto pt-2 text-xs font-medium text-zinc-600">
+          Created {new Date(g.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })} · edited {formatRelative(g.updatedAt)}
+        </p>
       </div>
       <div className="flex items-center gap-2 border-t-2 border-dashed border-zinc-300 px-4 py-3">
         <Link href={`/dashboard/greetings/${g.id}/edit`} className="flex-1">
