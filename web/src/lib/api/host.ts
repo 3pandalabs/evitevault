@@ -1022,6 +1022,13 @@ export type AdminPrintReport = {
   }[];
 };
 
+export type FundingIssue = { id: string; orderId: string | null; createdAt: string | null; detail: string };
+export type ProviderFunding = { configured: boolean; ok: boolean; issues: FundingIssue[]; error: string | null };
+export type AdminPrintFunding = { checkedAt: string; lob: ProviderFunding; gelato: ProviderFunding };
+
+/** Printer accounts: live mail held because Lob Credits ran out or Gelato couldn't charge us. */
+export const adminPrintFunding = (fresh = false) => hostFetch<AdminPrintFunding>(`/admin/print/funding${fresh ? "?fresh=1" : ""}`);
+
 export const adminPrint = (days?: number) => hostFetch<AdminPrintReport>(`/admin/print${days ? `?days=${days}` : ""}`);
 
 // --- Cash gifts (CASH_GIFTS in the API; 404 = not available to this account) --

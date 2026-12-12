@@ -23,6 +23,9 @@ import {
   type AdminUser,
   type AdminVideoOrder,
   type TestHost,
+  adminPrintFunding,
+  type AdminPrintFunding,
+  type ProviderFunding,
 } from "@/lib/api/host";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -70,6 +73,7 @@ export default function AdminPage() {
   const [hosts, setHosts] = useState<TestHost[]>([]);
   const [giftRows, setGiftRows] = useState<AdminGift[]>([]);
   const [print, setPrint] = useState<AdminPrintReport | null>(null);
+  const [funding, setFunding] = useState<AdminPrintFunding | null>(null);
   const [userQ, setUserQ] = useState("");
   const [eventQ, setEventQ] = useState("");
   const [newHost, setNewHost] = useState("");
@@ -87,6 +91,7 @@ export default function AdminPage() {
     listTestHosts().then((r) => setHosts(r.hosts)).catch(() => undefined);
     adminGifts().then((r) => setGiftRows(r.gifts)).catch(() => undefined);
     adminPrint().then(setPrint).catch(() => undefined);
+    adminPrintFunding().then(setFunding).catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -206,6 +211,7 @@ export default function AdminPage() {
         </Card>
       ) : null}
 
+      {funding ? <PrinterAccounts report={funding} onRecheck={() => adminPrintFunding(true).then(setFunding).catch(() => undefined)} /> : null}
       {print ? <PrintSection report={print} /> : null}
 
       <Card>
@@ -393,6 +399,67 @@ const VERDICT_LABEL: Record<string, string> = {
   behind: "behind",
   no_data: "no data",
 };
+
+/**
+ * Printer accounts: is live mail held because a printer hasn't been paid?
+ * Lob takes prepaid Lob Credits (a held postcard says "funding hold");
+ * Gelato charges the card on file (or a USD wallet). The API also emails
+ * ops hourly when something new is held (lib/print/funding.ts).
+ */
+function PrinterAccounts({ report, onRecheck }: { report: AdminPrintFunding; onRecheck: () => void }) {
+  const row = (name: string, f: ProviderFunding, fix: string) => (
+    <div className="space-y-1 rounded-lg bg-slate-50 p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium">{name}</span>
+        {!f.configured ? (
+          <Badge variant="outline">Not set up</Badge>
+        ) : f.error ? (
+          <Badge variant="outline">Couldn&apos;t check</Badge>
+        ) : f.ok ? (
+          <Badge className="bg-emerald-100 text-emerald-800">OK: nothing held</Badge>
+        ) : (
+          <Badge className="bg-rose-100 text-rose-800">
+            {f.issues.length} held for payment
+          </Badge>
+        )}
+      </div>
+      {f.error ? <p className="text-xs text-slate-600">{f.error}</p> : null}
+      {f.issues.length ? (
+        <>
+          <p className="text-rose-900">{fix}</p>
+          <ul className="list-disc pl-5 text-xs text-slate-700">
+            {f.issues.map((i) => (
+              <li key={i.id}>
+                {i.id}
+                {i.orderId ? ` · order ${i.orderId.slice(0, 8)}` : ""} · {i.detail}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+    </div>
+  );
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Printer accounts</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        {row("Lob (postcards)", report.lob, "Add Lob Credits at dashboard.lob.com (Settings > Billing) and turn on auto-reload.")}
+        {row("Gelato (cards to hand out, business cards)", report.gelato, "Add a payment method or top up the USD wallet at dashboard.gelato.com (Billing > Payment).")}
+        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+          <span>Checked {new Date(report.checkedAt).toLocaleString()}. We also email you hourly when something new is held.</span>
+          <Button size="sm" variant="outline" onClick={onRecheck}>
+            Check now
+          </Button>
+        </div>
+        <p className="text-xs text-slate-600">
+          Neither printer shows its balance through the API: set Lob auto-reload, and keep a card on file at Gelato.
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
 
 /** Printed cards: totals, planning vs actual, monthly by provider, recent orders. */
 function PrintSection({ report }: { report: AdminPrintReport }) {

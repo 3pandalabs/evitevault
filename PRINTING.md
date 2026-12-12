@@ -357,6 +357,29 @@ payments here):
 To turn printing off fast: `PRINT_US=off` (or one provider's flag `off`) and
 redeploy. Paid orders already in the system stay as they are.
 
+## Paying the printers (2026-12-13)
+
+Customers pay us (Stripe); we pay the printers separately, and a printer we
+haven't paid holds the mail:
+
+- **Lob** bills from prepaid **Lob Credits**. Our first live postcard sat on
+  `lob_credits_funding_status: "funding_hold"` (and Lob emailed "Mail in
+  Funding Hold") because the balance was empty. Keep auto-reload on
+  (dashboard.lob.com, Settings > Billing): **reload when the balance drops
+  below $75, add $150** (about 145 postcards at ~$1.03; one 60-card event
+  order is ~$62, so a single big order never empties it).
+- **Gelato** charges each API order to the account's default payment method
+  (Billing > Payment > Methods), in EUR unless a wallet in the order's
+  currency has money ("We do not dispatch in case of insufficient balance").
+  Keep a card on file; a USD wallet with automated top-up avoids currency
+  conversion.
+- Neither API exposes the balance. `lib/print/funding.ts` lists what is held:
+  Lob pieces on a funding hold, Gelato orders refused / on hold / pending over
+  2 hours (Gelato's shape for an unpaid order is NOT verified yet). Admin page
+  "Printer accounts" (GET `/admin/print/funding`, cached 5 min, `?fresh=1`),
+  and the print job emails `PRINT_ALERT_EMAIL` hourly, once per held piece
+  ("RsvpVault PRINT MAIL HELD").
+
 ## Refunds
 
 Refunds are manual, in the Stripe dashboard, as with video invites. Orders
