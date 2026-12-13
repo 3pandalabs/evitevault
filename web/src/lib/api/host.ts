@@ -344,6 +344,15 @@ export const deleteEvent = (id: string) => hostFetch<void>(`/events/${id}`, { me
 // A greeting is a designed card with a message — the event model minus timing,
 // location, RSVP, guests and any public page. See api/src/routes/greetings.ts.
 
+export type GreetingPrintBadge = {
+  /** ORDER_STATE_TEXT key. */
+  state: string;
+  postcards: number;
+  packCards: number;
+  sendDate: string | null;
+  orders: number;
+};
+
 export type GreetingSummary = {
   id: string;
   title: string;
@@ -353,6 +362,10 @@ export type GreetingSummary = {
   templateId: string | null;
   createdAt: string;
   updatedAt: string;
+  // List only (GET /greetings): how many people it was emailed to, and its
+  // newest paid print order (null when never printed).
+  sentCount?: number;
+  print?: GreetingPrintBadge | null;
   // Only on the full row (GET /greetings/:id); the list projection omits it.
   themeOverrides?: ThemeOverrides | null;
   // Who the card has been emailed to so far (full row only).

@@ -3,6 +3,7 @@ import {
   defaultMailChoice,
   deliveryWindowText,
   DONT_MAIL_NOTE,
+  greetingPrintBadgeText,
   dollars,
   greetingPrintBlock,
   inlineAddressProblem,
@@ -152,5 +153,13 @@ describe("mixed orders: a choice per person + cards to hand out", () => {
       expect(note).toMatch(/never sends anything digital/);
       expect(note).toMatch(/if you want/);
     }
+  });
+});
+
+describe("greetingPrintBadgeText", () => {
+  it("says what was ordered and where it is", () => {
+    expect(greetingPrintBadgeText({ state: "at_printer", postcards: 1, packCards: 0, orders: 1 })).toBe("1 postcard · At the printer");
+    expect(greetingPrintBadgeText({ state: "on_the_way", postcards: 0, packCards: 10, orders: 1 })).toBe("10 cards to you · On the way");
+    expect(greetingPrintBadgeText({ state: "preparing", postcards: 2, packCards: 10, orders: 2 })).toBe("2 postcards + 10 cards to you · Preparing (2 orders)");
   });
 });
