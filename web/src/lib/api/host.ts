@@ -1026,6 +1026,29 @@ export type FundingIssue = { id: string; orderId: string | null; createdAt: stri
 export type ProviderFunding = { configured: boolean; ok: boolean; issues: FundingIssue[]; error: string | null };
 export type AdminPrintFunding = { checkedAt: string; lob: ProviderFunding; gelato: ProviderFunding };
 
+export type MetaCampaignStats = {
+  id: string | null;
+  name: string;
+  spendCents: number;
+  impressions: number;
+  reach: number;
+  linkClicks: number;
+  landingPageViews: number;
+  costPerLandingPageViewCents: number | null;
+  from: string | null;
+  to: string | null;
+};
+export type AdminMarketing = {
+  sources: { source: string | null; medium: string | null; campaign: string | null; total: number; last7: number; last30: number }[];
+  meta: { configured: false } | { configured: true; accountId: string; campaigns: MetaCampaignStats[]; error: string | null; checkedAt: string };
+  metaSignups: number;
+  metaSpendCents: number;
+  costPerMetaSignupCents: number | null;
+};
+
+/** Marketing: real sign-ups by first-touch source, and Meta ads results when configured. */
+export const adminMarketing = () => hostFetch<AdminMarketing>("/admin/marketing");
+
 /** Printer accounts: live mail held because Lob Credits ran out or Gelato couldn't charge us. */
 export const adminPrintFunding = (fresh = false) => hostFetch<AdminPrintFunding>(`/admin/print/funding${fresh ? "?fresh=1" : ""}`);
 

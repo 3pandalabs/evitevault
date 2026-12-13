@@ -54,6 +54,15 @@ export const users = pgTable(
     // exactly like a host, only excluded from customer counts and revenue.
     markedTest: boolean("marked_test").notNull().default(false),
 
+    // --- Where the sign-up came from (migration 0031, lib/attribution.ts) ---
+    // First-touch utm_source / utm_medium / utm_campaign from the link that
+    // brought the browser to the site (kept in the browser for 30 days and
+    // sent with POST /auth/register). Null = direct / unknown. Admin
+    // "Marketing" counts real sign-ups per source.
+    signupSource: text("signup_source"),
+    signupMedium: text("signup_medium"),
+    signupCampaign: text("signup_campaign"),
+
     // --- Cash gifts (migration 0012, lib/gifts) ---
     // The host's Stripe Express connected account, one per Stripe mode: live
     // for real hosts, test for an admin in test mode / a test host (test-mode

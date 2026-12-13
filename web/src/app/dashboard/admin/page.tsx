@@ -26,6 +26,8 @@ import {
   adminPrintFunding,
   type AdminPrintFunding,
   type ProviderFunding,
+  adminMarketing,
+  type AdminMarketing,
 } from "@/lib/api/host";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -74,6 +76,7 @@ export default function AdminPage() {
   const [giftRows, setGiftRows] = useState<AdminGift[]>([]);
   const [print, setPrint] = useState<AdminPrintReport | null>(null);
   const [funding, setFunding] = useState<AdminPrintFunding | null>(null);
+  const [marketing, setMarketing] = useState<AdminMarketing | null>(null);
   const [userQ, setUserQ] = useState("");
   const [eventQ, setEventQ] = useState("");
   const [newHost, setNewHost] = useState("");
@@ -92,6 +95,7 @@ export default function AdminPage() {
     adminGifts().then((r) => setGiftRows(r.gifts)).catch(() => undefined);
     adminPrint().then(setPrint).catch(() => undefined);
     adminPrintFunding().then(setFunding).catch(() => undefined);
+    adminMarketing().then(setMarketing).catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -211,6 +215,7 @@ export default function AdminPage() {
         </Card>
       ) : null}
 
+      {marketing ? <MarketingSection report={marketing} /> : null}
       {funding ? <PrinterAccounts report={funding} onRecheck={() => adminPrintFunding(true).then(setFunding).catch(() => undefined)} /> : null}
       {print ? <PrintSection report={print} /> : null}
 
@@ -399,6 +404,101 @@ const VERDICT_LABEL: Record<string, string> = {
   behind: "behind",
   no_data: "no data",
 };
+
+/**
+ * Marketing: where real sign-ups came from (first-touch utm tags) and, when
+ * the API has META_AD_ACCOUNT_ID + META_ADS_ACCESS_TOKEN, Meta ads results
+ * per campaign with cost per landing page view and per sign-up.
+ */
+function MarketingSection({ report }: { report: AdminMarketing }) {
+  const th = "px-2 py-1 text-left text-xs font-medium text-slate-500";
+  const td = "px-2 py-1 whitespace-nowrap";
+  const m = report.meta;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Marketing</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4 text-sm">
+        <div className="space-y-2">
+          <p className="font-medium">Meta ads (Facebook + Instagram)</p>
+          {!m.configured ? (
+            <p className="text-slate-600">Not connected: set META_AD_ACCOUNT_ID and META_ADS_ACCESS_TOKEN on the API to show spend and results.</p>
+          ) : m.error ? (
+            <p className="text-amber-800">Couldn&apos;t read Meta: {m.error}</p>
+          ) : m.campaigns.length === 0 ? (
+            <p className="text-slate-600">No spend yet.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="min-w-full">
+                <thead>
+                  <tr>
+                    {["Campaign", "Spent", "Impressions", "Reach", "Link clicks", "Landing page views", "Per view", "Dates"].map((h) => (
+                      <th key={h} className={th}>
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {m.campaigns.map((c) => (
+                    <tr key={c.id ?? c.name} className="border-t border-slate-100">
+                      <td className={td}>{c.name}</td>
+                      <td className={td}>{money(c.spendCents)}</td>
+                      <td className={td}>{c.impressions.toLocaleString()}</td>
+                      <td className={td}>{c.reach.toLocaleString()}</td>
+                      <td className={td}>{c.linkClicks.toLocaleString()}</td>
+                      <td className={td}>{c.landingPageViews.toLocaleString()}</td>
+                      <td className={td}>{c.costPerLandingPageViewCents === null ? "—" : money(c.costPerLandingPageViewCents)}</td>
+                      <td className={td}>
+                        {c.from ?? ""} – {c.to ?? ""}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {m.configured ? (
+            <p className="text-slate-700">
+              Sign-ups from Facebook/Instagram: <b>{report.metaSignups}</b> · spent {money(report.metaSpendCents)} · per sign-up{" "}
+              <b>{report.costPerMetaSignupCents === null ? "—" : money(report.costPerMetaSignupCents)}</b>
+            </p>
+          ) : null}
+        </div>
+        <div className="space-y-2">
+          <p className="font-medium">Real sign-ups by source (first visit&apos;s utm tags)</p>
+          <div className="overflow-x-auto">
+            <table className="min-w-full">
+              <thead>
+                <tr>
+                  {["Source", "Medium", "Campaign", "Last 7 days", "Last 30 days", "All time"].map((h) => (
+                    <th key={h} className={th}>
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {report.sources.map((r, i) => (
+                  <tr key={i} className="border-t border-slate-100">
+                    <td className={td}>{r.source ?? "Direct / unknown"}</td>
+                    <td className={td}>{r.medium ?? "—"}</td>
+                    <td className={td}>{r.campaign ?? "—"}</td>
+                    <td className={td}>{r.last7}</td>
+                    <td className={td}>{r.last30}</td>
+                    <td className={td}>{r.total}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-xs text-slate-600">Counted from 2026-12-13; earlier sign-ups show as direct / unknown. Tag every ad and post link with utm_source.</p>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
 
 /**
  * Printer accounts: is live mail held because a printer hasn't been paid?

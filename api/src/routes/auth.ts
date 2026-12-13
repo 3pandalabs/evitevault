@@ -24,6 +24,7 @@ import { giftsVisible } from "../lib/gifts/access.js";
 import { paidUpgradesOn } from "../lib/upgrades/access.js";
 import { clientIp } from "../lib/analytics.js";
 import { verifyTurnstile } from "../lib/turnstile.js";
+import { signupAttribution } from "../lib/attribution.js";
 
 const credentials = z.object({
   email: z.string().email().max(320),
@@ -69,6 +70,10 @@ export async function authRoutes(app: FastifyInstance) {
         body: credentials.extend({
           displayName: z.string().min(1).max(120).optional(),
           "cf-turnstile-response": z.string().max(2048).optional(),
+          // First-touch link tags (lib/attribution.ts); bad values are dropped, never an error.
+          utm_source: z.string().max(200).optional(),
+          utm_medium: z.string().max(200).optional(),
+          utm_campaign: z.string().max(200).optional(),
         }),
       },
     },
@@ -87,7 +92,12 @@ export async function authRoutes(app: FastifyInstance) {
 
       const [user] = await db
         .insert(users)
-        .values({ email: normalised, passwordHash: await hashSecret(password), displayName })
+        .values({
+          email: normalised,
+          passwordHash: await hashSecret(password),
+          displayName,
+          ...signupAttribution(req.body as Record<string, unknown>),
+        })
         .onConflictDoNothing({ target: users.email })
         .returning({ id: users.id, role: users.role });
 
