@@ -491,7 +491,7 @@ export default function HomePage() {
 
         {/* ---------- Everything, handled by us (Anil, 2026-12-08) ----------
             The services at a glance. `soon` = not open to customers yet
-            (cash gifts, holiday cards and print & mail are admin-only):
+            (cash gifts are admin-only; holiday cards and print & mail went public 2026-12-13):
             drop the flag when the feature goes public, never claim it early. */}
         <section className="mx-auto w-full max-w-6xl px-6 py-24">
           <SectionHead kicker="One place, start to finish" title="Everything," accent="handled by us." />
@@ -774,7 +774,6 @@ const SERVICES = [
     title: "Holiday cards",
     body: "Design one card and we mail a printed copy to everyone in your address book.",
     tone: "bg-sky-100 text-sky-700",
-    soon: true,
   },
   {
     icon: HandCoins,
@@ -788,7 +787,6 @@ const SERVICES = [
     title: "Print and mail",
     body: "Printed invitations posted to each guest, or a box of cards shipped to you. We handle printing and postage.",
     tone: "bg-teal-100 text-teal-700",
-    soon: true,
   },
 ];
 
