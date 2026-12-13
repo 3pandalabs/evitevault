@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parsePrintDraft, printDraftKey, restoreMailIt, type PrintDraft } from "./printDraft";
+import { parsePrintDraft, restoreMailIt, type PrintDraft } from "./printDraft";
 
 const ship = { name: "A", addressLine1: "1 Main St", addressLine2: "", city: "Austin", region: "TX", postalCode: "78701" };
 const draft: PrintDraft = {
@@ -17,13 +17,10 @@ const draft: PrintDraft = {
 };
 
 describe("print drafts (Save for later)", () => {
-  it("keys per event or greeting", () => {
-    expect(printDraftKey("event", "e1")).toBe("rv-print-draft:event:e1");
-    expect(printDraftKey("greeting", "g1")).toBe("rv-print-draft:greeting:g1");
-  });
-
-  it("reads back what was saved", () => {
+  it("reads back what was saved (the API's object, or JSON text)", () => {
+    expect(parsePrintDraft(draft, "2026-12-12")).toEqual(draft);
     expect(parsePrintDraft(JSON.stringify(draft), "2026-12-12")).toEqual(draft);
+    expect(parsePrintDraft([draft], "2026-12-12")).toBeNull();
   });
 
   it("moves a past send date to today and drops a past arrive-by", () => {

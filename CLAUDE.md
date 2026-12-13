@@ -703,8 +703,10 @@ postcards order + a pack PART row (`print_orders.parent_order_id`); each row
 keeps its own job/retries/webhooks, the host sees a roll-up. Any print code
 that counts orders must count `coalesce(parent_order_id, id)`; anything that
 reads an order's Stripe amount must add its part (`groupChargeCents`).
-Missing addresses are added inline on the print page. See PRINTING.md "One
-order, a choice per person".
+Missing addresses are added inline on the print page; each mailable person
+shows their address with "Edit address". "Save for later" keeps the page's
+choices server-side (`print_drafts`, migration 0030) for any device. See
+PRINTING.md "One order, a choice per person".
 
 ## Business cards, admin only (2026-12-09, migration 0028)
 
