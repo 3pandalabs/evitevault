@@ -6,6 +6,7 @@ import { events, gifts, users, videoInvites } from "../db/schema.js";
 import { requireRealAdmin } from "../lib/testMode/index.js";
 import { mayMarkInternal, mayMarkTest } from "../lib/testMode/policy.js";
 import { BILLABLE_PRINT_STATUSES, orderMarginCents, printCountry, printOrderLabel, summarizeHoliday, summarizePrint } from "../lib/print/report.js";
+import { printFundingReport } from "../lib/print/funding.js";
 
 // The admin area behind /dashboard/admin. Every route re-reads the caller's
 // role from the DATABASE (requireRealAdmin) and refuses sessions inside a test
@@ -121,6 +122,13 @@ export async function adminRoutes(app: FastifyInstance) {
       `);
       return r.rows[0];
     });
+
+    // --- printer accounts -----------------------------------------------------------
+    // Is live mail held because a printer hasn't been paid? (lib/print/funding.ts;
+    // cached 5 minutes, ?fresh=1 re-checks now.)
+    admin.get("/admin/print/funding", { schema: { querystring: z.object({ fresh: z.string().optional() }) } }, async (req) =>
+      printFundingReport({ fresh: (req.query as { fresh?: string }).fresh === "1" }),
+    );
 
     // --- printed cards ------------------------------------------------------------
     // Totals for the period (?days=, default all time), monthly totals for the

@@ -16,6 +16,7 @@ import { PrintProviderError } from "../lib/print/providers/types.js";
 import { BUSINESS_CARD_SOURCE, printJobScope } from "../lib/print/businessCard.js";
 import { alertAdmin, notifyHost, rollupOrder } from "../lib/print/store.js";
 import { presignProviderDownload } from "../plugins/r2.js";
+import { alertOnFundingHolds } from "../lib/print/funding.js";
 
 // Sends paid print orders to the provider, one at a time, inside the API
 // process: the same "one interval in the one container" shape as
@@ -47,6 +48,8 @@ import { presignProviderDownload } from "../plugins/r2.js";
 
 const EVERY_MS = 60 * 1000;
 const FIRST_RUN_MS = 2 * 60 * 1000;
+const FUNDING_CHECK_MS = 60 * 60 * 1000;
+const FUNDING_FIRST_RUN_MS = 5 * 60 * 1000;
 
 type Log = { info: (m: unknown, msg?: string) => void; warn: (m: unknown, msg?: string) => void; error: (m: unknown, msg?: string) => void };
 
@@ -214,4 +217,10 @@ export function startPrintOrdersJob(log: (msg: string) => void): void {
     void tick();
     setInterval(() => void tick(), EVERY_MS);
   }, FIRST_RUN_MS);
+  // Printer accounts: email ops when live mail is held because Lob Credits
+  // ran out or Gelato couldn't charge us (lib/print/funding.ts). Hourly.
+  setTimeout(() => {
+    void alertOnFundingHolds(log);
+    setInterval(() => void alertOnFundingHolds(log), FUNDING_CHECK_MS);
+  }, FUNDING_FIRST_RUN_MS);
 }
