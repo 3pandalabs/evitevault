@@ -756,6 +756,8 @@ const QR_SIZE = 0.115;
 // 4.5% of the height and 5.5% of the width are both more than that on the
 // 6x9 postcard either way round and the 5x7 card.
 export const CARD_BRAND = "Made with RsvpVault";
+// Second, smaller line under it (the org's store suffix, brand_wordmark).
+export const CARD_BRAND_BY = "by 3PandaLabs";
 export const BRAND_INSET_Y = 0.045;
 export const BRAND_INSET_X = 0.055;
 export const BRAND_SIZE = 0.0085;
@@ -819,7 +821,11 @@ function drawFooter(
   ctx.globalAlpha = 0.6;
   ctx.textAlign = onLeft ? "left" : "right";
   setTracking(ctx, brandSize * 0.04);
-  ctx.fillText(CARD_BRAND, onLeft ? W * BRAND_INSET_X : W - W * BRAND_INSET_X, H - H * BRAND_INSET_Y, W * 0.3);
+  const brandX = onLeft ? W * BRAND_INSET_X : W - W * BRAND_INSET_X;
+  const byBaseline = H - H * BRAND_INSET_Y;
+  ctx.fillText(CARD_BRAND, brandX, byBaseline - brandSize * 1.25, W * 0.3);
+  ctx.font = `400 ${brandSize * 0.85}px ${fontStack(fonts.body)}`;
+  ctx.fillText(CARD_BRAND_BY, brandX, byBaseline, W * 0.3);
   ctx.globalAlpha = 1;
   ctx.restore();
 }
