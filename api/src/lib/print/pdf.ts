@@ -256,9 +256,9 @@ export async function buildPostcardBackPdf({
   page.drawText(MARK_TEXT, {
     x: PRINT_SAFE_INSET_IN * PT_PER_IN,
     y: PRINT_SAFE_INSET_IN * PT_PER_IN,
-    size: 7,
+    size: 6,
     font,
-    color: rgb(0.45, 0.45, 0.5),
+    color: rgb(0.6, 0.6, 0.64),
   });
 
   return doc.save();
@@ -281,7 +281,7 @@ export const MM_PER_IN = 25.4;
 
 /**
  * The back of the 5x7 card (portrait, 5.25 x 7.25in with bleed): the host's
- * message centred in the safe area, "Made with RsvpVault" small at the bottom
+ * message centred in the safe area, "Made with RsvpVault" small in the bottom-right corner
  * centre. Same shrink-to-fit rules as the postcard back.
  */
 export async function buildCardBackPdf5x7({ message }: { message: string }): Promise<Uint8Array> {
@@ -317,14 +317,15 @@ export async function buildCardBackPdf5x7({ message }: { message: string }): Pro
     }
   }
 
-  const markSize = 7;
+  // Small, in the bottom-right corner (inside the safe area).
+  const markSize = 6;
   const markW = font.widthOfTextAtSize(MARK_TEXT, markSize);
   page.drawText(MARK_TEXT, {
-    x: (page.getWidth() - markW) / 2,
+    x: page.getWidth() - PRINT_SAFE_INSET_IN * PT_PER_IN - markW,
     y: PRINT_SAFE_INSET_IN * PT_PER_IN,
     size: markSize,
     font,
-    color: rgb(0.45, 0.45, 0.5),
+    color: rgb(0.6, 0.6, 0.64),
   });
   return doc.save();
 }

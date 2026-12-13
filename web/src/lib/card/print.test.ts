@@ -8,6 +8,7 @@ import {
   rectAsFraction,
 } from "./print";
 import { CARD_SIZES, PRINT_SIZES, nearestCardRatio, type PrintProduct } from "./spec";
+import { BRAND_INSET_X, BRAND_INSET_Y, BRAND_SIZE } from "./render";
 
 const PRODUCTS = Object.keys(PRINT_SIZES) as PrintProduct[];
 
@@ -95,5 +96,18 @@ describe("nearestCardRatio", () => {
     expect(nearestCardRatio(1725, 2625)).toBe("9:16");
     // Landscape postcard: wider than square, so the square layout.
     expect(nearestCardRatio(2625, 1725)).toBe("1:1");
+  });
+});
+
+describe("the small brand mark in the corner", () => {
+  it("sits inside the print safe area on every print size", () => {
+    for (const product of PRODUCTS) {
+      const g = printGeometry(product);
+      // Baseline above the safe bottom edge with room for descenders; the text's side edge inside the safe side edge.
+      const fromBottom = g.bleed.h * BRAND_INSET_Y - g.bleed.h * BRAND_SIZE * 0.25;
+      const fromSide = g.bleed.w * BRAND_INSET_X;
+      expect(fromBottom, product).toBeGreaterThanOrEqual(g.safe.y);
+      expect(fromSide, product).toBeGreaterThanOrEqual(g.safe.x);
+    }
   });
 });
