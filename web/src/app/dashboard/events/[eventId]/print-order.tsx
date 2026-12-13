@@ -26,6 +26,7 @@ import {
   type UnmailablePerson,
   deletePrintDraftRemote,
   savePrintDraftRemote,
+  addGuests,
 } from "@/lib/api/host";
 import { useInAndroidApp } from "@/lib/appPayments";
 import { parsePrintDraft, restoreMailIt, type PrintDraft, type PrintShipTo } from "@/lib/printDraft";
@@ -292,6 +293,37 @@ function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: Pri
     onChanged();
   }
 
+  // A new guest with an address, added from here WITHOUT emailing them (the
+  // host sends the digital invitation from the Guests tab if they want).
+  // The API returns no ids, so whoever turns up as newly mailable after the
+  // refresh starts as "Mail it".
+  async function addGuest(input: { name: string; email: string } & AddressFields) {
+    await addGuests(
+      event.id,
+      [
+        {
+          name: input.name,
+          email: input.email || null,
+          addressLine1: input.addressLine1,
+          addressLine2: input.addressLine2 || null,
+          city: input.city,
+          region: input.region,
+          postalCode: input.postalCode,
+          country: "US",
+        },
+      ],
+      { sendInvites: false },
+    );
+    onChanged();
+  }
+  const knownReady = useRef(new Set(readyIds));
+  useEffect(() => {
+    const fresh = info.guests.ready.map((g) => g.id).filter((id) => !knownReady.current.has(id));
+    if (!fresh.length) return;
+    for (const id of fresh) knownReady.current.add(id);
+    if (mailAvailable) setMailIt((s) => toggleSelection(s, fresh, true));
+  }, [info.guests.ready, mailAvailable]);
+
   const h = HUES[EXTRA_HUE.print];
 
   return (
@@ -346,6 +378,7 @@ function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: Pri
             mailUnitCents={info.modes.mail_to_guests.unitCents}
             hue={h}
             onSaveAddress={saveGuestAddress}
+            onAddPerson={addGuest}
           />
           {mailAvailable && info.guests.ready.some((g) => !g.verified) ? (
             <Button variant="outline" className="min-h-11 rounded-full" disabled={busy !== null} onClick={verify}>
