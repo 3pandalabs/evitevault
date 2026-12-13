@@ -254,17 +254,17 @@ export function greetingPrintBlock(
 }
 
 // ---------------------------------------------------------------------------
-// One order, a choice per person: "Mail it" (a postcard) or "Digital only"
+// One order, a choice per person: "Mail it" (a postcard) or "Don't mail"
 // (no paper), plus optional cards to hand out yourself. Shared by the event
 // panel and the holiday-card page (components/print/MixedOrder.tsx).
 // ---------------------------------------------------------------------------
 
 export type MailChoice = "mail" | "digital";
 
-/** One line under the per-person list: digital only means no paper, nothing else. */
-export const DIGITAL_ONLY_NOTE: Record<"guests" | "contacts", string> = {
-  guests: "“Digital only” just means no paper: their digital invitation and RSVP link work exactly as before.",
-  contacts: "“Digital only” just means no paper: it doesn't change sending the greeting itself.",
+/** One line under the per-person list: "Don't mail" means no postcard, nothing else; this page sends nothing digital. */
+export const DONT_MAIL_NOTE: Record<"guests" | "contacts", string> = {
+  guests: "“Don't mail” just means no postcard. This page never sends anything digital: you can still send these guests the digital invitation from the Guests tab if you want, or leave them out completely.",
+  contacts: "“Don't mail” just means no postcard. This page never sends anything digital: you can still send these contacts the greeting by email or a share link if you want, or leave them out completely.",
 };
 
 /** "Mail it" to start with: everyone with a complete, deliverable address (when mailing is on). */

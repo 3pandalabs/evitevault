@@ -696,8 +696,8 @@ existing print flags (`PRINT_US`); no new env. See PRINTING.md "Holiday cards".
 
 ## Printed cards: one order, a choice per person (2026-12-09, migration 0029)
 
-Events and holiday cards: per person "Mail it" (Lob postcard) or "Digital
-only" (no paper; digital sends untouched), plus optional "cards to hand out
+Events and holiday cards: per person "Mail it" (Lob postcard) or "Don't
+mail" (no paper; digital sends untouched), plus optional "cards to hand out
 myself" (Gelato packs to the host), one price, one Checkout. Stored as the
 postcards order + a pack PART row (`print_orders.parent_order_id`); each row
 keeps its own job/retries/webhooks, the host sees a roll-up. Any print code
