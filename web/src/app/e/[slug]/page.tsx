@@ -41,7 +41,14 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
   // and only here: a crawler fetches the image within seconds of following the
   // link and caches its own copy, so the expiry outlives the one request that
   // matters. Do not reuse this pattern for a URL a person is expected to keep.
-  const previewImage = event.cardImageUrl ?? event.coverImageUrl;
+  // When the host marked their upload as the finished invitation, the raw cover
+  // is the preview — our generated card (title/date/QR/brand drawn on top) would
+  // deface a flyer that already says all of that. Otherwise prefer the generated
+  // card, which a bare photo needs to carry the event details.
+  const previewImage =
+    event.shareOriginalImage && event.coverImageUrl
+      ? event.coverImageUrl
+      : (event.cardImageUrl ?? event.coverImageUrl);
   // Without a description the WhatsApp preview is a bare title. Say when it is
   // and what to do instead, so the bubble reads as an invitation.
   const description =

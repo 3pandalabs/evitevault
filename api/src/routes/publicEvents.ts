@@ -211,6 +211,12 @@ async function toPublicEvent(row: EventWithTemplate, guest: Guest | null) {
     // in web/src/app/e/[slug]/page.tsx about why that is survivable for a
     // crawler and not for anything a guest is expected to keep.
     cardImageUrl: event.cardImageKey ? await presignDownload(event.cardImageKey) : null,
+    // The host marked their uploaded cover as the finished invitation, so the
+    // link preview and download should use it as-is rather than the generated
+    // card we draw the title/date/QR/brand onto. Only honoured with a cover.
+    shareOriginalImage: Boolean(
+      (event.themeOverrides as { shareOriginalImage?: boolean } | null)?.shareOriginalImage,
+    ),
     // The host's paid video invite (newest ready one), shown at the top of the
     // page. Null while the feature is off, so turning it off hides them all.
     videoInviteUrl: await publicVideoUrl(event.id),
