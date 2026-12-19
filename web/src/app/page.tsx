@@ -239,8 +239,10 @@ export default function HomePage() {
                 guests to install, no account for them to create.
               </p>
               <div className="mt-9 flex flex-wrap items-center gap-4">
-                <Link href="/login" className={btnDark}>
-                  Create your invitation <ArrowRight className="size-4" />
+                {/* Signed-out visitors design first (/try, watermarked
+                    preview) and sign up when they want to send it. */}
+                <Link href="/try" className={btnDark}>
+                  Make one free, no sign-up <ArrowRight className="size-4" />
                 </Link>
                 <a
                   href="#how"
@@ -734,10 +736,10 @@ export default function HomePage() {
               Create the invitation, share the link, and let the replies come to you.
             </p>
             <Link
-              href="/login"
+              href="/try"
               className="rv-btn-shine relative mt-9 inline-flex items-center gap-2 rounded-full bg-white px-8 py-4 text-base font-semibold text-zinc-900 shadow-xl transition-transform hover:-translate-y-0.5"
             >
-              Get started <ArrowRight className="size-4" />
+              Try it free <ArrowRight className="size-4" />
             </Link>
           </div>
         </section>

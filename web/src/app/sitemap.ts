@@ -6,6 +6,9 @@ import { SITE_URL } from "@/lib/site";
 // list matters: it is the thing that gets a brand-new hostname crawled at all,
 // since there are almost no inbound links pointing here yet.
 const SECONDARY = ["/privacy", "/terms", "/contact", "/delete-account"];
+// The signed-out "try it free" chooser renders real HTML for a crawler (the
+// editors behind it are client-only, so they aren't listed).
+const TRY = ["/try"];
 
 export default function sitemap(): MetadataRoute.Sitemap {
   return [
@@ -15,6 +18,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "monthly",
       priority: 1,
     },
+    ...TRY.map((path) => ({
+      url: `${SITE_URL}${path}`,
+      lastModified: new Date(),
+      changeFrequency: "monthly" as const,
+      priority: 0.7,
+    })),
     ...SECONDARY.map((path) => ({
       url: `${SITE_URL}${path}`,
       lastModified: new Date(),

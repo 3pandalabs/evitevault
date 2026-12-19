@@ -320,6 +320,17 @@ export type EventInput = {
 
 export const listTemplates = () => hostFetch<{ templates: Template[] }>("/templates");
 
+// SYSTEM designs only, no token: the signed-out /try editor (GET
+// /public/templates, rate limited per IP). Same row shape as listTemplates.
+export async function listPublicTemplates(): Promise<{ templates: Template[] }> {
+  const res = await fetch(`${API_URL}/public/templates`);
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { error?: string } | null;
+    throw new ApiError(res.status, body?.error ?? "request_failed");
+  }
+  return res.json();
+}
+
 export const createEvent = (input: EventInput) =>
   hostFetch<{ id: string; slug: string }>("/events", {
     method: "POST",
