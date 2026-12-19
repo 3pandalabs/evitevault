@@ -241,8 +241,8 @@ export default function HomePage() {
               <div className="mt-9 flex flex-wrap items-center gap-4">
                 {/* Signed-out visitors design first (/try, watermarked
                     preview) and sign up when they want to send it. */}
-                <Link href="/try" className={btnDark}>
-                  Make one free, no sign-up <ArrowRight className="size-4" />
+                <Link href="/try/invite" className={btnDark}>
+                  Create your invitation free <ArrowRight className="size-4" />
                 </Link>
                 <a
                   href="#how"

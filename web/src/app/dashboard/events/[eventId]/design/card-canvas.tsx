@@ -41,6 +41,7 @@ export function CardCanvas({
   eventId,
   templateId,
   animatedBg,
+  watermark = false,
 }: {
   design: CardDesign;
   palette: CardPalette;
@@ -61,6 +62,9 @@ export function CardCanvas({
    *  background so the video shows through; the exported/saved card image
    *  never does (see render.ts drawCard). */
   animatedBg?: { category: string; slug: string } | null;
+  /** Signed-out preview (/try/invite): draw the diagonal "PREVIEW" mark. The
+   *  export path never passes this (render.ts DrawCardOptions.watermark). */
+  watermark?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const artHostRef = useRef<HTMLDivElement>(null);
@@ -178,11 +182,11 @@ export function CardCanvas({
       canvas,
       { design, palette, fonts, content, assets },
       (cssWidth * dpr) / W,
-      { transparentBg: hasBackdrop, darkInk },
+      { transparentBg: hasBackdrop, darkInk, watermark },
     );
     canvas.style.width = "100%";
     canvas.style.height = "auto";
-  }, [design, palette, fonts, content, assets, hasBackdrop, darkInk]);
+  }, [design, palette, fonts, content, assets, hasBackdrop, darkInk, watermark]);
 
   useEffect(() => {
     redraw();
@@ -260,6 +264,7 @@ export function CardCanvas({
         ref={canvasRef}
         role="img"
         aria-label={cardDescription(content, design)}
+        onContextMenu={watermark ? (e) => e.preventDefault() : undefined}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}

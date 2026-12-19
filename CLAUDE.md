@@ -770,7 +770,17 @@ Signed-out visitors design first, sign up to send. `/try` (chooser),
   normal API, uploads the photo via presign, clears the draft and opens it.
   Quick share saves nothing: `/dashboard/quick` restores its draft once.
 - No money in the signed-out flow: no print box, no Venmo/Cash App links, no
-  video. Landing CTAs point at `/try`; "Sign in" stays.
+  video. Landing CTAs point at `/try` (hero: `/try/invite`); "Sign in" stays.
+- **Invitations** (`/try/invite`): `EventForm` then `CardEditor` with
+  `signedOut` (no event id: no API calls, local photo, watermarked
+  `CardCanvas`). Replay = `createEvent` → `updateEvent` (design +
+  description) → cover photo → `/dashboard/events/<id>/design?finish=1`,
+  where the designer saves once (`autoSave`) so the card image carries the
+  real link/QR, then opens the event. Never published, no guests, no cash
+  gifts or paid extras before sign-up.
+- Guest RSVP confirmation shows "Hosting something? Make your own free
+  invite" (`e/[slug]/hosting-cta.tsx`, utm_source=rsvp_guest). Hidden on host
+  previews and for anyone signed in (hosts and co-hosts always are).
 
 ## Not used here
 

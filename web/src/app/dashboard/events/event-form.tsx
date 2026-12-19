@@ -7,7 +7,7 @@ import { listTemplates, type EventInput, type Template } from "@/lib/api/host";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Textarea } from "@/components/ui/input";
-import { browserTimeZone, timeZones, zonedWallTimeToUtc } from "@/lib/datetime";
+import { browserTimeZone, timeZones, utcToZonedWallTime, zonedWallTimeToUtc } from "@/lib/datetime";
 import { ART_CHOICES, ART_LABELS, CoverArt, type ArtPalette } from "@/lib/coverArt";
 import { cn } from "@/lib/utils";
 import { TemplatePicker } from "./template-picker";
@@ -43,6 +43,42 @@ export type EventFormValues = {
   photoAlbumUrl: string;
 };
 
+// The API stores absolute instants; the form edits wall-clock time in the
+// event's own zone. Converting here rather than in the form keeps the form
+// unaware of which representation it was handed. Used by the edit screen
+// (a loaded event) and the signed-out /try/invite editor (its draft body).
+export function eventFormValues(ev: Record<string, unknown>): Partial<EventFormValues> {
+  const timezone = (ev.timezone as string) ?? undefined;
+  const startsAt = ev.startsAt as string | null;
+  const endsAt = ev.endsAt as string | null;
+
+  return {
+    title: (ev.title as string) ?? "",
+    description: (ev.description as string | null) ?? "",
+    hostDisplayName: (ev.hostDisplayName as string | null) ?? "",
+    startsAt: startsAt && timezone ? utcToZonedWallTime(startsAt, timezone) : undefined,
+    endsAt: endsAt && timezone ? utcToZonedWallTime(endsAt, timezone) : "",
+    timezone,
+    locationName: (ev.locationName as string | null) ?? "",
+    locationAddress: (ev.locationAddress as string | null) ?? "",
+    locationMapUrl: (ev.locationMapUrl as string | null) ?? "",
+    templateId: (ev.templateId as string | null) ?? null,
+    allowPlusOnes: (ev.allowPlusOnes as boolean | undefined) ?? true,
+    maxPlusOnes: (ev.maxPlusOnes as number | undefined) ?? 2,
+    collectDietary: (ev.collectDietary as boolean | undefined) ?? false,
+    allowPublicRsvp: (ev.allowPublicRsvp as boolean | undefined) ?? true,
+    guestbookEnabled: (ev.guestbookEnabled as boolean | undefined) ?? true,
+    showGuestList: (ev.showGuestList as boolean | undefined) ?? false,
+    capacity: ev.capacity == null ? "" : String(ev.capacity),
+    photoAlbumUrl: (ev.photoAlbumUrl as string | null) ?? "",
+    art: (ev.themeOverrides as { art?: string } | null)?.art ?? null,
+    // Keep undefined (design's own) and null (no animation) apart.
+    animatedBg: (
+      ev.themeOverrides as { animatedBg?: { category: string; slug: string } | null } | null
+    )?.animatedBg,
+  };
+}
+
 // Sensible default: 7pm a week out, rounded, so the form opens on a plausible
 // evening rather than "now", which is never when a party starts.
 export function defaultStart(): string {
@@ -69,12 +105,16 @@ export function EventForm({
   cancelHref,
   failureMessage,
   onSubmit,
+  loadTemplates = listTemplates,
 }: {
   initial?: Partial<EventFormValues>;
   submitLabel: string;
   cancelHref: string;
   failureMessage: string;
   onSubmit: (input: EventInput) => Promise<void>;
+  /** Where the design list comes from. The signed-out /try/invite editor
+   *  passes listPublicTemplates (system designs, no token). */
+  loadTemplates?: () => Promise<{ templates: Template[] }>;
 }) {
   const zones = useMemo(() => timeZones(), []);
 
@@ -110,7 +150,7 @@ export function EventForm({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    listTemplates()
+    loadTemplates()
       .then((d) => {
         setTemplates(d.templates);
         // Only defaults when nothing is chosen yet, so editing an event keeps
@@ -118,7 +158,7 @@ export function EventForm({
         setTemplateId((current) => current ?? d.templates[0]?.id ?? null);
       })
       .catch(() => setError("Couldn't load invitation templates."));
-  }, []);
+  }, [loadTemplates]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

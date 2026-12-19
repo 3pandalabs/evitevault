@@ -8,7 +8,7 @@ import { StudioBackdrop } from "../dashboard/studio";
 export const metadata: Metadata = {
   title: "Make a free card or invitation, no sign-up | RsvpVault",
   description:
-    "Design a greeting card, holiday card or quick WhatsApp card right now, no account needed. Sign up free when you're ready to send it.",
+    "Design an invitation with RSVPs, a greeting card, holiday card or quick WhatsApp card right now, no account needed. Sign up free when you're ready to send it.",
 };
 
 export default function TryLayout({ children }: { children: React.ReactNode }) {

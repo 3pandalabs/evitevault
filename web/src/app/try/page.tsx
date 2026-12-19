@@ -1,6 +1,6 @@
 "use client";
 
-import { Gift, Mail, Send } from "lucide-react";
+import { CalendarDays, Gift, Mail, Send } from "lucide-react";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -12,6 +12,13 @@ import { SignedOutOnly, TryHeader } from "./try-shell";
 // What a signed-out visitor can make right now. Each opens the real editor
 // with a watermarked preview; sign-up unlocks download and send.
 const OPTIONS: { href: string; title: string; body: string; icon: LucideIcon; hue: Hue }[] = [
+  {
+    href: "/try/invite",
+    title: "Invitation with RSVPs",
+    body: "A party, dinner or wedding: date, place, a designed card and an RSVP link for guests.",
+    icon: CalendarDays,
+    hue: KIND_HUE.invitation,
+  },
   {
     href: "/try/greeting",
     title: "Greeting card",
