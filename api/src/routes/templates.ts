@@ -4,6 +4,8 @@ import { z } from "zod";
 import { requireAuth } from "../auth/plugin.js";
 import { db } from "../db/index.js";
 import { eventTemplates } from "../db/schema.js";
+import { clientIp } from "../lib/analytics.js";
+import { rateLimiter } from "../lib/rateLimit.js";
 import { themeSchema } from "../lib/theme.js";
 
 const templateBody = z.object({
@@ -77,4 +79,24 @@ export async function templateRoutes(app: FastifyInstance) {
       return reply.code(204).send();
     },
   );
+}
+
+// The signed-out "try before you sign up" editor (/try on the web) needs the
+// design list before there is an account. SYSTEM templates only: a host's own
+// saved designs are theirs and never leave requireAuth. Read-only, and the
+// rows are the same for everyone, so the browser may cache it briefly.
+// 60 a minute per IP is far above what one person clicking around needs.
+const publicTemplatesPerIp = rateLimiter(60, 60_000);
+
+export async function publicTemplateRoutes(app: FastifyInstance) {
+  app.get("/public/templates", async (req, reply) => {
+    if (!publicTemplatesPerIp(clientIp(req))) return reply.code(429).send({ error: "too_many_requests" });
+    const rows = await db
+      .select()
+      .from(eventTemplates)
+      .where(and(eq(eventTemplates.isSystem, true), isNull(eventTemplates.createdBy)))
+      .orderBy(asc(eventTemplates.sortOrder), asc(eventTemplates.name));
+    reply.header("cache-control", "public, max-age=300");
+    return { templates: rows };
+  });
 }

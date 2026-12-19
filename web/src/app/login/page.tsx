@@ -1,8 +1,8 @@
 "use client";
 
 import { Loader2 } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useRef, useState } from "react";
 import Link from "next/link";
 import { API_URL } from "@/lib/api/browser";
 import { Turnstile, type TurnstileHandle } from "@/components/Turnstile";
@@ -16,10 +16,28 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { WordmarkName, WordmarkTag } from "@/components/Wordmark";
 import { geistSans } from "@/lib/fonts";
 import { storedUtm } from "@/lib/attribution";
+import { finishPath, peekPendingTry } from "@/lib/tryDraft";
 
+// useSearchParams needs a Suspense boundary on a prerendered page.
 export default function LoginPage() {
+  return (
+    <Suspense>
+      <Login />
+    </Suspense>
+  );
+}
+
+function Login() {
   const router = useRouter();
-  const [mode, setMode] = useState<"login" | "register">("login");
+  // ?mode=register opens straight on "Create an account" (the /try sign-up
+  // buttons link here that way).
+  const params = useSearchParams();
+  const [mode, setMode] = useState<"login" | "register">(
+    params?.get("mode") === "register" ? "register" : "login",
+  );
+  // A design made on /try is waiting to be saved to the new account. Client
+  // only (the Suspense boundary above), so sessionStorage is readable here.
+  const [pendingTry] = useState(() => peekPendingTry());
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -76,6 +94,9 @@ export default function LoginPage() {
       } catch {
         // Storage blocked: the dashboard is the right fallback.
       }
+      // A design made signed-out on /try: save it to the account and open it.
+      const tryKind = peekPendingTry();
+      if (next === "/dashboard" && tryKind) next = finishPath(tryKind);
       router.push(next);
     } catch {
       setError("Couldn't reach the server. Please try again.");
@@ -103,7 +124,9 @@ export default function LoginPage() {
             {mode === "login" ? "Sign in" : "Create an account"}
           </CardTitle>
           <CardDescription className="text-zinc-500">
-            Host events and track RSVPs on RsvpVault.
+            {pendingTry
+              ? "Your design is saved. Sign up free (or sign in) and it's waiting in your account, ready to download and send."
+              : "Host events and track RSVPs on RsvpVault."}
           </CardDescription>
         </CardHeader>
         <CardContent>

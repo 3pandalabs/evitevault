@@ -729,7 +729,9 @@ set. Tag every ad/post link with `utm_source`.
 
 ## Quick share + ready-made wishes (2026-12-04)
 
-Minimum-effort greetings for WhatsApp. **Signed-in only** (Anil's call).
+Minimum-effort greetings for WhatsApp. **Signed-in only** (Anil's call) for
+anything that leaves the browser; since 2026-12-18 signed-out visitors get a
+watermarked preview at `/try/quick` (see "Try before you sign up").
 
 - **Ready-made wishes** live in `web/src/lib/videoWishes.ts` (tested): per
   occasion, a chip label, English card text (<=80, Latin only: the video font
@@ -746,6 +748,29 @@ Minimum-effort greetings for WhatsApp. **Signed-in only** (Anil's call).
   tested). The sender pays in their own app; we never hold or see money.
   Stripe cash gifts stay event-only: greeting cash or gift cards need Stripe's
   written OK first (`infra/plans/greeting-gift-cards.md`).
+
+## Try before you sign up (2026-12-18)
+
+Signed-out visitors design first, sign up to send. `/try` (chooser),
+`/try/greeting` (`?holiday=1`), `/try/quick` reuse the real editors
+(`GreetingForm` / `GreetingCard` / `QuickShare`) with `onSignUpGate`:
+
+- The on-screen preview draws a diagonal "PREVIEW" mark (`watermark` in
+  `lib/card/render.ts` `DrawCardOptions`, preview only). A signed-out visitor
+  NEVER gets an export: Download, GIF, Share, Send, Save and "Make the video"
+  all open the sign-up modal (`app/try/try-shell.tsx`). Signed-in cards keep
+  only the small corner brand mark; don't enlarge it.
+- Designs come from `GET /public/templates`: SYSTEM templates only, 60/min
+  per IP. A host's own templates stay behind requireAuth.
+- The draft lives in this browser (`lib/tryDraft.ts`, tested): JSON per kind
+  in localStorage, the photo in IndexedDB (too big for localStorage). The
+  modal sets `ev_pending_try` in sessionStorage (like `ev_pending_cohost`);
+  `/login` (`?mode=register` opens sign-up) then goes to
+  `/dashboard/finish-draft?kind=`, which creates the greeting through the
+  normal API, uploads the photo via presign, clears the draft and opens it.
+  Quick share saves nothing: `/dashboard/quick` restores its draft once.
+- No money in the signed-out flow: no print box, no Venmo/Cash App links, no
+  video. Landing CTAs point at `/try`; "Sign in" stays.
 
 ## Not used here
 

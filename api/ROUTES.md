@@ -93,6 +93,7 @@ Mailing address (printed cards, migration 0025): guest rows carry `addressLine1`
 | H | GET | `/templates` | System templates + the caller's own |
 | H | POST | `/templates` | Saved as a host template; key is namespaced by user id |
 | H | DELETE | `/templates/:templateId` | System templates can't be deleted (predicate requires `created_by = caller`) |
+| P | GET | `/public/templates` | SYSTEM templates only (never a host's own), for the signed-out `/try` editor. 60/min per IP (429 `too_many_requests`), `cache-control: public, max-age=300` |
 
 ## Storage (R2 presigned URLs)
 
