@@ -4,13 +4,14 @@ import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { createGreeting, uploadGreetingPhoto } from "@/lib/api/host";
+import { createEvent, createGreeting, updateEvent, uploadCoverImage, uploadGreetingPhoto } from "@/lib/api/host";
 import {
   clearDraft,
   clearPendingTry,
   isTryKind,
   loadDraftPhoto,
   parseGreetingDraft,
+  parseInviteDraft,
   readDraftRaw,
   type TryKind,
 } from "@/lib/tryDraft";
@@ -30,6 +31,7 @@ async function replayDraft(kind: TryKind): Promise<string> {
     // Quick share saves nothing; its screen restores the draft itself.
     return "/dashboard/quick";
   }
+  if (kind === "invite") return replayInvite();
   const fallback = kind === "holiday" ? "/dashboard/greetings/new?holiday=1" : "/dashboard/greetings/new";
   const draft = parseGreetingDraft(readDraftRaw(kind));
   if (!draft || !draft.input.title.trim()) return fallback;
@@ -46,6 +48,41 @@ async function replayDraft(kind: TryKind): Promise<string> {
     }
   }
   return `/dashboard/greetings/${created.id}/edit`;
+}
+
+/**
+ * createEvent, then updateEvent with the card design, then the photo; the
+ * card image itself is rendered by the designer (design?finish=1), because
+ * it prints the invitation's own link and QR code, which only exist now.
+ */
+async function replayInvite(): Promise<string> {
+  const draft = parseInviteDraft(readDraftRaw("invite"));
+  if (!draft || !draft.event.title.trim()) return "/dashboard/events/new";
+
+  // A draft is only ever a draft: never published, no cash gifts, no paid
+  // extras. Those are chosen on the event page after sign-up.
+  const created = await createEvent(draft.event);
+  const photo = draft.hasPhoto ? await loadDraftPhoto("invite") : null;
+  // Cleared as soon as the event exists: a retry must never make a second one.
+  clearDraft("invite");
+  if (draft.design) {
+    try {
+      await updateEvent(created.id, {
+        themeOverrides: draft.design.themeOverrides,
+        description: draft.design.description,
+      });
+    } catch {
+      // The event is saved; the designer still opens on its template.
+    }
+  }
+  if (photo) {
+    try {
+      await uploadCoverImage(created.id, new File([photo], "photo", { type: photo.type }));
+    } catch {
+      // The host can add the photo again in the designer.
+    }
+  }
+  return draft.design ? `/dashboard/events/${created.id}/design?finish=1` : `/dashboard/events/${created.id}`;
 }
 
 // One replay per page load, even when React runs the effect twice in dev.
@@ -106,7 +143,7 @@ function FinishDraft() {
           >
             Try again
           </Button>
-          <Link href="/dashboard/greetings/new">
+          <Link href={kind === "invite" ? "/dashboard/events/new" : "/dashboard/greetings/new"}>
             <Button type="button" variant="outline" className="min-h-11 rounded-full">
               Start a new card
             </Button>

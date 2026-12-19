@@ -196,9 +196,15 @@ export default function HomePage() {
           </a>
           <Link
             href="/login"
-            className="rounded-full border border-zinc-300 bg-white/70 px-5 py-2 text-zinc-900 backdrop-blur transition-colors hover:bg-zinc-900 hover:text-white"
+            className="hover:text-zinc-900"
           >
             Sign in
+          </Link>
+          <Link
+            href="/try"
+            className="rounded-full bg-zinc-900 px-5 py-2 text-white shadow-sm transition-colors hover:bg-violet-700"
+          >
+            Try it free
           </Link>
         </nav>
       </header>
@@ -241,8 +247,8 @@ export default function HomePage() {
               <div className="mt-9 flex flex-wrap items-center gap-4">
                 {/* Signed-out visitors design first (/try, watermarked
                     preview) and sign up when they want to send it. */}
-                <Link href="/try" className={btnDark}>
-                  Make one free, no sign-up <ArrowRight className="size-4" />
+                <Link href="/try/invite" className={btnDark}>
+                  Create your invitation free <ArrowRight className="size-4" />
                 </Link>
                 <a
                   href="#how"
@@ -251,6 +257,25 @@ export default function HomePage() {
                   See how it works
                 </a>
               </div>
+              {/* Every type is open without an account — say so up front, so a
+                  visitor after a greeting or holiday card isn't sent to login. */}
+              <p className="mt-5 flex flex-wrap items-center gap-2 text-sm text-zinc-600">
+                <span className="font-medium text-zinc-700">No sign-up to try:</span>
+                {[
+                  { href: "/try/invite", label: "Invitation" },
+                  { href: "/try/greeting", label: "Greeting card" },
+                  { href: "/try/greeting?holiday=1", label: "Holiday card" },
+                  { href: "/try/quick", label: "Quick share" },
+                ].map((c) => (
+                  <Link
+                    key={c.href}
+                    href={c.href}
+                    className="rounded-full border border-zinc-300 bg-white/70 px-3 py-1 font-medium text-zinc-800 backdrop-blur transition-colors hover:border-violet-400 hover:text-violet-700"
+                  >
+                    {c.label}
+                  </Link>
+                ))}
+              </p>
               <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-zinc-600">
                 {["No app for guests", "Works on any phone", "One link for everything"].map(
                   (t) => (

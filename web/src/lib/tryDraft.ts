@@ -11,11 +11,11 @@
 //
 // Pure parts (parse*, finishPath) are tested; storage never throws.
 
-import type { GreetingInput } from "./api/host";
+import type { EventInput, GreetingInput, ThemeOverrides } from "./api/host";
 
-export type TryKind = "greeting" | "holiday" | "quick";
+export type TryKind = "greeting" | "holiday" | "quick" | "invite";
 
-const KINDS: readonly TryKind[] = ["greeting", "holiday", "quick"];
+const KINDS: readonly TryKind[] = ["greeting", "holiday", "quick", "invite"];
 
 /** A draft older than this is dropped rather than replayed. */
 export const DRAFT_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
@@ -40,6 +40,22 @@ export type QuickDraft = {
   fromName: string;
   custom: boolean;
   hindi: boolean;
+  savedAt: number;
+};
+
+/**
+ * An invitation in progress: the event form's request body, then (once the
+ * host reaches the designer) the card design. Replayed as createEvent, then
+ * updateEvent with the design, then the photo and the rendered card image.
+ */
+export type InviteDraft = {
+  v: 1;
+  event: EventInput;
+  /** null until the host has opened the card designer. */
+  design: { themeOverrides: ThemeOverrides; description: string | null } | null;
+  /** Which screen to reopen on: the event details or the card designer. */
+  step: "details" | "design";
+  hasPhoto: boolean;
   savedAt: number;
 };
 
@@ -90,6 +106,34 @@ export function parseQuickDraft(raw: string | null, now = Date.now()): QuickDraf
   };
 }
 
+/** A stored invitation draft, or null when missing, malformed or stale. */
+export function parseInviteDraft(raw: string | null, now = Date.now()): InviteDraft | null {
+  const v = parseJson(raw);
+  if (!v || !fresh(v, now)) return null;
+  const event = v.event as Record<string, unknown> | undefined;
+  if (!event || typeof event !== "object") return null;
+  if (typeof event.title !== "string" || typeof event.startsAt !== "string" || typeof event.timezone !== "string") {
+    return null;
+  }
+  if (Number.isNaN(new Date(event.startsAt).getTime())) return null;
+  const d = v.design as Record<string, unknown> | null | undefined;
+  const design =
+    d && typeof d === "object" && d.themeOverrides && typeof d.themeOverrides === "object"
+      ? {
+          themeOverrides: d.themeOverrides as ThemeOverrides,
+          description: typeof d.description === "string" ? d.description : null,
+        }
+      : null;
+  return {
+    v: 1,
+    event: event as unknown as EventInput,
+    design,
+    step: v.step === "design" ? "design" : "details",
+    hasPhoto: v.hasPhoto === true,
+    savedAt: v.savedAt as number,
+  };
+}
+
 /** Where /login sends a new account that has a draft waiting. */
 export function finishPath(kind: TryKind): string {
   return `/dashboard/finish-draft?kind=${kind}`;
@@ -97,6 +141,7 @@ export function finishPath(kind: TryKind): string {
 
 /** The /try editor a kind lives in (the "back to my design" link). */
 export function tryPath(kind: TryKind): string {
+  if (kind === "invite") return "/try/invite";
   return kind === "quick" ? "/try/quick" : kind === "holiday" ? "/try/greeting?holiday=1" : "/try/greeting";
 }
 
@@ -111,7 +156,7 @@ export function readDraftRaw(kind: TryKind): string | null {
 }
 
 /** False when storage is blocked or full; the editor keeps working either way. */
-export function writeDraft(kind: TryKind, draft: GreetingDraft | QuickDraft): boolean {
+export function writeDraft(kind: TryKind, draft: GreetingDraft | QuickDraft | InviteDraft): boolean {
   try {
     window.localStorage.setItem(draftKey(kind), JSON.stringify(draft));
     return true;

@@ -3,7 +3,7 @@
 import { Loader2 } from "lucide-react";
 import { PageHeader } from "../../../ui";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
 import { getEvent, listTemplates, type EventSummary, type Template } from "@/lib/api/host";
@@ -20,6 +20,9 @@ import { CardEditor } from "./card-editor";
 export default function DesignCardPage() {
   const { eventId } = useParams<{ eventId: string }>();
   const router = useRouter();
+  // ?finish=1: just created from a signed-out /try/invite draft. Save once (it
+  // renders the card image with the real link), then open the event.
+  const finishing = useSearchParams()?.get("finish") === "1";
 
   const [event, setEvent] = useState<(EventSummary & Record<string, unknown>) | null>(null);
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -76,7 +79,12 @@ export default function DesignCardPage() {
 
       {/* Re-fetching after a save keeps coverImageKey and themeOverrides in step
           with what the API actually stored, so a reload can't surprise anyone. */}
-      <CardEditor event={event} templates={templates} onSaved={load} />
+      <CardEditor
+        event={event}
+        templates={templates}
+        autoSave={finishing}
+        onSaved={finishing ? () => router.replace(`/dashboard/events/${eventId}`) : load}
+      />
     </div>
   );
 }
