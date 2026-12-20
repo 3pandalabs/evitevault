@@ -110,7 +110,7 @@ export default function EditEventPage() {
 
       <EventForm
         initial={initial}
-        submitLabel="Save changes"
+        submitLabel="Save"
         cancelHref={`/dashboard/events/${eventId}`}
         failureMessage="Couldn't save the changes. Check the fields and try again."
         cardHref={`/dashboard/events/${eventId}/design`}

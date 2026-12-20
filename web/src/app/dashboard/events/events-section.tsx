@@ -124,7 +124,7 @@ export function EventsSection({
           {query ? (
             <>No invitations match &ldquo;{query}&rdquo;.</>
           ) : events.length === 0 ? (
-            <>No parties yet. Tap &ldquo;New invitation&rdquo; above to throw your first one.</>
+            <>No parties yet. Tap &ldquo;New invite&rdquo; above to throw your first one.</>
           ) : (
             "Nothing here yet."
           )}

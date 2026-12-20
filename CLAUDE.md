@@ -100,8 +100,11 @@ faint static confetti on a rose-50→violet-50 wash.
   visible card's event (+ guests) once per page load (cached, at most a page
   of 6). Greeting cards do the same from `templateId`.
 - **Home** = a hero whose personality line follows what's happening
-  (`heroLine`, tested: new replies → next party → draft → nudge), then two big
-  illustrated create tiles, needs-attention, invitations, greetings.
+  (`heroLine`, tested: new replies → next party → draft → nudge) with the one
+  primary "New invite" button (→ `/new/details`), then needs-attention (links
+  to the Send step / Replies tab), your invitations, and a compact "Cards &
+  greetings" row (simple flow R5). Greeting and video lists live on Cards &
+  greetings, not Home.
 - **Event page** header strip IS the invitation's look; tabs are pills on a
   sticky white rail (`top-[115px] md:top-[62px]` = the header heights; change
   them together); numbers are `StatBubbles`; extras rows are sticker cards;
@@ -129,10 +132,25 @@ replies, invitation → invite, settings → extras, and the eight-tab names)
 map in `web/src/lib/eventTabs.ts` (tested; `eventTabHref` builds links).
 Saving guests never emails them (`addGuests` and `GuestImport` default
 `sendInvites: false`): new guests get the invite from Send / "Email N guests".
-Top bar (2026-12-08, Anil): exactly Home, Quick share, Create; Account sits
-by Sign out. Create (`dashboard/create-menu.tsx`) is a menu: the three "new"
-flows, then the "Yours" lists (invitations, greeting cards, video greetings,
-and contacts only with `features.printCards`). Don't add tabs.
+Top bar (2026-12-20, Anil approved simple-flow redesign; replaces
+2026-12-08's Home, Quick share, Create): exactly **Home**, **Cards &
+greetings** (`/dashboard/cards`) and a big **New invite** button
+(→ `/new/details`); Account sits by Sign out; admin entries stay in the
+AdminBar. No Create menu. Phones: a second row of three equal columns, icon +
+short label ("Home", "Cards", "New invite"), same height as before (the event
+rail's `top-[115px]` depends on it). Cards & greetings
+(`dashboard/cards/page.tsx`, options in `dashboard/cards-options.tsx`) holds
+Greeting card, Quick greeting, Video greeting, Holiday card (only with
+`features.printCards`, never in the Android app) and Business cards (admins,
+`features.businessCards`, never in the app), then "My greeting cards", "My
+video greetings" and "My contacts" (only with `features.printCards`). The tab
+lights up on `/dashboard/cards|greetings|quick|panda-video|contacts|print`.
+"My invitations" is Home (+ `/dashboard/events`). Don't add tabs.
+**Names, everywhere (UI, help, emails, titles):** "Quick greeting" (was
+Quick share; route `/dashboard/quick` and `QuickShare` identifiers kept),
+"Video greeting" = only the greeting video (`/dashboard/panda-video`),
+"Video invite" = only the event video (Invite tab). Buttons: "Next: …" in
+the `/new` steps, "Save" on edit pages.
 44px tap targets; no horizontal scroll at 360px (Android TWA; grid items need
 `min-w-0`). The guest page `/e/[slug]`, recipient greeting cards and the
 marketing home are NOT part of this look.
@@ -622,7 +640,7 @@ upgrade card keeps its title and says "Purchases aren't available in the
 app."; video invites offer only free tiers (no free tier = the same message).
 Any NEW paid surface for hosts must use `useInAndroidApp()` the same way.
 Not touched, as they are not purchases from us: guests' cash gifts on
-`/e/[slug]`, Quick share's Venmo / Cash App / PayPal links (paid in the
+`/e/[slug]`, Quick greeting's Venmo / Cash App / PayPal links (paid in the
 user's own money app), and Stripe payout onboarding for hosts.
 
 ## Printed cards, PR 1: postal addresses (2026-12-07, migration 0025)
@@ -694,7 +712,7 @@ existing print flags (`PRINT_US`); no new env. See PRINTING.md "Holiday cards".
   reads `order.eventId` must handle null (emails use `printOrderLinks`).
 - Admin print report: holiday orders count in revenue/margin and are shown on
   their own (`holiday`); attach rate stays events-only.
-- Web: `/dashboard/contacts` (nav "Contacts" only when `/auth/me`
+- Web: `/dashboard/contacts` ("My contacts" on Cards & greetings only when `/auth/me`
   `features.printCards`): add, edit, delete, CSV import (`lib/guestImport`,
   Google Contacts address columns), "Add guests from an event".
 
@@ -738,7 +756,7 @@ PRINTING.md "One order, a choice per person".
 ## Business cards, admin only (2026-12-09, migration 0028)
 
 Admins design and order 3PandaLabs' own printed business cards
-(`/dashboard/print/business-cards`, Create menu entry only with `/auth/me`
+(`/dashboard/print/business-cards`, a Cards & greetings entry only with `/auth/me`
 `features.businessCards`, never in the Android app). Ignores `PRINT_US`; on
 when `GELATO_PRODUCT_UID_BUSINESS_CARD` is set. Same pipeline as printed
 cards (`print_orders.source = business_card`). See PRINTING.md "Business cards".
@@ -754,7 +772,7 @@ read-only Marketing API insights) when `META_AD_ACCOUNT_ID` (RsvpVault Ads =
 3124496937948848) and `META_ADS_ACCESS_TOKEN` (system user, `ads_read`) are
 set. Tag every ad/post link with `utm_source`.
 
-## Quick share + ready-made wishes (2026-12-04)
+## Quick greeting + ready-made wishes (2026-12-04; renamed from Quick share 2026-12-20)
 
 Minimum-effort greetings for WhatsApp. **Signed-in only** (Anil's call) for
 anything that leaves the browser; since 2026-12-18 signed-out visitors get a
@@ -764,13 +782,15 @@ watermarked preview at `/try/quick` (see "Try before you sign up").
   occasion, a chip label, English card text (<=80, Latin only: the video font
   has no Devanagari), English speech and a Hindi speech (<=200). Festival
   starts on Happy Diwali. Used by the Video greeting page (prefills; once the
-  host edits, switching occasion/language never overwrites) and Quick share.
-- **Quick share** = `/dashboard/quick` (nav tab): occasion -> ready card
+  host edits, switching occasion/language never overwrites) and Quick greeting.
+- **Quick greeting** = `/dashboard/quick` (inside Cards & greetings since
+  2026-12-20, Anil approved simple-flow redesign; no top-bar tab of its own):
+  occasion -> ready card
   (unsaved `GreetingCard`, drawn + shared in the browser, "Another design")
   and "Make the video" (existing `POST /make-video`, so it counts toward that
   daily cap and appears in the Video greetings list). No API of its own.
   Add an occasion: give it ideas in `videoWishes.ts` too.
-- **Send money too** (Quick share, optional): prefilled Venmo / Cash App /
+- **Send money too** (Quick greeting, optional): prefilled Venmo / Cash App /
   PayPal pay links to the RECIPIENT's handle (`web/src/lib/sendMoney.ts`,
   tested). The sender pays in their own app; we never hold or see money.
   Stripe cash gifts stay event-only: greeting cash or gift cards need Stripe's
@@ -799,8 +819,8 @@ DIGITAL share of such a card sends an MP4 the API makes (`api/src/lib/animatedCa
   animated invite…"), shares `video/mp4` + "RSVP here" text, offers "Share
   still picture instead", Download video / picture; desktop fallback = download
   video + wa.me message + copy link. An own card is never animated.
-- **Greetings / Quick share:** GreetingCard makes the video from what is on
-  screen (saved greetings prefetch after save; Quick share on the tap), Share
+- **Greetings / Quick greeting:** GreetingCard makes the video from what is on
+  screen (saved greetings prefetch after save; Quick greeting on the tap), Share
   sends it with the `/g/<id>` link; "Download GIF" stays.
 - Email can't carry video: emailed invitations/greetings keep the still card
   (or the motion GIF) + link. Video invites (`video-invite.tsx`) are separate.
@@ -826,7 +846,7 @@ Signed-out visitors design first, sign up to send. `/try` (chooser),
   `/login` (`?mode=register` opens sign-up) then goes to
   `/dashboard/finish-draft?kind=`, which creates the greeting through the
   normal API, uploads the photo via presign, clears the draft and opens it.
-  Quick share saves nothing: `/dashboard/quick` restores its draft once.
+  Quick greeting saves nothing: `/dashboard/quick` restores its draft once.
 - No money in the signed-out flow: no print box, no Venmo/Cash App links, no
   video. Invitation CTAs ("Create your invitation", "Try it free", the
   Invitation chip) point at `/new/details`; "Sign in" stays. `/try/invite`
@@ -880,8 +900,8 @@ signed-out visitor can use it; `app/new/[step]/page.tsx` decides signed in
   timezone (`lib/tzAbbr` labels, browser zone default), where; the rest under
   "More options". It sends NO `themeOverrides` (the Card step owns them);
   changing the occasion on an existing draft resets them to `{}`.
-- Entry points: dashboard Create menu / home tile, events list "New
-  invitation", help topics, landing CTAs. `/dashboard/events/new` redirects.
+- Entry points: the top bar's "New invite" button, Home's hero button, events
+  list "New invite", help topics, landing CTAs. `/dashboard/events/new` redirects.
 - **Card (R2) = ONE card editor** (`dashboard/events/[eventId]/design/card-editor.tsx`
   `CardEditor`), used by `/new/card` AND `/dashboard/events/<id>/design`
   (+ "Back to event"; `?own=1` / `?tab=style` pick the first tab). Live
@@ -900,7 +920,10 @@ signed-out visitor can use it; `app/new/[step]/page.tsx` decides signed in
   text sizes and resets only the design's look (`lib/card/designSwitch.ts`,
   tested). **Edit details (`event-form.tsx` full) is details only**: no
   picker or artwork, sends no templateId/themeOverrides, links to the card.
-- Still to come: R5 top bar and names.
+- **R5 (2026-12-20):** top bar (Home, Cards & greetings, New invite), the
+  names (Quick greeting, Video greeting, Video invite) and the greeting form
+  grouped into 1. Words / 2. Design (fine-tuning under a collapsed "More
+  style options") / 3. Send, behaviour unchanged. See "Signed-in pages".
 
 ## Not used here
 

@@ -1,4 +1,4 @@
-// "Send money too" on Quick share: the sender pays the recipient DIRECTLY in
+// "Send money too" on Quick greeting: the sender pays the recipient DIRECTLY in
 // Venmo / Cash App / PayPal. We only build a prefilled link to the recipient's
 // public handle — RsvpVault never touches, holds or sees the money (unlike the
 // Stripe cash-gift flow, which stays event-only). Handle rules mirror the API's

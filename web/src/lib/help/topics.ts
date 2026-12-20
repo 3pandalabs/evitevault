@@ -5,7 +5,7 @@ import type { HelpTopic } from "@/lib/help/match";
 
 const DASH = { label: "My events", href: "/dashboard" };
 const NEWEVENT = { label: "Create an invitation", href: "/new/details" };
-const GREETINGS = { label: "Greeting cards", href: "/dashboard/greetings" };
+const CARDS = { label: "Cards & greetings", href: "/dashboard/cards" };
 
 export const TOPICS: HelpTopic[] = [
   {
@@ -51,17 +51,17 @@ export const TOPICS: HelpTopic[] = [
   },
   {
     id: "video",
-    q: "Can I make a video invitation?",
-    a: "Yes — a short vertical video invite for your event, with your wording read out over a festive scene. Open your event and look for Video invite. Some versions are a small paid add-on.",
+    q: "Can I make a video invite?",
+    a: "Yes — a video invite is a short vertical video for your event, with your wording read out over a festive scene. Open your event, go to the Invite tab and tap Video invite. Some versions are a small paid add-on. For wishes with no event (a birthday or festival), make a video greeting from Cards & greetings instead.",
     keys: ["video invite", "video invitation", "animated invite", "make video", "moving invite", "video"],
     links: [DASH],
   },
   {
     id: "greetings",
     q: "What are greeting cards?",
-    a: "A greeting card is a standalone animated card with your message — a birthday, thank-you or festival card — that you can download, share or email. Make one from Greeting cards; it's separate from an event invitation.",
-    keys: ["greeting card", "greeting", "card", "ecard", "wish card", "animated card", "festival card"],
-    links: [GREETINGS],
+    a: "A greeting card is a standalone animated card with your message — a birthday, thank-you or festival card — that you can download, share or email. Make one from Cards & greetings in the top bar; it's separate from an event invitation. In a hurry? Quick greeting there gives you a ready card for WhatsApp in one tap, and Video greeting reads your wishes aloud.",
+    keys: ["greeting card", "greeting", "card", "ecard", "wish card", "animated card", "festival card", "quick greeting", "video greeting", "quick share"],
+    links: [CARDS],
   },
   {
     id: "gifts",

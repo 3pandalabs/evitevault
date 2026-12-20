@@ -35,7 +35,7 @@ const OPTIONS: { href: string; title: string; body: string; icon: LucideIcon; hu
   },
   {
     href: "/try/quick",
-    title: "Quick share",
+    title: "Quick greeting",
     body: "Tap an occasion and a ready-made card appears. Made for WhatsApp.",
     icon: Send,
     hue: "emerald",

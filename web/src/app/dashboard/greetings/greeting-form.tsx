@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, Printer } from "lucide-react";
+import { ChevronDown, Loader2, Printer } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -587,7 +587,10 @@ export function GreetingForm({
         <div className="space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>The basics</CardTitle>
+              {/* Three sections (simple flow R5): Words, Design, Send, like
+                  the event card editor's steps; the fine-tuning sits in a
+                  collapsed "More style options". Behaviour is unchanged. */}
+              <CardTitle>1. Words</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-1.5">
@@ -670,7 +673,7 @@ export function GreetingForm({
 
           <Card>
             <CardHeader>
-              <CardTitle>Design</CardTitle>
+              <CardTitle>2. Design</CardTitle>
             </CardHeader>
             <CardContent className="space-y-6">
               <div className="space-y-2">
@@ -741,7 +744,19 @@ export function GreetingForm({
                 variant="greeting"
               />
 
-              {selectedTemplate && frame === "none" ? (
+              {selectedTemplate ? (
+                <details className="group rounded-xl border border-slate-200 open:pb-1">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
+                    <span>
+                      More style options
+                      <span className="block text-xs font-normal text-slate-500">
+                        Artwork, fonts and sizes, colours, card shape
+                      </span>
+                    </span>
+                    <ChevronDown className="size-4 shrink-0 text-slate-500 transition-transform group-open:rotate-180" aria-hidden />
+                  </summary>
+                  <div className="space-y-6 px-4 pb-4">
+              {frame === "none" ? (
                 <div className="space-y-2 border-t border-slate-100 pt-5">
                   <div>
                     <Label>Cover artwork</Label>
@@ -753,7 +768,7 @@ export function GreetingForm({
                 </div>
               ) : null}
 
-              {selectedTemplate && frame !== "none" ? (
+              {frame !== "none" ? (
                 <div className="space-y-2 border-t border-slate-100 pt-5">
                   <div>
                     <Label>Cover artwork</Label>
@@ -800,7 +815,6 @@ export function GreetingForm({
                 </div>
               ) : null}
 
-              {selectedTemplate ? (
                 <div className="space-y-3 border-t border-slate-100 pt-5">
                   <div>
                     <Label>Typography</Label>
@@ -863,9 +877,7 @@ export function GreetingForm({
                     />
                   </div>
                 </div>
-              ) : null}
 
-              {selectedTemplate ? (
                 <div className="space-y-2 border-t border-slate-100 pt-5">
                   <div>
                     <Label>Colour</Label>
@@ -902,9 +914,7 @@ export function GreetingForm({
                     ))}
                   </div>
                 </div>
-              ) : null}
 
-              {selectedTemplate ? (
                 <div className="space-y-2 border-t border-slate-100 pt-5">
                   <div>
                     <Label>Card shape</Label>
@@ -943,9 +953,7 @@ export function GreetingForm({
                     })}
                   </div>
                 </div>
-              ) : null}
 
-              {selectedTemplate ? (
                 <div className="space-y-2 border-t border-slate-100 pt-5">
                   <div>
                     <Label>Shape colour</Label>
@@ -982,10 +990,23 @@ export function GreetingForm({
                     ))}
                   </div>
                 </div>
+                  </div>
+                </details>
               ) : null}
             </CardContent>
           </Card>
 
+          <section className="space-y-4" aria-labelledby="greeting-send-title">
+            <div>
+              <h2 id="greeting-send-title" className="text-lg font-semibold text-slate-900">
+                3. Send
+              </h2>
+              <p className="text-sm text-slate-600">
+                {signedOut
+                  ? "Sign up free to share it on WhatsApp, download it or email it."
+                  : "Save, then share it on WhatsApp, download it or email it from the card preview."}
+              </p>
+            </div>
           {print ? (
             <PrintBox
               print={print}
@@ -1012,6 +1033,7 @@ export function GreetingForm({
               </Button>
             </Link>
           </div>
+          </section>
         </div>
 
         {/* The card stays visible as the host scrolls — pinned below the sticky
