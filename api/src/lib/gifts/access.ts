@@ -3,6 +3,7 @@ import { db } from "../../db/index.js";
 import { users } from "../../db/schema.js";
 import { adminStanding, hostIdentity } from "../testMode/index.js";
 import { featureMode, videoInvitesVisibleTo, type FeatureMode } from "../videoInvites/policy.js";
+import { freeOnlyUser } from "../market/access.js";
 import { giftsStripeConfigured, type StripeMode } from "./stripe.js";
 import { giftStripeMode, type AccountStatus } from "./policy.js";
 
@@ -20,6 +21,7 @@ export function giftsMode(): FeatureMode {
 export async function giftsVisible(userId: string): Promise<boolean> {
   const mode = giftsMode();
   if (mode === "off") return false;
+  if (await freeOnlyUser(userId)) return false; // free-only market (India)
   if (mode === "on") return true;
   return videoInvitesVisibleTo(mode, await adminStanding(userId));
 }
@@ -70,6 +72,7 @@ export async function saveAccountStatus(accountId: string, live: boolean, status
 export async function eventAcceptsGifts(event: { hostId: string; giftsEnabled: boolean }): Promise<HostAccount | null> {
   const mode = giftsMode();
   if (mode === "off" || !event.giftsEnabled) return null;
+  if (await freeOnlyUser(event.hostId)) return null; // the OWNER's market
   if (mode === "admins" && !videoInvitesVisibleTo(mode, await adminStanding(event.hostId))) return null;
   const account = await hostAccount(event.hostId);
   if (!account.configured || !account.accountId || account.status !== "ready") return null;

@@ -96,7 +96,7 @@ async function publicPoll(event: Event, guest: Guest | null) {
 }
 
 /** What the free host features add to the public invitation (spread into toPublicEvent as `extras`). */
-export async function publicExtras(event: Event, guest: Guest | null) {
+export async function publicExtras(event: Event, guest: Guest | null, opts: { freeOnly?: boolean } = {}) {
   const cohosts = await db.select({ name: eventCohosts.name, status: eventCohosts.status }).from(eventCohosts).where(eq(eventCohosts.eventId, event.id));
   const [{ n: albumCount }] = event.albumEnabled
     ? await db.select({ n: count() }).from(albumPhotos).where(eq(albumPhotos.eventId, event.id))
@@ -105,8 +105,10 @@ export async function publicExtras(event: Event, guest: Guest | null) {
     cohostNames: publicCohostNames(cohosts),
     registry: publicRegistry(event.registryLinks ?? null),
     playlist: event.playlistUrl ? { url: event.playlistUrl, service: playlistService(event.playlistUrl) } : null,
-    // The host's own payment handles; we never handle the money.
-    chipIn: chipInLinks(event.chipIn ?? null),
+    // The host's own payment handles; we never handle the money. None for a
+    // free-only (India) owner: Venmo / Cash App / PayPal links are US money apps.
+    moneyLinks: !opts.freeOnly,
+    chipIn: opts.freeOnly ? [] : chipInLinks(event.chipIn ?? null),
     questions: parseQuestions(event.rsvpQuestions),
     approvalRequired: event.approvalRequired,
     waitlistEnabled: event.waitlistEnabled,

@@ -31,7 +31,7 @@ import {
   type VideoInviteTier,
 } from "../lib/videoInvites/policy.js";
 import { createCheckoutSession, stripeConfigured, verifyStripeSignature } from "../lib/videoInvites/stripe.js";
-import { videoInvitesVisible } from "../lib/videoInvites/access.js";
+import { videoInviteFreeOnly, videoInvitesVisible } from "../lib/videoInvites/access.js";
 import { routeGiftEvent } from "../lib/gifts/policy.js";
 import { applyGiftEvent } from "../lib/gifts/webhook.js";
 import { routeUpgradeEvent } from "../lib/upgrades/policy.js";
@@ -64,9 +64,12 @@ function prices(): Record<VideoInviteTier, number> {
   };
 }
 
-function availability(): Record<VideoInviteTier, boolean> {
+// freeOnly = the host's market is free only (India): a paid tier is hidden in
+// the config and refused at checkout (404), exactly as if it didn't exist.
+function availability(freeOnly = false): Record<VideoInviteTier, boolean> {
   const p = prices();
-  const ok = (tier: VideoInviteTier) => tierAvailable(tier) && (p[tier] === 0 || stripeConfigured());
+  const ok = (tier: VideoInviteTier) =>
+    tierAvailable(tier) && (p[tier] === 0 || (!freeOnly && stripeConfigured()));
   return { simple: ok("simple"), pro: ok("pro") };
 }
 
@@ -117,7 +120,7 @@ export async function videoInviteRoutes(app: FastifyInstance) {
           .where(and(eq(videoInvites.eventId, eventId), ne(videoInvites.status, "cancelled")))
           .orderBy(desc(videoInvites.createdAt))
           .limit(1);
-        const tiers = availability();
+        const tiers = availability(await videoInviteFreeOnly(req.userId!));
         // In test mode the card shows what will actually be charged (50 cents).
         const { testMode } = await hostIdentity(req.userId!);
         const real = prices();
@@ -180,6 +183,10 @@ export async function videoInviteRoutes(app: FastifyInstance) {
         const body = req.body as z.infer<typeof checkoutBody>;
         const event = await loadOwnedEvent(eventId, req.userId!, reply);
         if (!event) return;
+        // Free-only market (India): a paid tier doesn't exist for this host.
+        if (prices()[body.tier] > 0 && (await videoInviteFreeOnly(req.userId!))) {
+          return reply.code(404).send({ error: "not_found" });
+        }
         if (!availability()[body.tier]) return reply.code(503).send({ error: "video_invites_unavailable" });
 
         let script: string;
