@@ -341,6 +341,12 @@ export function EventForm({
                   it and we add the QR code and RSVP link. The design below still styles the
                   invitation page.
                 </span>
+                {ownCard ? (
+                  <span className="mt-2 block text-sm font-medium text-violet-800">
+                    Next: fill in the details above, then press &ldquo;Save &amp; upload card&rdquo;
+                    at the bottom &mdash; you&apos;ll upload your card on the next screen.
+                  </span>
+                ) : null}
               </span>
             </button>
           ) : null}
@@ -510,7 +516,7 @@ export function EventForm({
       <div className="flex gap-3">
         <Button type="submit" size="lg" disabled={submitting || !title.trim()}>
           {submitting ? <Loader2 className="size-4 animate-spin" /> : null}
-          {submitLabel}
+          {offerOwnCard && ownCard ? "Save & upload card" : submitLabel}
         </Button>
         <Link href={cancelHref}>
           <Button type="button" variant="ghost" size="lg">
