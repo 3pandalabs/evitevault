@@ -163,7 +163,7 @@ async function download(url: string): Promise<Buffer | null> {
   return Buffer.from(await res.arrayBuffer());
 }
 
-function run(cmd: "ffmpeg" | "ffprobe", args: string[], cwd: string): Promise<string> {
+export function run(cmd: "ffmpeg" | "ffprobe", args: string[], cwd: string): Promise<string> {
   return new Promise((resolvePromise, reject) => {
     const child = spawn(cmd, args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
@@ -188,7 +188,7 @@ function run(cmd: "ffmpeg" | "ffprobe", args: string[], cwd: string): Promise<st
 }
 
 /** Duration (s) and whether a file has an audio stream, via ffprobe. */
-async function probe(file: string, cwd: string): Promise<{ seconds: number; hasAudio: boolean }> {
+export async function probe(file: string, cwd: string): Promise<{ seconds: number; hasAudio: boolean }> {
   const out = await run(
     "ffprobe",
     ["-v", "error", "-show_entries", "format=duration:stream=codec_type", "-of", "json", file],

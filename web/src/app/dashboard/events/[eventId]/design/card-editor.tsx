@@ -1,10 +1,12 @@
 "use client";
 
-import { AlertTriangle, Download, ExternalLink, ImageUp, Loader2, RotateCcw, Save, Trash2 } from "lucide-react";
+import { AlertTriangle, Download, ExternalLink, Film, ImageUp, Loader2, RotateCcw, Save, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
 import {
+  makeAnimatedVideoFile,
   presignDownload,
+  requestAnimatedCard,
   updateEvent,
   uploadCardImage,
   uploadCoverImage,
@@ -13,7 +15,10 @@ import {
   type ThemeOverrides,
 } from "@/lib/api/host";
 import { ensureCardFonts, loadImage, loadQrCode, rasterizeSvg } from "@/lib/card/assets";
-import { artRasterSize, renderCardToBlob, type CardFonts } from "@/lib/card/render";
+import { artRasterSize, renderCardOverlay, renderCardToBlob, type CardFonts } from "@/lib/card/render";
+import { findAnimatedBg, isLightClip } from "@/lib/animatedBg";
+import { videoFileName } from "@/lib/animatedCard";
+import { downloadBlob } from "../../../animated-share";
 import {
   FRAME_LABELS,
   RATIO_LABELS,
@@ -106,7 +111,7 @@ export function CardEditor({
 
   const [photoSrc, setPhotoSrc] = useState<string | null>(null);
   const [hasPhoto, setHasPhoto] = useState(Boolean(event.coverImageKey));
-  const [busy, setBusy] = useState<null | "photo" | "save" | "export">(null);
+  const [busy, setBusy] = useState<null | "photo" | "save" | "export" | "video">(null);
   const [error, setError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -248,7 +253,7 @@ export function CardEditor({
    * because the preview's canvas is sized to the pane it lives in; this one is
    * always the full 1080-wide grid at 2×.
    */
-  const renderExport = useCallback(async () => {
+  const exportInput = useCallback(async () => {
     await ensureCardFonts([fonts.heading, fonts.body]);
 
     const { width, height } = artRasterSize(design);
@@ -259,14 +264,24 @@ export function CardEditor({
       design.showQr ? loadQrCode(qrUrl, qrInkFor(palette)).catch(() => null) : Promise.resolve(null),
     ]);
 
-    return renderCardToBlob({
-      design,
-      palette,
-      fonts,
-      content,
-      assets: { photo, art: artImg, qr },
-    });
+    return { design, palette, fonts, content, assets: { photo, art: artImg, qr } };
   }, [design, palette, fonts, content, photoSrc, qrUrl]);
+
+  const renderExport = useCallback(async () => renderCardToBlob(await exportInput()), [exportInput]);
+
+  // Animated background: refresh the shareable MP4 in the background after a
+  // save, so it is usually ready before the host taps Share. Same drawing as
+  // the preview over its video (CardCanvas: transparentBg + darkInk, no
+  // heroArt). Fire-and-forget: a failure only means Share makes it on demand
+  // or offers the still picture.
+  const refreshAnimatedVideo = useCallback(async () => {
+    const choice = storedOverrides.animatedBg;
+    if (!choice) return;
+    const overlay = await renderCardOverlay(await exportInput(), {
+      darkInk: isLightClip(findAnimatedBg(choice)?.accent),
+    });
+    await requestAnimatedCard({ kind: "event", id: event.id }, overlay);
+  }, [storedOverrides.animatedBg, exportInput, event.id]);
 
   function overridesToSave(): ThemeOverrides {
     // Saving a designed card makes it the event's card again, so the host's
@@ -299,6 +314,7 @@ export function CardEditor({
 
       const { blob, contentType } = await renderExport();
       await uploadCardImage(event.id, blob, contentType);
+      void refreshAnimatedVideo().catch(() => {});
 
       setSavedAt(new Date().toLocaleTimeString());
       onSaved?.();
@@ -326,6 +342,33 @@ export function CardEditor({
       URL.revokeObjectURL(url);
     } catch {
       setError("The image couldn't be generated.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  // Animated background: the card as the MP4 guests' share gets, made from
+  // what is on screen now (a one-off: it does not replace the video "Share
+  // invitation" sends for the saved card).
+  const animatedChoice = storedOverrides.ownCard ? null : (storedOverrides.animatedBg ?? null);
+  async function downloadVideo() {
+    if (!animatedChoice) return;
+    setBusy("video");
+    setError(null);
+    try {
+      const overlay = await renderCardOverlay(await exportInput(), {
+        darkInk: isLightClip(findAnimatedBg(animatedChoice)?.accent),
+      });
+      const file = await makeAnimatedVideoFile({ kind: "event", id: event.id }, overlay, videoFileName(event.title), {
+        latest: false,
+      });
+      downloadBlob(file, file.name);
+    } catch (err) {
+      setError(
+        err instanceof ApiError && err.status === 429
+          ? "You've made a lot of videos today. Try again tomorrow, or download the picture."
+          : "The video couldn't be made. Try again, or download the picture.",
+      );
     } finally {
       setBusy(null);
     }
@@ -415,6 +458,7 @@ export function CardEditor({
                     compact
                     showEmail={false}
                     cardImageKey={(event.cardImageKey as string | null | undefined) ?? null}
+                    animatedEventId={storedOverrides.animatedBg && !storedOverrides.ownCard ? event.id : null}
                     url={qrUrl}
                     subject={event.title}
                     message={buildInviteMessage({
@@ -676,9 +720,15 @@ export function CardEditor({
             {busy === "save" ? <Loader2 className="animate-spin" /> : <Save />}
             Save card
           </Button>
+          {animatedChoice ? (
+            <Button type="button" variant="outline" onClick={downloadVideo} disabled={busy !== null}>
+              {busy === "video" ? <Loader2 className="animate-spin" /> : <Film />}
+              {busy === "video" ? "Making the video…" : "Download video (MP4)"}
+            </Button>
+          ) : null}
           <Button type="button" variant="outline" onClick={download} disabled={busy !== null}>
             {busy === "export" ? <Loader2 className="animate-spin" /> : <Download />}
-            Download
+            {animatedChoice ? "Download picture" : "Download"}
           </Button>
           <Button type="button" variant="ghost" onClick={reset} disabled={busy !== null}>
             <RotateCcw />

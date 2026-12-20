@@ -408,6 +408,10 @@ export default function EventDetailPage() {
   const questions = event.rsvpQuestions ?? [];
   const hasCard = Boolean((event as EventSummary & { cardImageKey?: string | null }).cardImageKey);
   const hasOwnCard = Boolean(((event as EventSummary & { themeOverrides?: { ownCard?: unknown } | null }).themeOverrides?.ownCard));
+  // An animated background (and no uploaded own card): shares go out as the MP4.
+  const hasAnimatedCard =
+    !hasOwnCard &&
+    Boolean((event as EventSummary & { themeOverrides?: { animatedBg?: unknown } | null }).themeOverrides?.animatedBg);
 
   // Compared against the baseline captured on first load, not the live server
   // value — that gets cleared moments after the page renders, and the
@@ -997,6 +1001,7 @@ export default function EventDetailPage() {
               <ShareButtons
                 url={invitationUrl}
                 cardImageKey={(event as EventSummary & { cardImageKey?: string | null }).cardImageKey ?? null}
+                animatedEventId={hasAnimatedCard ? event.id : null}
                 subject={event.title}
                 message={buildInviteMessage({ title: event.title, whenLabel, url: invitationUrl })}
               />
