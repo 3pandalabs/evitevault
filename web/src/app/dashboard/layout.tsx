@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleUserRound, House, Send } from "lucide-react";
+import { CircleUserRound, House, Plus, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
@@ -9,9 +9,9 @@ import { WordmarkName, WordmarkTag } from "@/components/Wordmark";
 import { geistSans } from "@/lib/fonts";
 import { cn } from "@/lib/utils";
 import { AdminBar } from "./admin-bar";
-import { CreateMenu } from "./create-menu";
-import { MeProvider, useMe } from "./me-context";
-import { HEADER_BG, HUES, INK, KIND_HUE, type Hue } from "./palette";
+import { CARDS_PATHS } from "./cards-options";
+import { MeProvider } from "./me-context";
+import { CREATE_BUTTON, HEADER_BG, HUES, INK, KIND_HUE, PRESS, type Hue } from "./palette";
 import { StudioBackdrop } from "./studio";
 
 // localStorage is an external store, so it is read with useSyncExternalStore
@@ -65,9 +65,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 <WordmarkTag />
               </span>
             </span>
-            {/* Four tabs since 2026-12-08: Home, Quick share, Create (menu), Contacts. */}
+            {/* Simple flow R5 (2026-12-20): Home, Cards & greetings, a big
+                New invite button; Account by Sign out. */}
             <DashboardNav className="ml-2 hidden md:flex" />
             <div className="ml-auto flex shrink-0 items-center gap-1">
+              <NewInviteButton className="mr-1 hidden md:inline-flex" />
               <AccountLink />
               <button
                 type="button"
@@ -81,10 +83,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               </button>
             </div>
           </div>
-          {/* Phones: the section nav gets its own row; it scrolls sideways
-              rather than pushing the page wide once it outgrows 360px. */}
+          {/* Phones: the three entries get their own row as equal columns
+              (icon + short label), so it fits 360px without scrolling. Same
+              row height as before: the event page rail sits at top-[115px]. */}
           <div className="border-t border-zinc-200 md:hidden">
-            <DashboardNav className="mx-auto flex max-w-6xl overflow-x-auto px-2 [-ms-overflow-style:none] [scrollbar-width:none]" />
+            <div className="mx-auto grid max-w-6xl grid-cols-3 gap-1 px-2">
+              <DashboardNav className="col-span-2 grid grid-cols-2" />
+              <NewInviteButton className="my-1 flex justify-center" />
+            </div>
           </div>
         </header>
         {/* Admin tools: test-mode / test-host banners and the Admin link. */}
@@ -97,14 +103,39 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   );
 }
 
-// Anil, 2026-12-08: Home, Quick share, Create (Contacts moved into Create's
-// "Yours" list the same day). Create is a menu
-// (create-menu.tsx) holding the three "new" flows and the lists that used to
-// be tabs (Invitations, Greetings, Videos); Account moved next to Sign out.
-const NAV: { href: string; label: string; icon: typeof House; hue: Hue; match: string[]; printOnly?: boolean }[] = [
-  { href: "/dashboard", label: "Home", icon: House, hue: KIND_HUE.invitation, match: ["/dashboard"] },
-  { href: "/dashboard/quick", label: "Quick share", icon: Send, hue: "emerald", match: ["/dashboard/quick"] },
+// Simple flow R5 (Anil approved, 2026-12-20; replaces 2026-12-08's Home,
+// Quick share, Create): Home, Cards & greetings (greeting cards, holiday
+// cards, Quick greeting, Video greetings: /dashboard/cards), and a big "New
+// invite" button. The old Create menu is gone; its "My …" lists live on Home
+// (invitations) and on Cards & greetings (the rest). Account sits by Sign out.
+const NAV: { href: string; label: string; short: string; icon: typeof House; hue: Hue; match: string[] }[] = [
+  { href: "/dashboard", label: "Home", short: "Home", icon: House, hue: KIND_HUE.invitation, match: ["/dashboard"] },
+  { href: "/dashboard/cards", label: "Cards & greetings", short: "Cards", icon: Sparkles, hue: KIND_HUE.greeting, match: CARDS_PATHS },
 ];
+
+/** The one primary action in the bar: start the four-step new invite. */
+function NewInviteButton({ className }: { className?: string }) {
+  const pathname = usePathname() ?? "";
+  const on = pathname.startsWith("/new/");
+  return (
+    <span className={className}>
+      <Link
+        href="/new/details"
+        className={cn(
+          "inline-flex min-h-11 w-full items-center justify-center gap-1 whitespace-nowrap rounded-full px-2 text-sm font-bold md:w-auto md:gap-1.5 md:px-4",
+          INK.border,
+          INK.shadowSm,
+          CREATE_BUTTON,
+          PRESS,
+          on && "ring-2 ring-violet-300 ring-offset-1",
+        )}
+      >
+        <Plus className="size-4 shrink-0" aria-hidden />
+        New invite
+      </Link>
+    </span>
+  );
+}
 
 function AccountLink() {
   const pathname = usePathname() ?? "";
@@ -127,32 +158,30 @@ function AccountLink() {
 
 function DashboardNav({ className }: { className?: string }) {
   const pathname = usePathname() ?? "";
-  const me = useMe();
-  const printCards = Boolean(me?.features?.printCards);
   const active = (match: string[]) =>
     match.some((m) =>
       m === "/dashboard" ? pathname === "/dashboard" : pathname === m || pathname.startsWith(`${m}/`),
     );
   return (
     <nav aria-label="Sections" className={cn("items-center gap-1", className)}>
-      {NAV.filter((n) => !n.printOnly || printCards).flatMap((n) => {
+      {NAV.map((n) => {
         const on = active(n.match);
         const h = HUES[n.hue];
-        const link = (
+        return (
           <Link
             key={n.href}
             href={n.href}
             aria-current={on ? "page" : undefined}
             className={cn(
-              "my-1 inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-2 md:my-0 px-3 text-sm font-semibold transition-colors",
+              "my-1 inline-flex min-h-11 min-w-0 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border-2 px-3 text-sm font-semibold transition-colors md:my-0",
               on ? cn(INK.border, h.sticker, INK.shadowSm) : "border-transparent text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900",
             )}
           >
-            <n.icon className={cn("size-4", on ? "text-zinc-900" : h.icon)} aria-hidden />
-            {n.label}
+            <n.icon className={cn("size-4 shrink-0", on ? "text-zinc-900" : h.icon)} aria-hidden />
+            <span className="md:hidden">{n.short}</span>
+            <span className="hidden md:inline">{n.label}</span>
           </Link>
         );
-        return n.href === "/dashboard/quick" ? [link, <CreateMenu key="create" />] : [link];
       })}
     </nav>
   );

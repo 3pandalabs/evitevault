@@ -294,7 +294,7 @@ function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: Pri
   }
 
   // A new guest with an address, added from here WITHOUT emailing them (the
-  // host sends the digital invitation from the Guests tab if they want).
+  // host sends the digital invitation from the Replies tab if they want).
   // The API returns no ids, so whoever turns up as newly mailable after the
   // refresh starts as "Mail it".
   async function addGuest(input: { name: string; email: string } & AddressFields) {
@@ -432,7 +432,7 @@ function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: Pri
               </p>
               {blocked ? (
                 <Link
-                  href={`/dashboard/events/${event.id}?tab=guests`}
+                  href={`/dashboard/events/${event.id}`}
                   className={cn("mt-2 inline-flex min-h-11 items-center rounded-full px-4 font-medium", HUES.emerald.solid)}
                 >
                   Send the digital invite now

@@ -459,7 +459,7 @@ export function OwnCardEditor({
             className={cn("min-h-11 w-full rounded-full font-bold sm:w-auto", HUES.violet.solid)}
           >
             {busy === "save" ? <Loader2 className="animate-spin" /> : <Save />}
-            {primaryLabel ?? (signedOut ? "Save & send: sign up free" : "Save card")}
+            {primaryLabel ?? (signedOut ? "Save & send: sign up free" : "Save")}
           </Button>
           <Button
             type="button"

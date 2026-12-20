@@ -10,7 +10,7 @@ import { useMe } from "./me-context";
 import { HUES, STICKER } from "./palette";
 
 // The upgrade offer shown when a free limit is hit (guest cap on the Guests
-// tab, the daily video cap in Quick share / Video greetings). Paid upgrades
+// tab, the daily video cap in Quick greeting / Video greetings). Paid upgrades
 // are decided by the API (PAID_UPGRADES, /auth/me features.paidUpgrades);
 // with the feature off for this account the card renders nothing. The button
 // opens Stripe Checkout; only the webhook makes the upgrade active.
