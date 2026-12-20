@@ -17,9 +17,8 @@ import { mailerConfigured, sendMail } from "../lib/mailer.js";
 import { notifyNewUser } from "../lib/newUserAlert.js";
 import { inTestMode, isTestHost, isUndeliverableEmail, mayToggleTestMode } from "../lib/testMode/policy.js";
 import { videoInvitesVisible } from "../lib/videoInvites/access.js";
-import { printVisible } from "../lib/print/access.js";
-import { businessCardsVisibleTo } from "../lib/print/businessCard.js";
-import { adminStanding } from "../lib/testMode/index.js";
+import { businessCardsVisible, printVisible } from "../lib/print/access.js";
+import { asMarket, marketFromCountry, paymentsVisible, SUPPORTED_MARKETS } from "../lib/market/policy.js";
 import { giftsVisible } from "../lib/gifts/access.js";
 import { paidUpgradesOn } from "../lib/upgrades/access.js";
 import { clientIp } from "../lib/analytics.js";
@@ -97,6 +96,9 @@ export async function authRoutes(app: FastifyInstance) {
           passwordHash: await hashSecret(password),
           displayName,
           ...signupAttribution(req.body as Record<string, unknown>),
+          // The sign-up country (Cloudflare's CF-IPCountry): only IN maps to
+          // IN today, everything else is US. The host can change it later.
+          market: marketFromCountry(req.headers["cf-ipcountry"]),
         })
         .onConflictDoNothing({ target: users.email })
         .returning({ id: users.id, role: users.role });
@@ -329,30 +331,59 @@ export async function authRoutes(app: FastifyInstance) {
         testOwnerId: users.testOwnerId,
         isInternal: users.isInternal,
         internalLabel: users.internalLabel,
+        market: users.market,
       })
       .from(users)
       .where(eq(users.id, req.userId!))
       .limit(1);
     if (!user) return reply.code(404).send({ error: "not_found" });
-    const { testOwnerId, ...rest } = user;
+    const { testOwnerId, market: storedMarket, ...rest } = user;
+    const market = asMarket(storedMarket);
+    const features = {
+      videoInvites: await videoInvitesVisible(req.userId!),
+      cashGifts: await giftsVisible(req.userId!),
+      paidUpgrades: await paidUpgradesOn(req.userId!),
+      // Printed cards + holiday cards (PRINT_US); a display hint for the nav.
+      printCards: await printVisible(req.userId!),
+      // Admin-only business cards (ignore PRINT_US); a display hint for the Create menu.
+      businessCards: await businessCardsVisible(req.userId!),
+    };
     return {
       ...rest,
+      market,
       // The admin tools (lib/testMode). `role` stays the REAL role.
       testHost: isTestHost(user),
       testMode: inTestMode(user),
       // Feature switches decided on the SERVER, so the web never infers them
       // from the role (VIDEO_INVITES=on | admins | off).
       features: {
-        videoInvites: await videoInvitesVisible(req.userId!),
-        cashGifts: await giftsVisible(req.userId!),
-        paidUpgrades: await paidUpgradesOn(req.userId!),
-        // Printed cards + holiday cards (PRINT_US); a display hint for the nav.
-        printCards: await printVisible(req.userId!),
-        // Admin-only business cards (ignore PRINT_US); a display hint for the Create menu.
-        businessCards: businessCardsVisibleTo(await adminStanding(req.userId!)),
+        ...features,
+        // lib/market: the account's market, and whether any purchase may show
+        // (false in a free-only market such as India, or when nothing paid is
+        // visible). The web hides chip-in, send-money and the mailing-address
+        // ask by MARKET (IN), not by `payments`: those are free for US hosts.
+        market,
+        payments: paymentsVisible(market, features),
       },
     };
   });
+
+  // The account's market (lib/market), from the supported list only. IN =
+  // free only: every paid feature answers "off" for this owner's events.
+  app.patch(
+    "/auth/me",
+    { preHandler: requireAuth, schema: { body: z.object({ market: z.enum(SUPPORTED_MARKETS) }) } },
+    async (req, reply) => {
+      const { market } = req.body as { market: (typeof SUPPORTED_MARKETS)[number] };
+      const [row] = await db
+        .update(users)
+        .set({ market })
+        .where(eq(users.id, req.userId!))
+        .returning({ market: users.market });
+      if (!row) return reply.code(404).send({ error: "not_found" });
+      return { market: asMarket(row.market) };
+    },
+  );
 
   // Admin "Test as host" switch. Only a real admin (role read from the
   // database, not the JWT) may change it; it means nothing on anyone else.

@@ -925,6 +925,41 @@ signed-out visitor can use it; `app/new/[step]/page.tsx` decides signed in
   grouped into 1. Words / 2. Design (fine-tuning under a collapsed "More
   style options") / 3. Send, behaviour unchanged. See "Signed-in pages".
 
+## India free-only market (2026-12-19, migration 0032, `api/src/lib/market`)
+
+Plan: India PRs I1-I6 (Anil, "all yes"). India launches with NOTHING paid.
+
+- `users.market` (ISO-2, default `US`, existing accounts backfilled US). Set
+  at `POST /auth/register` from Cloudflare's `CF-IPCountry` (only `IN` maps to
+  IN; every other country is US for now), changed by the host with
+  `PATCH /auth/me {market}` (supported list `US` | `IN`, account page).
+- **`freeOnlyMarket(market)`** (pure, `lib/market/policy.ts`, tested) is
+  asked inside EVERY paid access check, for the EVENT OWNER: video invites
+  (`videoInvitesVisible` + paid tiers hidden and refused 404), cash gifts
+  (`giftsVisible`, `eventAcceptsGifts`), paid upgrades (`paidUpgradesOn` =
+  off: no guest cap, no 402/409, no festival pack), printing / holiday cards /
+  contacts (`printVisible`), business cards (`businessCardsVisible`). A NEW
+  paid feature must call `freeOnlyUser(ownerId)` in its access.ts too.
+- `/auth/me` adds `market`, `features.market` and `features.payments`
+  (`paymentsVisible`: false for IN, or when nothing paid is visible). The web
+  hides purchases on `payments === false` (`usePaymentsAllowed`), and hides
+  Venmo/Cash App/PayPal chip-in, Quick share "send money" and the mailing
+  address ask by MARKET, since those are free for US hosts.
+- Guest page: `toPublicEvent()` forces `rsvp.askMailingAddress` false and
+  `extras.chipIn` empty (`extras.moneyLinks: false`) for an IN owner; the
+  RSVP route ignores address fields for them.
+- **I3 (designs, order, free voice):** ten Indian designs in `seed.ts`
+  ("India set": Haldi, Roka & Engagement, Mundan, Annaprashan, Garba Night,
+  Lohri, Pongal, Onam, Eid Invitation, Raksha Bandhan; existing art only) and
+  their wishes in `videoWishes.ts`. For IN, occasion tabs/chips go Indian
+  first and Thanksgiving/Christmas last (`sortCategoriesFor`,
+  `sortVideoOccasionsFor` in `web/src/lib/templateCategories.ts`, tested).
+  Simple video invites are FREE for an IN owner whatever
+  `VIDEO_INVITE_PRICE_SIMPLE_CENTS` says (`hostPriceCents`), still capped at
+  `FREE_SIMPLE_PER_DAY`, and their narration is read by a free edge-tts voice
+  (`narrateFree`: hi-IN-Swara for Devanagari text, else en-IN-Neerja), never
+  Google/fal; no edge-tts = no voice. `voice_provider` = `edge`.
+
 ## Not used here
 
 No Temporal, no native mobile app (`android/` is only a TWA shell), no Supabase. The hourly job above is deliberately

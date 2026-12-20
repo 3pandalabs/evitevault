@@ -16,6 +16,7 @@ import {
   estimatedSeconds,
   FREE_SIMPLE_PER_DAY,
   freeLimitReached,
+  hostPriceCents,
   hostView,
   MAX_SCRIPT_CHARS,
   OCCASION_LABELS,
@@ -31,7 +32,7 @@ import {
   type VideoInviteTier,
 } from "../lib/videoInvites/policy.js";
 import { createCheckoutSession, stripeConfigured, verifyStripeSignature } from "../lib/videoInvites/stripe.js";
-import { videoInvitesVisible } from "../lib/videoInvites/access.js";
+import { videoInviteFreeOnly, videoInvitesVisible } from "../lib/videoInvites/access.js";
 import { routeGiftEvent } from "../lib/gifts/policy.js";
 import { applyGiftEvent } from "../lib/gifts/webhook.js";
 import { routeUpgradeEvent } from "../lib/upgrades/policy.js";
@@ -57,16 +58,21 @@ import { extForType, isAllowedImageType, presignDownload, presignUpload, videoPh
 // invisible. A tier is available when it can be made here (Simple: ffmpeg;
 // Pro: Google or fal) AND, if it costs money, Stripe is configured.
 
-function prices(): Record<VideoInviteTier, number> {
+// freeOnly = the host's market is free only (India): Simple is free for them
+// whatever the env price (hostPriceCents), with a free edge-tts voice.
+function prices(freeOnly = false): Record<VideoInviteTier, number> {
   return {
-    simple: priceCents("simple", env.VIDEO_INVITE_PRICE_SIMPLE_CENTS),
-    pro: priceCents("pro", env.VIDEO_INVITE_PRICE_PRO_CENTS),
+    simple: hostPriceCents("simple", priceCents("simple", env.VIDEO_INVITE_PRICE_SIMPLE_CENTS), freeOnly),
+    pro: hostPriceCents("pro", priceCents("pro", env.VIDEO_INVITE_PRICE_PRO_CENTS), freeOnly),
   };
 }
 
-function availability(): Record<VideoInviteTier, boolean> {
-  const p = prices();
-  const ok = (tier: VideoInviteTier) => tierAvailable(tier) && (p[tier] === 0 || stripeConfigured());
+// freeOnly = the host's market is free only (India): a paid tier is hidden in
+// the config and refused at checkout (404), exactly as if it didn't exist.
+function availability(freeOnly = false): Record<VideoInviteTier, boolean> {
+  const p = prices(freeOnly);
+  const ok = (tier: VideoInviteTier) =>
+    tierAvailable(tier) && (p[tier] === 0 || (!freeOnly && stripeConfigured()));
   return { simple: ok("simple"), pro: ok("pro") };
 }
 
@@ -117,10 +123,11 @@ export async function videoInviteRoutes(app: FastifyInstance) {
           .where(and(eq(videoInvites.eventId, eventId), ne(videoInvites.status, "cancelled")))
           .orderBy(desc(videoInvites.createdAt))
           .limit(1);
-        const tiers = availability();
+        const freeOnly = await videoInviteFreeOnly(req.userId!);
+        const tiers = availability(freeOnly);
         // In test mode the card shows what will actually be charged (50 cents).
         const { testMode } = await hostIdentity(req.userId!);
-        const real = prices();
+        const real = prices(freeOnly);
         return {
           available: tiers.simple || tiers.pro,
           tiers,
@@ -180,7 +187,12 @@ export async function videoInviteRoutes(app: FastifyInstance) {
         const body = req.body as z.infer<typeof checkoutBody>;
         const event = await loadOwnedEvent(eventId, req.userId!, reply);
         if (!event) return;
-        if (!availability()[body.tier]) return reply.code(503).send({ error: "video_invites_unavailable" });
+        // Free-only market (India): a paid tier doesn't exist for this host.
+        const freeOnly = await videoInviteFreeOnly(req.userId!);
+        if (prices(freeOnly)[body.tier] > 0 && freeOnly) {
+          return reply.code(404).send({ error: "not_found" });
+        }
+        if (!availability(freeOnly)[body.tier]) return reply.code(503).send({ error: "video_invites_unavailable" });
 
         let script: string;
         let textLines: ReturnType<typeof cleanTextLines> | null = null;
@@ -231,7 +243,7 @@ export async function videoInviteRoutes(app: FastifyInstance) {
         // Admin testing as host / test host: every paid charge is the 50-cent
         // test price, tagged test_mode=1 (lib/testMode). Free stays free.
         const identity = await hostIdentity(req.userId!);
-        const amount = chargeCents(prices()[body.tier], identity.testMode);
+        const amount = chargeCents(prices(freeOnly)[body.tier], identity.testMode);
         const values = {
           testMode: identity.testMode,
           eventId,

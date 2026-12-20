@@ -63,6 +63,12 @@ export const users = pgTable(
     signupMedium: text("signup_medium"),
     signupCampaign: text("signup_campaign"),
 
+    // --- Market (migration 0032, lib/market) ---
+    // ISO-2, from the sign-up country (CF-IPCountry; only IN maps to IN),
+    // editable on the account page (PATCH /auth/me, US | IN). IN = free only:
+    // every paid access check answers "off" for an IN event owner.
+    market: text("market").notNull().default("US"),
+
     // --- Cash gifts (migration 0012, lib/gifts) ---
     // The host's Stripe Express connected account, one per Stripe mode: live
     // for real hosts, test for an admin in test mode / a test host (test-mode

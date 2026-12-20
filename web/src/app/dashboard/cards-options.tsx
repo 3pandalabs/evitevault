@@ -3,7 +3,7 @@
 import { ArrowRight, BookUser, IdCard, Mail, Printer, Send, Video } from "lucide-react";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
-import { useInAndroidApp } from "@/lib/appPayments";
+import { usePaymentsAllowed } from "@/lib/appPayments";
 import { cn } from "@/lib/utils";
 import { HUES, INK, KIND_HUE, PRESS, type Hue } from "./palette";
 import { useMe } from "./me-context";
@@ -101,9 +101,10 @@ export const CARDS_PATHS = [
 /** What this account may make here: the three, plus holiday / business cards when allowed. */
 export function useCardOptions(): CardOption[] {
   const me = useMe();
-  const inApp = useInAndroidApp();
-  const holiday = Boolean(me?.features?.printCards) && !inApp;
-  const businessCards = Boolean(me?.features?.businessCards) && !inApp;
+  // Website only, and never in a free-only market (India).
+  const paymentsOk = usePaymentsAllowed(me);
+  const holiday = Boolean(me?.features?.printCards) && paymentsOk;
+  const businessCards = Boolean(me?.features?.businessCards) && paymentsOk;
   return [
     ...CARD_OPTIONS,
     ...(holiday ? [HOLIDAY_OPTION] : []),

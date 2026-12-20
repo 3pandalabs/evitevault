@@ -206,6 +206,17 @@ export default function TermsPage() {
           you and we agree to their jurisdiction. This doesn&apos;t take away any protection you have under the
           mandatory consumer laws of the place you live.
         </p>
+        <p>
+          Nothing in these terms, including this clause, takes away the mandatory consumer and data protection rights
+          you have under the laws of your country, including, for users in India, the Consumer Protection Act, 2019
+          and the Digital Personal Data Protection Act, 2023, or your right to bring a complaint before the courts or
+          authorities there where those laws allow it.
+        </p>
+        <p>
+          Accounts set to India are free: they have no paid features and are never charged. Our privacy policy explains
+          how we handle data for users in India, including how to reach our Grievance Officer: see{" "}
+          <A href="/privacy#india">section 13 of the Privacy Policy</A>.
+        </p>
       </Section>
 
       <Section id="changes" title="14. Changes">

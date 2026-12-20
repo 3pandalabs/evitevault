@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { ExtraPanel } from "../../extra-panel";
 import { EXTRA_HUE } from "../../palette";
+import { useMe } from "../../me-context";
+import { freeOnlyAccount } from "@/lib/appPayments";
 
 // Settings for the free guest-page extras (migration 0017): reminders,
 // waitlist / approval, registry + playlist links, chip-in handles. Each block
@@ -64,7 +66,10 @@ export function ExtrasSettings({
   onSaved: (e: EventSummary) => void;
   only?: ExtrasBlock[];
 }) {
-  const shows = (b: ExtrasBlock) => !only || only.includes(b);
+  // A free-only market (India): no Venmo / Cash App / PayPal chip-in (US
+  // money apps); the guest page hides them by the owner's market too.
+  const freeOnly = freeOnlyAccount(useMe());
+  const shows = (b: ExtrasBlock) => (!only || only.includes(b)) && !(b === "chipIn" && freeOnly);
   const { saving, message, save } = useSaver(event.id, onSaved);
 
   const [plusOnes, setPlusOnes] = useState(event.allowPlusOnes ?? true);

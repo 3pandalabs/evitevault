@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
 import { getGreeting, updateGreeting, type SentRecipient } from "@/lib/api/host";
 import { Button } from "@/components/ui/button";
-import { useInAndroidApp } from "@/lib/appPayments";
+import { usePaymentsAllowed } from "@/lib/appPayments";
 import { useMe } from "../../../me-context";
 import { PageHeader } from "../../../ui";
 import { GreetingForm, greetingFormValues, type GreetingFormValues } from "../../greeting-form";
@@ -22,8 +22,9 @@ export default function EditGreetingPage() {
   const [error, setError] = useState<string | null>(null);
   // Holiday cards: only while printing is on for the account, never in the app.
   const me = useMe();
-  const inApp = useInAndroidApp();
-  const canPrint = Boolean(me?.features?.printCards) && !inApp;
+  // Website only, and never in a free-only market (India).
+  const paymentsOk = usePaymentsAllowed(me);
+  const canPrint = Boolean(me?.features?.printCards) && paymentsOk;
 
   useEffect(() => {
     getGreeting(greetingId)

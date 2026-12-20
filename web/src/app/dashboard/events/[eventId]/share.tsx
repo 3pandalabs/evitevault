@@ -7,6 +7,8 @@ import { presignDownload } from "@/lib/api/host";
 import { cardFileName, shareFileWithLink, withRsvpLink } from "@/lib/inviteShare";
 import { liveBeforeShare } from "@/lib/sendFlow";
 import { downloadBlob, useEventAnimatedVideo } from "../../animated-share";
+import { whatsappNumber, whatsappUrl } from "@/lib/whatsapp";
+import { useMe } from "../../me-context";
 
 // Sharing happens from the HOST's own apps — their WhatsApp, their mail client,
 // their SMS. Nothing is sent by us.
@@ -25,24 +27,8 @@ export function facebookShareUrl(url: string): string {
   return `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`;
 }
 
-// wa.me wants digits only — no +, spaces, brackets or dashes.
-//
-// A bare 10-digit number is ambiguous (Indian mobile without 91, US without 1),
-// and guessing a country code would silently open a chat with the wrong person.
-// So: only address a specific contact when the number is long enough to plausibly
-// carry a country code. Otherwise fall back to WhatsApp's contact picker, where
-// the host chooses — mildly less convenient, never wrong.
-export function whatsappNumber(phone: string | null | undefined): string | null {
-  if (!phone) return null;
-  const digits = phone.replace(/\D/g, "");
-  return digits.length >= 11 ? digits : null;
-}
-
-export function whatsappUrl(message: string, phone?: string | null): string {
-  const num = whatsappNumber(phone);
-  const text = encodeURIComponent(message);
-  return num ? `https://wa.me/${num}?text=${text}` : `https://wa.me/?text=${text}`;
-}
+// wa.me numbers (+91 for Indian hosts): lib/whatsapp.ts (tested).
+export { whatsappNumber, whatsappUrl };
 
 export function mailtoUrl(subject: string, message: string, to?: string | null): string {
   const params = new URLSearchParams({ subject, body: message });
@@ -105,6 +91,9 @@ export function ShareButtons({
   animatedEventId?: string | null;
 }) {
   const [copied, setCopied] = useState(false);
+  // The host's market (India: a bare 10-digit mobile gets +91).
+  const me = useMe();
+  const market = me?.features?.market ?? me?.market;
 
   // navigator.share doesn't exist on most desktop browsers, and rendering a
   // button that throws on click is worse than not offering it. Read as an
@@ -143,7 +132,7 @@ export function ShareButtons({
       {/* WhatsApp is where most invitations travel, so it is the one solid
           button; the rest stay outline. The link preview (card image, title,
           date) comes from /e/[slug]'s Open Graph metadata. */}
-      <a href={whatsappUrl(message, phone)} target="_blank" rel="noopener noreferrer">
+      <a href={whatsappUrl(message, phone, market)} target="_blank" rel="noopener noreferrer">
         <Button
           type="button"
           size={size}
@@ -619,12 +608,15 @@ export function GuestShareButtons({
   email?: string | null;
 }) {
   const [copied, setCopied] = useState(false);
-  const direct = whatsappNumber(phone);
+  // The host's market (India: a bare 10-digit mobile gets +91).
+  const me = useMe();
+  const market = me?.features?.market ?? me?.market;
+  const direct = whatsappNumber(phone, market);
 
   return (
     <div className="flex items-center gap-0.5">
       <a
-        href={whatsappUrl(message, phone)}
+        href={whatsappUrl(message, phone, market)}
         target="_blank"
         rel="noopener noreferrer"
         title={direct ? `WhatsApp ${phone}` : "Share on WhatsApp (pick the contact)"}

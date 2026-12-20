@@ -9,6 +9,8 @@
 //            (lip-synced). Needs an attestation that it's them or they have
 //            consent from everyone in it, stored with who and when.
 
+import { PANDA_VOICES } from "../pandaVoice/voices.js";
+
 export const VIDEO_INVITE_TIERS = ["simple", "pro"] as const;
 export type VideoInviteTier = (typeof VIDEO_INVITE_TIERS)[number];
 
@@ -123,6 +125,26 @@ export function priceCents(tier: VideoInviteTier, override: string | undefined):
   if (tier === "simple" && n === 0) return 0;
   if (Number.isInteger(n) && n >= 50 && n <= 10_000) return n;
   return DEFAULT_PRICE_CENTS[tier];
+}
+
+/**
+ * What THIS host pays for a tier. A free-only market (India) gets Simple
+ * free whatever the env price: it costs us seconds of ffmpeg and a free
+ * edge-tts voice (freeNarratorVoice). Pro keeps its price, which is exactly
+ * why it stays hidden and refused for them.
+ */
+export function hostPriceCents(tier: VideoInviteTier, baseCents: number, freeOnly: boolean): number {
+  return freeOnly && tier === "simple" ? 0 : baseCents;
+}
+
+/**
+ * The free edge-tts voice (lib/pandaVoice/voices.ts) that reads a free-only
+ * host's Simple narration: Hindi when the message is written in Devanagari,
+ * Indian English otherwise. The script picks the voice, so there is nothing
+ * extra to choose or store.
+ */
+export function freeNarratorVoice(text: string): string {
+  return /[\u0900-\u097F]/.test(text) ? PANDA_VOICES.female_hi : PANDA_VOICES.female_en;
 }
 
 // Free Simple videos are cheap to render (seconds of ffmpeg) but not free to

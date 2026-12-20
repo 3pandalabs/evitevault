@@ -19,7 +19,7 @@ import {
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { EventSummary } from "@/lib/api/host";
-import { useInAndroidApp } from "@/lib/appPayments";
+import { usePaymentsAllowed } from "@/lib/appPayments";
 import { useMe } from "../me-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -164,8 +164,8 @@ export function EventCard({ ev, now, onDeleted }: { ev: EventSummary; now: numbe
   // Print & mail, visible on the card (owner only; printing on for the
   // account; never in the Android app). Opens the invitation's print panel.
   const me = useMe();
-  const inApp = useInAndroidApp();
-  const canPrint = Boolean(me?.features?.printCards) && !inApp && ev.myRole !== "cohost" && phase !== "past";
+  const paymentsOk = usePaymentsAllowed(me);
+  const canPrint = Boolean(me?.features?.printCards) && paymentsOk && ev.myRole !== "cohost" && phase !== "past";
   return (
     // A mini version of the invitation itself: its own colours and cover art
     // up top, the RSVP donut and who's coming below. Deliberately NOT one big

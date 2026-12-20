@@ -8,13 +8,14 @@ credentials. See `CLAUDE.md` for the rules those routes must follow.
 
 | | Method | Path | Notes |
 |---|---|---|---|
-| P | POST | `/auth/register` | 409 on an existing address, deliberately indistinguishable from other failures |
+| P | POST | `/auth/register` | 409 on an existing address, deliberately indistinguishable from other failures. Sets `users.market` from `CF-IPCountry` (only `IN` → IN, else US) |
 | P | POST | `/auth/login` | → `accessToken` (15m) + `refreshToken` (30d) |
 | P | POST | `/auth/refresh` | Rotates: the presented token is destroyed |
 | P | POST | `/auth/logout` | Always 204 |
 | P | POST | `/auth/forgot-password` | Always 204 — an unknown address must be indistinguishable from a known one |
 | P | POST | `/auth/reset-password` | Single-use token, 30m TTL; revokes every session on success |
-| H | GET | `/auth/me` | |
+| H | GET | `/auth/me` | `market` + `features.market` (`US` \| `IN`) and `features.payments` (false in a free-only market or when nothing paid is visible) |
+| H | PATCH | `/auth/me` | `{market: "US" \| "IN"}` → `{market}` (400 for anything else). IN = free only, see "India free-only market" |
 | H | DELETE | `/auth/sessions` | Revokes every session for the caller |
 
 ## Account
@@ -310,3 +311,7 @@ if ticked) with an email and `reminder_sent_at` null; marked from the send resul
 | A | POST | `/print/business-cards/checkout` | `{design?: template \| upload, card?: {name, title?, company, email?, phone?, website?, addressLine?, template}, logoKey?, upload?: {frontKey, backKey?}, quantity, shipTo, shipmentMethodUid?}` (upload: 400 `upload_required`, `back_with_pdf`, `pdf_pages`, `upload_*`) → re-quotes, builds the 2-page PDF, `pending_payment` order + Stripe Checkout → `{checkoutUrl, orderId, quote}`. 400 `name_required`, `company_required`, `bad_email`, `bad_phone`, `bad_website`, `too_long`, `logo_invalid`, `logo_too_large`, address errors |
 | A | GET | `/print/business-cards/orders/:orderId` | The caller's own order |
 | A | POST | `/print/business-cards/orders/:orderId/cancel` | Same rules as print orders (before production at Gelato; refund flagged) |
+
+## India free-only market (migration 0032, `lib/market`)
+
+`users.market` (ISO-2, default US). For an event OWNER whose market is IN (`freeOnlyMarket`), every paid check answers "off": video invites show and accept only a free tier (a paid tier is `false` in `tiers` and checkout answers 404; no free tier = the whole feature 404s), cash gifts / paid upgrades / printed + holiday cards / contacts / business cards 404, no guest cap (no 402 `guest_cap`, no 409 `guest_list_full`), and the public invitation gets `gifts: null`, `extras.moneyLinks: false` with `extras.chipIn: []`, and `rsvp.askMailingAddress: false` (the RSVP route ignores address fields).

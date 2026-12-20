@@ -28,7 +28,8 @@ import {
   savePrintDraftRemote,
   addGuests,
 } from "@/lib/api/host";
-import { useInAndroidApp } from "@/lib/appPayments";
+import { usePaymentsAllowed } from "@/lib/appPayments";
+import { useMe } from "../../me-context";
 import { parsePrintDraft, restoreMailIt, type PrintDraft, type PrintShipTo } from "@/lib/printDraft";
 import { ensureCardFonts, loadImage, loadQrCode, rasterizeSvg } from "@/lib/card/assets";
 import { renderPrintPng } from "@/lib/card/print";
@@ -74,7 +75,9 @@ import { templatesById } from "../../studio";
 type EventRow = EventSummary & Record<string, unknown>;
 
 export function PrintOrderCard({ event, isOwner }: { event: EventRow; isOwner: boolean }) {
-  const inApp = useInAndroidApp();
+  // Website only, and never in a free-only market (India).
+  const paymentsOk = usePaymentsAllowed(useMe());
+  const inApp = !paymentsOk;
   const [info, setInfo] = useState<PrintInfo | null>(null);
   const [loaded, setLoaded] = useState(false);
 

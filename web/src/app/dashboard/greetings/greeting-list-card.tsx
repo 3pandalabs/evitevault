@@ -7,7 +7,7 @@ import type { GreetingSummary } from "@/lib/api/host";
 import { Button } from "@/components/ui/button";
 import { greetingPrintBadgeText } from "@/lib/printOrder";
 import { cn, formatRelative } from "@/lib/utils";
-import { useInAndroidApp } from "@/lib/appPayments";
+import { usePaymentsAllowed } from "@/lib/appPayments";
 import { DeleteGreetingButton } from "./delete-greeting-button";
 import { useMe } from "../me-context";
 import { MiniCover } from "../mini-cover";
@@ -29,8 +29,9 @@ export function GreetingListCard({ g, onDeleted }: { g: GreetingSummary; onDelet
   const [look, setLook] = useState<Look>(() => fallbackLook(g.id));
   // Holiday cards: only while printing is on for the account, never in the app.
   const me = useMe();
-  const inApp = useInAndroidApp();
-  const canPrint = Boolean(me?.features?.printCards) && !inApp;
+  // Website only, and never in a free-only market (India).
+  const paymentsOk = usePaymentsAllowed(me);
+  const canPrint = Boolean(me?.features?.printCards) && paymentsOk;
   useEffect(() => {
     let live = true;
     if (g.templateId) {

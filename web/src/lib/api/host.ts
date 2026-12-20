@@ -864,10 +864,28 @@ export type Me = {
    * of their test hosts. The video invite card also asks the API itself and
    * renders nothing on a 404, so the two always agree.
    */
-  features?: { videoInvites: boolean; cashGifts?: boolean; paidUpgrades?: boolean; printCards?: boolean; businessCards?: boolean };
+  features?: {
+    videoInvites: boolean;
+    cashGifts?: boolean;
+    paidUpgrades?: boolean;
+    printCards?: boolean;
+    businessCards?: boolean;
+    /** The account's market (API lib/market). IN = free only. */
+    market?: Market;
+    /** False = show no purchase at all (free-only market, or nothing paid is on). */
+    payments?: boolean;
+  };
+  /** The account's market, editable on the account page. */
+  market?: Market;
 };
 
+export type Market = "US" | "IN";
+
 export const getMe = () => hostFetch<Me>("/auth/me");
+
+/** Change the account's market (US | IN). IN = free only. */
+export const setMarket = (market: Market) =>
+  hostFetch<{ market: Market }>("/auth/me", { method: "PATCH", body: JSON.stringify({ market }) });
 
 // Paid upgrades (PAID_UPGRADES on | admins | off; routes 404 when off).
 export type UpgradeKind = "festival_pack" | "event_upgrade" | "yearly";

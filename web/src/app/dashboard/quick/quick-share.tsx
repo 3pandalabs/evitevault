@@ -8,7 +8,7 @@ import { ApiError } from "@/lib/api/browser";
 import { hostFetchBlob, listPublicTemplates, listTemplates, type Template } from "@/lib/api/host";
 import { ANIMATED_BACKGROUNDS, clipAccentInk, clipAccentSoft, PANDA_BG_SLUGS } from "@/lib/animatedBg";
 import { resolveCardDesign, type CardContent } from "@/lib/card/spec";
-import { CATEGORY_LABELS } from "@/lib/templateCategories";
+import { CATEGORY_LABELS, sortCategoriesFor } from "@/lib/templateCategories";
 import { MONEY_AMOUNTS, MONEY_APPS, normaliseHandle, parseAmount, parseContact, payLink, type MoneyApp } from "@/lib/sendMoney";
 import { ideaSpeech, pickIdea, wishIdeas } from "@/lib/videoWishes";
 import { clearDraft, parseQuickDraft, readDraftRaw, writeDraft } from "@/lib/tryDraft";
@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { GreetingCard } from "../greetings/greeting-card";
 import { useMe } from "../me-context";
+import { freeOnlyAccount } from "@/lib/appPayments";
 import { HUES, INK, PRESS, STICKER } from "../palette";
 import { PageHeader } from "../ui";
 import { FestivalPackCard } from "../upgrade-card";
@@ -39,6 +40,12 @@ const IDEA_CLIP: Record<string, string> = {
   navratri: "rangoli-bloom",
   rakhi: "marigold-garlan",
   eid: "marigold-garlan",
+  "eid-invite": "marigold-garlan",
+  "rakhi-invite": "marigold-garlan",
+  garba: "rangoli-bloom",
+  lohri: "diyas",
+  pongal: "rangoli-bloom",
+  onam: "rangoli-bloom",
   hanukkah: "lantern-snow",
   kwanzaa: "fireplace-stocking",
   winter: "snow-globe",
@@ -260,7 +267,7 @@ export function QuickShare({ onSignUpGate }: { onSignUpGate?: () => void } = {})
       {/* 1. Occasion + wish */}
       <section className={cn(STICKER, "p-4")}>
         <div className="flex flex-wrap gap-2">
-          {CATEGORIES.map((c) => (
+          {sortCategoriesFor(CATEGORIES, me?.features?.market).map((c) => (
             <button
               key={c}
               type="button"
@@ -489,7 +496,8 @@ export function QuickShare({ onSignUpGate }: { onSignUpGate?: () => void } = {})
       </div>
 
       {/* Signed out: no money links at all; the try flow is card-only. */}
-      {signedOut ? null : <SendMoney note={title.trim()} />}
+      {/* Venmo / Cash App / PayPal are US money apps: none signed out or in a free-only market (India). */}
+      {signedOut || freeOnlyAccount(me) ? null : <SendMoney note={title.trim()} />}
 
       {/* Quick greeting is the fast lane; the full tools live on Cards & greetings. */}
       <section className={cn(STICKER, "mt-5 p-4")}>
