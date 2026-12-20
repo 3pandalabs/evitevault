@@ -75,6 +75,12 @@ const eventPatch = eventBody.partial().extend({
 // /storage/presign-upload, but nothing stops a client sending an arbitrary
 // string here, and an unchecked key would let one host point at another
 // event's object.
+// The stored key of the host's own uploaded card, if the event has one.
+function ownCardKeyOf(overrides: unknown): string | null {
+  const key = (overrides as { ownCard?: { key?: unknown } | null } | null)?.ownCard?.key;
+  return typeof key === "string" ? key : null;
+}
+
 function keyBelongsToEvent(key: string | null | undefined, eventId: string): boolean {
   if (!key) return true;
   return eventIdForKey(key) === eventId;
@@ -281,6 +287,10 @@ export async function eventRoutes(app: FastifyInstance) {
       if (!keyBelongsToEvent(body.cardImageKey, eventId)) {
         return reply.code(400).send({ error: "invalid_card_image_key" });
       }
+      const nextOwnCardKey = body.themeOverrides?.ownCard?.key ?? null;
+      if (!keyBelongsToEvent(nextOwnCardKey, eventId)) {
+        return reply.code(400).send({ error: "invalid_own_card_key" });
+      }
 
       // Cross-field check the DB constraint can't do on a partial update: the
       // CHECK sees the merged row, but a clear error beats a 500 from a
@@ -322,6 +332,15 @@ export async function eventRoutes(app: FastifyInstance) {
             req.log.warn({ err, key: previous }, `orphaned ${field} object not deleted`),
           );
         }
+      }
+      // The host's own uploaded card art lives inside themeOverrides, so it is
+      // replaced (or dropped, when the designer saves a designed card) by any
+      // PATCH that sends themeOverrides.
+      const previousOwnCardKey = ownCardKeyOf(existing.themeOverrides);
+      if (body.themeOverrides !== undefined && previousOwnCardKey && previousOwnCardKey !== nextOwnCardKey) {
+        deleteObject(previousOwnCardKey).catch((err) =>
+          req.log.warn({ err, key: previousOwnCardKey }, "orphaned own card object not deleted"),
+        );
       }
 
       return updated;
@@ -377,7 +396,7 @@ export async function eventRoutes(app: FastifyInstance) {
       // Guests, guestbook posts, announcements and views all cascade in the DB.
       await db.delete(events).where(eq(events.id, eventId));
 
-      for (const key of [event.coverImageKey, event.cardImageKey]) {
+      for (const key of [event.coverImageKey, event.cardImageKey, ownCardKeyOf(event.themeOverrides)]) {
         if (!key) continue;
         deleteObject(key).catch((err) =>
           req.log.warn({ err, key }, "image not deleted for removed event"),

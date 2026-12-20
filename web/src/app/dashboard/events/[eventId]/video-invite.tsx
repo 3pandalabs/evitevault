@@ -4,6 +4,7 @@ import { Clapperboard, Download, Loader2, Share2, Upload } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
 import { APP_PAYMENTS_MESSAGE, useInAndroidApp } from "@/lib/appPayments";
+import { cardFileName, rsvpLine, shareFileWithLink } from "@/lib/inviteShare";
 import {
   getVideoInvite,
   startVideoInviteCheckout,
@@ -127,9 +128,12 @@ export function VideoInviteCard({
   eventId,
   title,
   defaults,
+  rsvpUrl,
 }: {
   eventId: string;
   title: string;
+  /** The public invitation URL, sent as clickable text with the video (a link inside a video can't be tapped). */
+  rsvpUrl?: string;
   /** Prefill for the Simple lines, from the event. */
   defaults: { headline: string; when: string; where: string };
 }) {
@@ -157,6 +161,7 @@ export function VideoInviteCard({
   const [attested, setAttested] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [shareNote, setShareNote] = useState<string | null>(null);
   const [queued, setQueued] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -239,15 +244,37 @@ export function VideoInviteCard({
   }
 
   async function onShare(url: string) {
+    setShareNote(null);
     try {
       const blob = await (await fetch(url)).blob();
-      const file = new File([blob], "video-invite.mp4", { type: "video/mp4" });
-      if (navigator.canShare?.({ files: [file] })) {
+      const file = new File([blob], cardFileName("video/mp4", "video-invite"), { type: "video/mp4" });
+      if (rsvpUrl) {
+        // The video file plus the clickable RSVP link as text; the link line
+        // is also copied first for apps that drop text next to a file.
+        const result = await shareFileWithLink(navigator, {
+          file,
+          title,
+          message: `You're invited to ${title}`,
+          url: rsvpUrl,
+        });
+        if (result === "shared" || result === "cancelled") {
+          setShareNote("RSVP link copied. Paste it with the video if your app drops it.");
+          return;
+        }
+        if (result === "needs_tap") {
+          setShareNote("Video ready. Tap Share again.");
+          return;
+        }
+      } else if (navigator.canShare?.({ files: [file] })) {
         await navigator.share({ files: [file], title });
         return;
       }
     } catch {
       /* fall through to download */
+    }
+    if (rsvpUrl) {
+      await navigator.clipboard?.writeText(rsvpLine(rsvpUrl)).catch(() => {});
+      setShareNote("Your browser can't attach the video to a message. It opens in a new tab to save; the RSVP link is copied, paste it with the video.");
     }
     window.open(url, "_blank", "noopener");
   }
@@ -287,6 +314,16 @@ export function VideoInviteCard({
                 </Button>
               </a>
             </div>
+            {rsvpUrl ? (
+              <p className="text-xs text-slate-500">
+                Share sends the video with the clickable RSVP link: {rsvpUrl}
+              </p>
+            ) : null}
+            {shareNote ? (
+              <p role="status" className="text-xs text-emerald-700">
+                {shareNote}
+              </p>
+            ) : null}
           </div>
         ) : waiting ? (
           <div className="flex items-center gap-3 rounded-lg bg-slate-50 p-4 text-sm text-slate-700">

@@ -86,7 +86,8 @@ export default async function InvitationPage({ params, searchParams }: PageProps
 
   const posts = event.guestbook.enabled ? await fetchGuestbook(slug) : [];
   const style = themeStyle(event.theme);
-  const isPhotoLayout = event.theme.layout === "photo" && event.coverImageUrl;
+  // The photo hero (title over the cover) gives way to the host's own card when there is one.
+  const isPhotoLayout = event.theme.layout === "photo" && event.coverImageUrl && !event.ownCardImageUrl;
   // Free host features (migration 0017). Optional so an older API still renders.
   const extras = event.extras;
   const cohosts = extras?.cohostNames ?? [];
@@ -130,7 +131,19 @@ export default async function InvitationPage({ params, searchParams }: PageProps
         {/* Cover art. Deliberately a plain <img>, not next/image: the src is a
             presigned R2 URL that expires in ten minutes, and the optimizer
             would cache it and then serve a dead link. */}
-        {event.coverImageUrl ? (
+        {event.ownCardImageUrl ? (
+          /* The host's own uploaded card IS the invitation's picture: shown
+             whole, at its own aspect ratio (never cropped), with the normal
+             details and RSVP buttons below it. */
+          <div className="mx-auto w-full max-w-xl px-4 pt-6 sm:pt-10">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={event.ownCardImageUrl}
+              alt={`Invitation: ${event.title}`}
+              className="block h-auto w-full rounded-xl shadow-lg"
+            />
+          </div>
+        ) : event.coverImageUrl ? (
           <div
             className={
               isPhotoLayout

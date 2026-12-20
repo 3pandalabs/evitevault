@@ -364,6 +364,12 @@ function PrintOrderForm({ event, info, onChanged }: { event: EventRow; info: Pri
             </Link>
             .
           </p>
+          {(event.themeOverrides as { ownCard?: unknown } | null | undefined)?.ownCard ? (
+            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              Printed cards use the designed card shown here, not the card you uploaded. Printing
+              your own card isn&apos;t available yet.
+            </p>
+          ) : null}
         </div>
 
         <div className="min-w-0 space-y-4">
