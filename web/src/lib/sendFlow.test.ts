@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   emailableGuests,
   emailResultMessage,
@@ -6,6 +6,7 @@ import {
   guestInviteUrl,
   guestsStepNote,
   LIVE_NOTE,
+  liveBeforeShare,
   needsPublish,
   phoneGuests,
 } from "./sendFlow";
@@ -58,5 +59,47 @@ describe("send step state", () => {
     expect(guestsStepNote(true)).toContain("New guests get the invite when you press Send");
     expect(guestCountLine(0)).toContain("share one link");
     expect(guestCountLine(1)).toBe("1 guest on your list");
+  });
+});
+
+describe("liveBeforeShare (the publish race)", () => {
+  it("shares at once with no hook or a synchronous one", async () => {
+    expect(await liveBeforeShare(undefined)).toBe(true);
+    expect(await liveBeforeShare(() => {})).toBe(true);
+  });
+
+  it("waits for the publish, and refuses when it failed", async () => {
+    expect(await liveBeforeShare(() => Promise.resolve(true))).toBe(true);
+    expect(await liveBeforeShare(() => Promise.resolve(false))).toBe(false);
+    expect(await liveBeforeShare(() => Promise.reject(new Error("x")))).toBe(false);
+  });
+
+  it("gives up waiting after the timeout and shares anyway", async () => {
+    vi.useFakeTimers();
+    try {
+      const p = liveBeforeShare(() => new Promise(() => {}), 3000);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(await p).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not resolve before the publish does (inside the timeout)", async () => {
+    vi.useFakeTimers();
+    try {
+      let done = false;
+      let finish: (v: boolean) => void = () => {};
+      const p = liveBeforeShare(() => new Promise<boolean>((r) => (finish = r)), 3000).then((v) => {
+        done = true;
+        return v;
+      });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(done).toBe(false);
+      finish(true);
+      expect(await p).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

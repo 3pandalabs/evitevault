@@ -25,7 +25,7 @@ export const TOPICS: HelpTopic[] = [
   {
     id: "guests",
     q: "How do I add guests?",
-    a: "Open your event's Guests tab and add people by email, or paste a list — a Google Contacts export works too. Invitations go out from there, within the day's sending allowance.",
+    a: "Open your event and tap Add guests on the Replies tab: paste names, phones or emails, or import a list (a Google Contacts export works too). Nobody is contacted until you press Send: share on WhatsApp, or Email N guests, within the day's sending allowance.",
     keys: ["add guest", "invite guest", "guest list", "import contacts", "paste list", "upload guests", "add people", "csv"],
     links: [DASH],
   },

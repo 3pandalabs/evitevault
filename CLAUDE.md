@@ -109,8 +109,27 @@ faint static confetti on a rose-50→violet-50 wash.
 
 Keep the structure simple: optional features go in a collapsed `ExtraPanel`
 (`dashboard/extra-panel.tsx`, give it a `hue`), never a new always-open panel.
-The event page has five tabs (Overview, Invitation, Guests, Extras, Settings);
-old `?tab=` values map in `web/src/lib/eventTabs.ts` (tested). Top bar (2026-12-08, Anil): exactly Home, Quick share, Create; Account sits
+The event page has three tabs (simple flow R4, 2026-12-20): **Replies**
+(default: big counts coming / maybe / can't / no reply + headcount incl.
+plus-ones, ONE guest list with answer chips and search, latest replies first,
+per-guest WhatsApp/email/copy, "Nudge everyone who hasn't replied on
+WhatsApp" = one wa.me link per guest, never a bulk send, pinned "Share again"
+→ `/new/send?event=` and "Add guests" → `/new/guests?event=`, "Email N
+guests", waitlist approvals, CSV; drafts show "Not sent yet: Send invite →"),
+**Invite** (card preview + Edit card / Upload my own, details + Edit details,
+share options + QR, Video invite and Printed cards, cover photo) and
+**Extras** (ONE list of ExtraPanel rows, each with its On/Off state and one
+line: plus-ones, questions, what to bring, date poll, waitlist, day-before
+reminder, shared album + album link, registry & playlist, co-hosts (owner
+only), chip-in, cash gifts (flag, owner only), mailing address; Delete event
+last, owner only). No Overview or Settings tab and no Video greeting panel
+(greetings own that). Counts/filter/nudge rules are pure in
+`web/src/lib/eventReplies.ts`; old `?tab=` values (overview/guests →
+replies, invitation → invite, settings → extras, and the eight-tab names)
+map in `web/src/lib/eventTabs.ts` (tested; `eventTabHref` builds links).
+Saving guests never emails them (`addGuests` and `GuestImport` default
+`sendInvites: false`): new guests get the invite from Send / "Email N guests".
+Top bar (2026-12-08, Anil): exactly Home, Quick share, Create; Account sits
 by Sign out. Create (`dashboard/create-menu.tsx`) is a menu: the three "new"
 flows, then the "Yours" lists (invitations, greeting cards, video greetings,
 and contacts only with `features.printCards`). Don't add tabs.
@@ -653,7 +672,7 @@ in packs of 10, behind `PRINT_PROVIDER_GELATO`; see PRINTING.md). Routes in `api
 - Host emails `lib/emails/print.ts` (confirmed, at printer, shipped, problem),
   once each (`print_orders.notified`), to `hostIdentity().safeTo`.
 - Web: `PrintOrderCard` (`dashboard/events/[eventId]/print-order.tsx`,
-  Invitation tab, owner only). **Website only:** renders nothing inside the
+  Invite tab, owner only). **Website only:** renders nothing inside the
   Android app (`web/src/lib/appPayments.ts`, detection copied from SpendVault:
   TWA referrer, session memory, standalone + Android).
 - Env: `PRINT_US`, `PRINT_PROVIDER_LOB|GELATO`, `LOB_API_KEY_TEST|LIVE`,
@@ -845,11 +864,14 @@ signed-out visitor can use it; `app/new/[step]/page.tsx` decides signed in
   guests" (uninvited with an address, `send-invitations`; "M will go out later
   today" on `quotaExhausted`), Text (sms:), QR, and each phone guest's own
   wa.me link (invite_token). The FIRST send action publishes (one shared
-  promise, not awaited by share taps so they keep user activation) and shows
+  promise, awaited by share taps for at most ~3 s, see below) and shows
   "Your invite is live. Anyone with the link can RSVP." once; no confirm.
   "Preview as a guest" uses the draft preview link. Pure state in
   `lib/sendFlow.ts` (tested). The event page's Publish buttons became "Send
-  invite" → `/new/send?event=`; its Guests tab still invites on add (until R4).
+  invite" → `/new/send?event=`. **Publish race (R4):** share taps await the
+  publish for at most ~3 s (`liveBeforeShare`, tested) before
+  `navigator.share` / wa.me / sms:, so a fast guest never meets a 404; a share
+  refused for an expired tap shows "Tap again to share".
 - **Signed out:** the local `invite` draft (`lib/tryDraft`), watermarked
   `CardEditor` (`signedOut.onNext` moves on instead of gating), sign-up only
   at Send (or Download/Save).
@@ -878,7 +900,7 @@ signed-out visitor can use it; `app/new/[step]/page.tsx` decides signed in
   text sizes and resets only the design's look (`lib/card/designSwitch.ts`,
   tested). **Edit details (`event-form.tsx` full) is details only**: no
   picker or artwork, sends no templateId/themeOverrides, links to the card.
-- Still to come: R4 event page tabs, R5 top bar and names.
+- Still to come: R5 top bar and names.
 
 ## Not used here
 

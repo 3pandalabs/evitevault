@@ -14,6 +14,7 @@ import {
   guestCountLine,
   guestInviteUrl,
   LIVE_NOTE,
+  liveBeforeShare,
   needsPublish,
   phoneGuests,
 } from "@/lib/sendFlow";
@@ -30,7 +31,10 @@ import { BackButton, LoadFailed, NEXT_BUTTON, readInviteDraft, saveInviteDraft, 
 // WhatsApp first, then Copy link / Email N guests / Text / QR and each
 // guest's own WhatsApp link. There is no separate Publish: the FIRST send
 // action of any kind makes the event live (POST /publish, which sends
-// nothing), then shares or sends, with a one-time note. Email goes out only
+// nothing), then shares or sends, with a one-time note. Share taps WAIT for
+// the publish (at most ~3 s, lib/sendFlow liveBeforeShare) so a guest who
+// opens the link at once never meets a 404; a share the browser refuses for
+// an expired tap shows "Tap again to share". Email goes out only
 // from "Email N guests" (the invitations path: quota, test mode, sendGuestMail).
 
 const WHATSAPP = "bg-[#25D366] text-white hover:bg-[#1ebe5a]";
@@ -101,6 +105,8 @@ function SignedInSend({ eventId }: { eventId: string }) {
   const [emailNote, setEmailNote] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A WhatsApp/text link the popup blocker refused after the publish wait.
+  const [retryHref, setRetryHref] = useState<string | null>(null);
   // One publish, however many buttons are tapped while it is in flight.
   const going = useRef<Promise<boolean> | null>(null);
 
@@ -125,8 +131,8 @@ function SignedInSend({ eventId }: { eventId: string }) {
   const status = event?.status ?? "draft";
   /**
    * Makes a draft live (publish sends nothing) and resolves true; true at once
-   * when it already is. Not awaited by share taps, which must keep their user
-   * activation: the guest opens the link later, by which time it is live.
+   * when it already is. Share taps await it through liveBeforeShare (bounded,
+   * so the tap's user activation survives a slow publish).
    */
   const ensureLive = useCallback((): Promise<boolean> => {
     if (!needsPublish(status)) return Promise.resolve(true);
@@ -193,6 +199,21 @@ function SignedInSend({ eventId }: { eventId: string }) {
     }
   }
 
+  /** A link that leaves the page (wa.me, sms:), opened only once the event is live. */
+  async function openAfterLive(e: React.MouseEvent, href: string, newTab: boolean) {
+    e.preventDefault();
+    setRetryHref(null);
+    if (!(await liveBeforeShare(ensureLive))) return;
+    if (!newTab) {
+      window.location.href = href;
+      return;
+    }
+    // No "noopener" feature: with it window.open always returns null.
+    const w = window.open(href, "_blank");
+    if (w) w.opener = null;
+    else setRetryHref(href);
+  }
+
   async function openQr() {
     if (await ensureLive()) setShowQr(true);
   }
@@ -234,7 +255,7 @@ function SignedInSend({ eventId }: { eventId: string }) {
             subject={event.title}
             cardImageKey={cardImageKey}
             animatedEventId={animated ? event.id : null}
-            onBeforeShare={() => void ensureLive()}
+            onBeforeShare={ensureLive}
           />
         </div>
 
@@ -249,7 +270,7 @@ function SignedInSend({ eventId }: { eventId: string }) {
               Email {toEmail.length} guest{toEmail.length === 1 ? "" : "s"}
             </Button>
           ) : null}
-          <a href={smsUrl(message)} onClick={() => void ensureLive()} className="min-w-0">
+          <a href={smsUrl(message)} onClick={(e) => void openAfterLive(e, smsUrl(message), false)} className="min-w-0">
             <Button type="button" variant="outline" className={cn(tile, "w-full")}>
               <MessageSquare className="size-4" />
               Text
@@ -276,6 +297,18 @@ function SignedInSend({ eventId }: { eventId: string }) {
             {error}
           </p>
         ) : null}
+        {retryHref ? (
+          <a
+            href={retryHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setRetryHref(null)}
+            className={cn("mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-sm font-semibold", WHATSAPP)}
+          >
+            <MessageCircle className="size-4" />
+            Tap again to share
+          </a>
+        ) : null}
         {!published && !liveNote ? (
           <p className="mt-4 text-xs text-zinc-600">Your first share makes the invite live. Nobody is contacted until you send.</p>
         ) : null}
@@ -290,6 +323,10 @@ function SignedInSend({ eventId }: { eventId: string }) {
             {withPhone.map((g) => {
               const link = guestInviteUrl(url, g.inviteToken);
               const direct = whatsappNumber(g.phone);
+              const waHref = whatsappUrl(
+                buildInviteMessage({ title: event.title, whenLabel: when, url: link, guestName: g.name.split(" ")[0] }),
+                g.phone,
+              );
               return (
                 <li key={g.id} className="flex min-w-0 items-center gap-3 px-4 py-2">
                   <div className="min-w-0 flex-1">
@@ -297,13 +334,10 @@ function SignedInSend({ eventId }: { eventId: string }) {
                     <p className="truncate text-xs text-zinc-600">{g.phone}</p>
                   </div>
                   <a
-                    href={whatsappUrl(
-                      buildInviteMessage({ title: event.title, whenLabel: when, url: link, guestName: g.name.split(" ")[0] }),
-                      g.phone,
-                    )}
+                    href={waHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    onClick={() => void ensureLive()}
+                    onClick={(e) => void openAfterLive(e, waHref, true)}
                     title={direct ? `WhatsApp ${g.phone}` : "Opens WhatsApp: pick the contact"}
                     className={cn(
                       "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-semibold",

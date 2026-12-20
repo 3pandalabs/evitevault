@@ -23,6 +23,8 @@ import { eventPhase } from "./events/event-status";
 import { HERO_BG, HUES, INK, KIND_HUE, PRESS, STICKER, STICKER_CHIP, type Hue } from "./palette";
 import { HeroDecor } from "./studio";
 import { heroLine } from "@/lib/studio";
+import { eventTabHref } from "@/lib/eventTabs";
+import { stepHref } from "@/lib/newFlow";
 import { cn } from "@/lib/utils";
 import type { LucideIcon } from "lucide-react";
 
@@ -185,15 +187,17 @@ function Hero({
 // --- needs attention ---------------------------------------------------------
 
 function NeedsAttention({ events, now }: { events: EventSummary[]; now: number }) {
-  const items: { ev: EventSummary; icon: typeof BellDot; text: string; tone: "warn" | "info" }[] = [];
+  // Each item opens where its fix is (simple flow R4): a draft goes to the
+  // Send step, replies and an empty list to the Replies tab.
+  const items: { ev: EventSummary; icon: typeof BellDot; text: string; tone: "warn" | "info"; href: string }[] = [];
   for (const ev of events) {
     const phase = eventPhase(ev, now);
     if (phase === "draft" && new Date(ev.startsAt).getTime() > now) {
-      items.push({ ev, icon: TriangleAlert, tone: "warn", text: "Still a draft: the link doesn't work for guests until you publish." });
+      items.push({ ev, icon: TriangleAlert, tone: "warn", href: stepHref("send", ev.id), text: "Not sent yet: the link works for guests once you send it." });
     } else if (ev.newResponses > 0) {
-      items.push({ ev, icon: BellDot, tone: "info", text: `${ev.newResponses} new ${ev.newResponses === 1 ? "reply" : "replies"} to read.` });
+      items.push({ ev, icon: BellDot, tone: "info", href: eventTabHref(ev.id, "replies"), text: `${ev.newResponses} new ${ev.newResponses === 1 ? "reply" : "replies"} to read.` });
     } else if (phase === "upcoming" && ev.invited === 0) {
-      items.push({ ev, icon: Users, tone: "warn", text: "Live, but nobody is on the guest list yet." });
+      items.push({ ev, icon: Users, tone: "warn", href: eventTabHref(ev.id, "replies"), text: "Live, but nobody is on the guest list yet." });
     }
   }
   if (items.length === 0) return null;
@@ -201,10 +205,10 @@ function NeedsAttention({ events, now }: { events: EventSummary[]; now: number }
   return (
     <Panel title="Needs your attention" icon={BellDot} hue="amber">
       <ul className="divide-y divide-zinc-100">
-        {items.slice(0, 5).map(({ ev, icon: Icon, text, tone }) => (
+        {items.slice(0, 5).map(({ ev, icon: Icon, text, tone, href }) => (
           <li key={ev.id} className="min-w-0">
             <Link
-              href={`/dashboard/events/${ev.id}`}
+              href={href}
               className="-mx-2 flex min-h-11 items-center gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-zinc-50"
             >
               <Icon className={cn("size-4 shrink-0", tone === "warn" ? HUES.amber.icon : HUES.emerald.icon)} />

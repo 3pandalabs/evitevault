@@ -131,7 +131,7 @@ test("contactView: owner view, no country without an address", () => {
 test("printOrderLinks: event orders link to the event, holiday orders to the greeting", () => {
   const o = "https://rsvpvault.3pandalabs.com";
   assert.deepEqual(printOrderLinks({ id: "o1", source: "event", eventId: "e1", greetingId: null }, o), {
-    orderUrl: `${o}/dashboard/events/e1?tab=invitation#print`,
+    orderUrl: `${o}/dashboard/events/e1?tab=invite#print`,
     audience: "guests",
   });
   assert.deepEqual(printOrderLinks({ id: "o1", source: "greeting", eventId: null, greetingId: "g1" }, o), {

@@ -171,6 +171,9 @@ export type EventSummary = {
   albumEnabled?: boolean;
   albumGuestUploads?: boolean;
   askMailingAddress?: boolean;
+  // Only on the full row: the Extras tab's plus-ones switch (simple flow R4).
+  allowPlusOnes?: boolean;
+  maxPlusOnes?: number;
 };
 
 export type RsvpQuestion = {
@@ -697,18 +700,11 @@ export const addGuests = (
     testNotSent?: number;
   }>(`/events/${id}/guests`, {
     method: "POST",
-    // Adding a guest to a published event invites them, immediately. Adding
-    // someone to the guest list of a live event IS the act of inviting them,
-    // and a separate confirmation step only makes sense while the invitation
-    // link might not work yet — which can no longer happen, because guests
-    // cannot be added to a draft at all.
-    //
-    // The irreversibility that argued for a second step is handled by the
-    // ordering instead: the host has already published, seen the live link,
-    // and is now typing addresses into a box on that event. Nothing about that
-    // reads as a dry run.
-    // Guest import (CSV) may add a list quietly and invite later.
-    body: JSON.stringify({ guests, sendInvites: opts.sendInvites ?? true }),
+    // Saving guests never contacts them by default (simple flow R4, the R3
+    // queued model): on a live event too, new guests get the invite when the
+    // host presses Send / "Email N guests" (send-invitations queues and
+    // sends). Pass sendInvites: true only for an explicit "add and email now".
+    body: JSON.stringify({ guests, sendInvites: opts.sendInvites ?? false }),
   });
 
 export type FailedGuest = { id: string; name: string; email: string };

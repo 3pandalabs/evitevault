@@ -26,12 +26,12 @@ export function GuestImport({
   existing,
   onImported,
   onGuestCap,
-  sendInvites = true,
+  sendInvites = false,
 }: {
   eventId: string;
   existing: GuestRow[];
-  /** False on the new-invite Guests step: save the list, contact nobody
-   *  (only the Send step sends). The event page keeps inviting on import. */
+  /** Default false (simple flow R4): save the list, contact nobody; guests get
+   *  the invite when the host presses Send / "Email N guests". */
   sendInvites?: boolean;
   onImported: (msg: string) => void;
   /** The API refused new guests over the free cap (402 guest_cap, paid upgrades). */

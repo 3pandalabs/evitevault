@@ -80,3 +80,32 @@ export function guestsStepNote(published: boolean): string {
     ? "Your invite is live. New guests get the invite when you press Send."
     : "Nobody is contacted yet. Guests get the invite only when you press Send.";
 }
+
+/** How long a share tap waits for the publish before opening the share sheet. */
+export const PUBLISH_WAIT_MS = 3000;
+
+/**
+ * Waits for the Send step's publish before a share opens, so a guest who taps
+ * the link at once never meets a 404 (the R3 race). Bounded: a slow publish
+ * still lets the share go after `ms` (it lands moments later, and the tap's
+ * user activation, ~5 s in Chrome and Safari, must not run out). Resolves
+ * false only when the publish itself said no; then the caller shares nothing
+ * (the page already shows why).
+ */
+export async function liveBeforeShare(
+  before: (() => void | Promise<unknown>) | undefined,
+  ms: number = PUBLISH_WAIT_MS,
+): Promise<boolean> {
+  const p = before?.();
+  if (!p || typeof (p as Promise<unknown>).then !== "function") return true;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<"timeout">((resolve) => {
+    timer = setTimeout(() => resolve("timeout"), ms);
+  });
+  try {
+    const r = await Promise.race([(p as Promise<unknown>).then((v) => v, () => false), timeout]);
+    return r !== false;
+  } finally {
+    clearTimeout(timer);
+  }
+}

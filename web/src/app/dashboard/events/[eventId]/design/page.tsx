@@ -84,7 +84,7 @@ export default function DesignCardPage() {
     );
   }
 
-  const eventHref = `/dashboard/events/${eventId}?tab=invitation`;
+  const eventHref = `/dashboard/events/${eventId}?tab=invite`;
 
   return (
     <div className="min-w-0">

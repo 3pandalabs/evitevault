@@ -2,21 +2,19 @@
 
 import {
   CalendarDays,
-  ChevronRight,
   Copy,
   Download,
   Eye,
   ImagePlus,
-  LayoutDashboard,
-  Settings,
-  Sparkles,
   Loader2,
   Mail,
   MapPin,
+  MessageCircle,
   Palette,
   Pencil,
-  Plus,
+  Search,
   Send,
+  Sparkles,
   TriangleAlert,
   UserPlus,
   Users,
@@ -25,7 +23,6 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  addGuests,
   downloadGuestCsv,
   getAnalytics,
   getEvent,
@@ -40,9 +37,8 @@ import {
   type FailedGuest,
   type GuestRow,
 } from "@/lib/api/host";
-import { ApiError } from "@/lib/api/browser";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
 import {
   cn,
   formatEventDate,
@@ -52,45 +48,58 @@ import {
   formatTimeZoneLabel,
 } from "@/lib/utils";
 import { DeleteEventButton } from "../delete-event-button";
-import { effectiveEnd, eventPhase } from "../event-status";
+import { eventPhase } from "../event-status";
 import { useMe } from "../../me-context";
 import { BackLink, EmptyState, PageSpinner, Panel, RsvpChip, Segmented, StatusPill } from "../../ui";
 import { ExtraPanel } from "../../extra-panel";
-import { EXTRA_HUE, HUES, INK, RSVP_HUE, STICKER, STICKER_CHIP, TAB_HUE } from "../../palette";
+import { HUES, INK, RSVP_HUE, STICKER, STICKER_CHIP, TAB_HUE } from "../../palette";
 import { CountdownChip, fallbackLook, resolveLook, StatBubbles, templatesById, type Look } from "../../studio";
 import { MiniCover } from "../../mini-cover";
 import type { ThemeOverrides } from "@/lib/api/host";
 import type { LucideIcon } from "lucide-react";
 import { PhotoAlbumCard } from "./photo-album";
 import { EventQrCode } from "./qr-code";
-import { ShareButtons, GuestShareButtons, buildInviteMessage } from "./share";
+import { ShareButtons, GuestShareButtons, buildInviteMessage, whatsappNumber, whatsappUrl } from "./share";
 import { VideoInviteCard } from "./video-invite";
 import { PrintOrderCard } from "./print-order";
 import { CashGiftsCard } from "./cash-gifts";
 import { AlbumManager } from "./album-manager";
 import { CohostsPanel } from "./cohosts-panel";
-import { PandaVideoPanel } from "./panda-video-panel";
 import { DatePollEditor } from "./date-poll-editor";
-import { ExtrasSettings } from "./extras-settings";
-import { GuestImport } from "./guest-import";
+import { ExtrasSettings, type ExtrasBlock } from "./extras-settings";
 import { GuestAddress } from "./guest-address";
 import { MailingAddressToggle } from "./mailing-address-toggle";
-import { UpgradeCard } from "../../upgrade-card";
 import { PotluckEditor } from "./potluck-editor";
 import { answersSummary, QuestionsEditor } from "./questions-editor";
 import { WaitlistPanel } from "./waitlist-panel";
 import { resolveEventTab, type EventTab } from "@/lib/eventTabs";
+import {
+  buildNudgeMessage,
+  filterReplies,
+  nudgeTargets,
+  replyCounts,
+  sortForReplies,
+  type ReplyFilter,
+} from "@/lib/eventReplies";
 import { stepHref } from "@/lib/newFlow";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
-// The event hub, kept to five tabs (2026-11-28): Overview, Invitation (card,
-// cover, video), Guests (invite, list, replies, waitlist), Extras (everything
-// optional on the guest page and after the day) and Settings. Every tab's
-// panels stay MOUNTED and are only hidden, so a half-typed guest list or video
-// form survives switching tabs and every feature card keeps fetching/polling.
-// Optional features sit in collapsed rows (ExtraPanel). Old ?tab= values
-// (design, rsvps, plan, after, gifts) map in lib/eventTabs.ts.
+// The event hub, three tabs (simple flow R4, 2026-12-20):
+// - Replies (default): big counts, one guest list with chips + search, nudge
+//   non-repliers on WhatsApp, "Share again" and "Add guests" (both go to the
+//   /new steps), "Email N guests" for anyone not yet emailed.
+// - Invite: the card (Edit card, Upload my own), the details, share options,
+//   Video invite and Printed cards.
+// - Extras: ONE list of optional rows (ExtraPanel, each with its On/Off state
+//   and one line), then Delete event (owner only).
+// Every tab's panels stay MOUNTED and are only hidden, so a half-typed form
+// survives switching tabs and every feature card keeps fetching/polling.
+// Old ?tab= values (overview, guests, invitation, settings, and the
+// eight-tab names) map in lib/eventTabs.ts.
+//
+// Saving guests never emails them (the R3 queued model): new guests get the
+// invite when the host presses Send / "Email N guests".
 type Tab = EventTab;
 
 export default function EventDetailPage() {
@@ -100,7 +109,9 @@ export default function EventDetailPage() {
   const me = useMe();
   const [tab, setTabState] = useState<Tab>(() => resolveEventTab(searchParams));
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [rsvpFilter, setRsvpFilter] = useState<"all" | GuestRow["rsvpStatus"]>("all");
+  const [rsvpFilter, setRsvpFilter] = useState<ReplyFilter>("all");
+  const [query, setQuery] = useState("");
+  const [showNudge, setShowNudge] = useState(false);
   // Read once per visit: "has the day ended" is a label, not a live clock.
   const [now] = useState(() => Date.now());
 
@@ -113,34 +124,27 @@ export default function EventDetailPage() {
   // Held with the key it was minted for, so a stale URL is never shown against
   // a newly replaced cover — see the derived `coverUrl` below.
   const [cover, setCover] = useState<{ key: string; url: string } | null>(null);
-  const [bulkGuests, setBulkGuests] = useState("");
-  const [addingGuests, setAddingGuests] = useState(false);
+  // The saved card picture for the Invite tab's preview, keyed the same way.
+  const [card, setCard] = useState<{ key: string; url: string } | null>(null);
   const [addResult, setAddResult] = useState<string | null>(null);
-  // Set when the API refused new guests over the free cap (402 guest_cap, PAID_UPGRADES).
-  const [guestCapHit, setGuestCapHit] = useState(false);
   const [failedGuests, setFailedGuests] = useState<FailedGuest[]>([]);
   const [retrying, setRetrying] = useState(false);
   const [inviting, setInviting] = useState(false);
 
   // Guests who can be emailed and haven't been. `invitedAt` is written from the
-  // send result, so this is "mail has not reached them" rather than "a flag was
-  // set when the row was created" — which is what it used to mean, and why the
-  // list could claim people were invited when nothing had been sent.
+  // send result, so this is "mail has not reached them". Guests added from the
+  // Guests step (or before the event went live) wait here until the host
+  // presses "Email N guests".
   const uninvited = guests.filter((g) => g.email && !g.invitedAt);
   const [previewing, setPreviewing] = useState(false);
   const coverRef = useRef<HTMLInputElement>(null);
   const seenClearedRef = useRef(false);
   // Captured on first load and held for the session: the server value is
   // cleared moments later, but the highlights should persist while the host is
-  // still reading the page.
-  //
-  // State rather than a ref because it IS render data — which row gets a dot
-  // depends on it. A ref read during render is the anti-pattern
-  // react-hooks/refs exists to catch.
+  // still reading the page. State rather than a ref because it IS render data.
   const [seenBaseline, setSeenBaseline] = useState<string | null | undefined>(undefined);
   // The event's own look (template + overrides) for the themed header strip.
   const [look, setLook] = useState<Look>(() => fallbackLook(eventId));
-
 
   const load = useCallback(async (): Promise<void> => {
     try {
@@ -216,15 +220,30 @@ export default function EventDetailPage() {
   // react-hooks/set-state-in-effect exists to prevent.
   const coverUrl = cover && cover.key === coverKey ? cover.url : null;
 
+  const cardKey = (event as (EventSummary & { cardImageKey?: string | null }) | null)?.cardImageKey ?? null;
+  useEffect(() => {
+    if (!cardKey) return;
+    let cancelled = false;
+    presignDownload(cardKey)
+      .then(({ url }) => {
+        if (!cancelled) setCard({ key: cardKey, url });
+      })
+      .catch(() => {
+        // Non-fatal: the Invite tab says a card is saved without the picture.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cardKey]);
+  const cardUrl = card && card.key === cardKey ? card.url : null;
+
   async function onPreview() {
     setPreviewing(true);
     setError(null);
     try {
       const { url } = await previewLink(eventId);
-      // Opened after the await, so the popup blocker sees a window.open that
-      // isn't in the click handler's own tick. Falling back to same-tab
-      // navigation matters more than the new tab does — a blocked preview
-      // looks exactly like a broken button.
+      // Opened after the await; falling back to same-tab navigation matters
+      // more than the new tab does — a blocked preview looks like a broken button.
       const opened = window.open(url, "_blank", "noopener,noreferrer");
       if (!opened) window.location.href = url;
     } catch {
@@ -234,10 +253,10 @@ export default function EventDetailPage() {
     }
   }
 
-  // The explicit send. `includeResponded: true` because the guests are named:
-  // the filter that matters is "we have not written to them", which is already
-  // applied here, and someone who replied through a forwarded link still never
-  // got their own invitation.
+  // "Email N guests": the explicit send (send-invitations queues and sends;
+  // the hourly job finishes what the day's allowance couldn't). Named guests,
+  // so `includeResponded: true`: someone who replied through a forwarded link
+  // still never got their own invitation.
   async function onSendInvitations() {
     const ids = uninvited.map((g) => g.id);
     if (ids.length === 0) return;
@@ -247,12 +266,17 @@ export default function EventDetailPage() {
     try {
       const res = await sendInvitations(eventId, true, ids);
       if (!res.emailConfigured) {
-        setAddResult("Email isn't set up yet, so nothing was sent — share the link or QR code instead.");
+        setAddResult("Email isn't set up yet, so nothing was sent. Share the link on WhatsApp instead.");
       } else {
-        const failed = res.failed > 0 ? ` ${res.failed} didn't go out.` : "";
+        const failed =
+          res.failed > 0
+            ? res.quotaExhausted
+              ? ` ${res.failed} will go out later today.`
+              : ` ${res.failed} didn't go out.`
+            : "";
         const test = res.testNotSent ? ` Test mode: ${res.testNotSent} not sent.` : "";
         setAddResult(`Emailed ${res.delivered} guest${res.delivered === 1 ? "" : "s"}.${failed}${test}`);
-        setFailedGuests(res.failedGuests ?? []);
+        setFailedGuests(res.quotaExhausted ? [] : (res.failedGuests ?? []));
       }
       await load();
     } catch {
@@ -262,10 +286,8 @@ export default function EventDetailPage() {
     }
   }
 
-  // `includeResponded: true` on purpose. These guests were chosen by name
-  // because mail to them failed, and someone who replied in the meantime —
-  // through a link a friend forwarded, say — would otherwise be silently
-  // dropped from the retry without the host being told.
+  // Named guests whose mail failed; `includeResponded: true` so someone who
+  // replied in the meantime isn't silently dropped from the retry.
   async function onRetryFailed() {
     const ids = failedGuests.map((g) => g.id);
     if (ids.length === 0) return;
@@ -288,68 +310,15 @@ export default function EventDetailPage() {
     }
   }
 
-  async function onAddGuests() {
-    setAddingGuests(true);
-    setError(null);
-    setAddResult(null);
-    try {
-      // "Name, email" per line, email optional — a guest with no address is
-      // legitimate (invited by hand, or over the phone), and the API only
-      // requires a name.
-      const parsed = bulkGuests
-        .split("\n")
-        .map((line) => line.trim())
-        .filter(Boolean)
-        .map((line) => {
-          const [name, email] = line.split(",").map((s) => s.trim());
-          return { name, email: email || null };
-        })
-        .filter((g) => g.name);
-
-      if (parsed.length === 0) return;
-
-      const res = await addGuests(eventId, parsed);
-      setBulkGuests("");
-
-      // Say plainly what happened to the email, rather than letting "Added 5"
-      // imply five invitations went out when none did.
-      //
-      // No "publish first" branch any more: guests cannot be added to a draft,
-      // so reaching this code at all means the event is live and the add was a
-      // send. The backlog panel below picks up whatever did not make it.
-      const parts = [`Added ${res.added}.`];
-      if (res.skipped > 0) parts.push(`Skipped ${res.skipped} already on the list.`);
-      if (!res.emailConfigured) {
-        parts.push("Email isn't set up yet, so no invitations were sent — share the link or QR code.");
-      } else if (res.emailed > 0) {
-        parts.push(`Emailed ${res.emailed}.`);
-      }
-      if (res.emailsFailed > 0) parts.push(`${res.emailsFailed} email(s) failed.`);
-      // Admin testing as host / test host: guest email is held back (lib/testMode).
-      if (res.testNotSent) parts.push(`Test mode: ${res.testNotSent} invitation(s) not sent.`);
-      setAddResult(parts.join(" "));
-      setFailedGuests(res.failedGuests ?? []);
-      await load();
-    } catch (err) {
-      // Free guest cap (paid upgrades): nothing was added; the upgrade card
-      // below the box explains it. Any other failure is the generic message.
-      if (err instanceof ApiError && err.code === "guest_cap") setGuestCapHit(true);
-      else setError("Couldn't add those guests.");
-    } finally {
-      setAddingGuests(false);
-    }
-  }
-
-
   // Keeps the other query params (Stripe's ?video=paid is read by the video
   // card while it polls) and doesn't add a history entry per tab click.
   function setTab(next: Tab) {
     setTabState(next);
     const params = new URLSearchParams(window.location.search);
-    if (next === "overview") params.delete("tab");
+    if (next === "replies") params.delete("tab");
     else params.set("tab", next);
     const qs = params.toString();
-    window.history.replaceState(null, qs ? `?${qs}` : window.location.pathname);
+    window.history.replaceState(null, "", qs ? `?${qs}` : window.location.pathname);
   }
 
   if (loadError) {
@@ -372,16 +341,15 @@ export default function EventDetailPage() {
   const invitationUrl = `${SITE_URL}/e/${event.slug}`;
   const published = event.status === "published";
   const phase = eventPhase(event, now);
-  const ended = effectiveEnd(event) < now;
   const whenLabel = `${formatEventDate(event.startsAt, event.timezone)} at ${formatEventTime(event.startsAt, event.timezone)} ${formatTimeZoneLabel(event.startsAt, event.timezone)}`;
   // Display hints only: the API decides VIDEO_INVITES / CASH_GIFTS
   // (/auth/me features), and each card also renders nothing on the API's 404.
-  // A co-host (migration 0017) manages the event but not its paid features
-  // or its deletion; the API enforces it, this just doesn't offer them.
+  // A co-host manages the event but not its paid features, its co-hosts or
+  // its deletion; the API enforces it, this just doesn't offer them.
   const isOwner = event.myRole !== "cohost";
   const giftsOn = me?.features?.cashGifts === true && isOwner;
   const questions = event.rsvpQuestions ?? [];
-  const hasCard = Boolean((event as EventSummary & { cardImageKey?: string | null }).cardImageKey);
+  const hasCard = Boolean(cardKey);
   const hasOwnCard = Boolean(((event as EventSummary & { themeOverrides?: { ownCard?: unknown } | null }).themeOverrides?.ownCard));
   // An animated background (and no uploaded own card): shares go out as the MP4.
   const hasAnimatedCard =
@@ -389,13 +357,11 @@ export default function EventDetailPage() {
     Boolean((event as EventSummary & { themeOverrides?: { animatedBg?: unknown } | null }).themeOverrides?.animatedBg);
 
   // Compared against the baseline captured on first load, not the live server
-  // value — that gets cleared moments after the page renders, and the
-  // highlights should stay put while the host is reading.
+  // value — that gets cleared moments after the page renders.
   const isNewResponse = (g: GuestRow) =>
     Boolean(g.respondedAt) &&
     (!seenBaseline || new Date(g.respondedAt!) > new Date(seenBaseline));
   const newResponses = guests.filter(isNewResponse).length;
-  const responded = guests.filter((g) => g.respondedAt);
 
   async function copy(text: string, label: string) {
     await navigator.clipboard.writeText(text);
@@ -403,18 +369,20 @@ export default function EventDetailPage() {
     setTimeout(() => setCopied(null), 2000);
   }
 
+  const sendHref = stepHref("send", eventId);
+  const guestsHref = stepHref("guests", eventId);
 
   const publishButtons = (
     <div className="flex flex-wrap gap-2">
       {/* The preview link is minted per click, scoped to this event and dead
           in two hours. */}
-      <Button variant="outline" className="rounded-full" disabled={previewing} onClick={onPreview}>
+      <Button variant="outline" className="min-h-11 rounded-full" disabled={previewing} onClick={onPreview}>
         {previewing ? <Loader2 className="size-4 animate-spin" /> : <Eye className="size-4" />}
         Preview
       </Button>
       {/* No separate Publish (simple flow R3): the Send step makes the event
           live on the first share or email. */}
-      <Link href={stepHref("send", eventId)}>
+      <Link href={sendHref}>
         <Button className="min-h-11 rounded-full">
           <Send className="size-4" />
           Send invite
@@ -423,60 +391,16 @@ export default function EventDetailPage() {
     </div>
   );
 
-  // The one thing to do next, said plainly on the Overview.
-  const next: { title: string; body: string; action: React.ReactNode } | null = !published
-    ? {
-        title: "Send it when it looks right",
-        body: "Your invitation is a draft: the link doesn't work for guests yet. Preview it, then send it. Sharing it the first time makes it live.",
-        action: publishButtons,
-      }
-    : uninvited.length > 0
-      ? {
-          title: `${uninvited.length} invitation${uninvited.length === 1 ? "" : "s"} still to send`,
-          body: "Their invitation didn't go out yet. Send them from the Guests tab.",
-          action: (
-            <Button className="rounded-full" onClick={() => setTab("guests")}>
-              <Mail className="size-4" />
-              Go to guests
-            </Button>
-          ),
-        }
-      : guests.length === 0 && !ended
-        ? {
-            title: "Invite your guests",
-            body: "Paste your guest list and they're emailed straight away — or share the link, a WhatsApp message or the QR code yourself.",
-            action: (
-              <Button className="rounded-full" onClick={() => setTab("guests")}>
-                <UserPlus className="size-4" />
-                Add guests
-              </Button>
-            ),
-          }
-        : ended && !event.photoAlbumUrl
-          ? {
-              title: "Share the photos",
-              body: "The day is over. Point guests at a shared album and thank them in one go.",
-              action: (
-                <Button className="rounded-full" onClick={() => setTab("extras")}>
-                  <ImagePlus className="size-4" />
-                  Photo album
-                </Button>
-              ),
-            }
-          : null;
-
-  const waitlisted = guests.filter((g) => g.rsvpStatus === "waitlisted").length;
+  const counts = replyCounts(guests);
   const tabs: { value: Tab; label: string; icon: LucideIcon; count?: number; dot?: boolean }[] = [
-    { value: "overview", label: "Overview", icon: LayoutDashboard },
-    { value: "invitation", label: "Invitation", icon: Palette, dot: Boolean(event.cardStale) },
-    { value: "guests", label: "Guests", icon: Users, count: guests.length || undefined, dot: newResponses + waitlisted > 0 },
+    { value: "replies", label: "Replies", icon: Users, count: guests.length || undefined, dot: newResponses + counts.waitlisted > 0 },
+    { value: "invite", label: "Invite", icon: Palette, dot: Boolean(event.cardStale) },
     { value: "extras", label: "Extras", icon: Sparkles },
-    { value: "settings", label: "Settings", icon: Settings },
   ];
   const show = (t: Tab) => tab === t;
 
-  const countOf = (s: GuestRow["rsvpStatus"]) => guests.filter((g) => g.rsvpStatus === s).length;
-  const filteredGuests = guests.filter((g) => rsvpFilter === "all" || g.rsvpStatus === rsvpFilter);
+  const filteredGuests = filterReplies(sortForReplies(guests), rsvpFilter, query);
+  const nudge = published ? nudgeTargets(guests) : [];
   const statusPill = <StatusPill status={phase === "past" ? "past" : event.status} />;
   const guestLink = (g: GuestRow) => `${invitationUrl}?t=${g.inviteToken}`;
   const onGuestSaved = (u: GuestRow) => setGuests((list) => list.map((x) => (x.id === u.id ? { ...x, ...u } : x)));
@@ -488,8 +412,8 @@ export default function EventDetailPage() {
       : g.invitedAt
         ? { text: `Emailed ${formatRelative(g.invitedAt)}`, cls: "text-zinc-600" }
         : g.email
-          ? { text: "Not sent yet", cls: "font-medium text-amber-700" }
-          : { text: "No email — share their link", cls: "text-zinc-500" };
+          ? { text: "Not emailed yet", cls: "font-medium text-amber-700" }
+          : { text: "No email: share their link", cls: "text-zinc-500" };
   // Each guest's own link, so their reply arrives already attributed to them
   // rather than as a stranger filling in the open form.
   const shareFor = (g: GuestRow) => (
@@ -512,6 +436,11 @@ export default function EventDetailPage() {
       aria-label="New since you last looked"
       title="New since you last looked"
     />
+  );
+  const onSaved = (e: EventSummary) => setEvent((prev) => (prev ? { ...prev, ...e } : e));
+  // One ExtrasSettings per row so the Extras list can interleave them.
+  const settingsRow = (b: ExtrasBlock) => (
+    <ExtrasSettings key={`${b}-${event.id}`} only={[b]} event={event} onSaved={onSaved} />
   );
 
   return (
@@ -599,6 +528,7 @@ export default function EventDetailPage() {
         </div>
       </header>
 
+
       {/* Tabs: sticky under the site header so they stay reachable on a long
           guest list. 106px / 61px = the header's height on phones / desktop. */}
       <nav
@@ -635,6 +565,7 @@ export default function EventDetailPage() {
         </div>
       </nav>
 
+
       {/* Action feedback stays visible whichever tab the action came from. */}
       {error ? (
         <p role="alert" className={cn(STICKER, "border-red-700 bg-red-50 px-4 py-3 text-sm font-medium text-red-800")}>
@@ -645,369 +576,112 @@ export default function EventDetailPage() {
         <p className={cn(STICKER, "rv-pop px-4 py-3 text-sm font-medium text-zinc-800")}>{addResult}</p>
       ) : null}
 
-      {/* ---------------- Overview ---------------- */}
-      <div hidden={!show("overview")} className="space-y-6">
-        {next ? (
-          <section className={cn("rounded-2xl p-5 sm:p-6", INK.border, INK.shadow, HUES.sky.sticker)}>
-            <p className="inline-flex rounded-full border border-zinc-200 bg-white px-2.5 py-0.5 text-xs font-bold text-zinc-900">Next step</p>
-            <h2 className="mt-2 text-xl font-bold text-zinc-900">{next.title}</h2>
-            <p className="mt-1 max-w-2xl text-sm font-medium text-zinc-800">{next.body}</p>
-            <div className="mt-4">{next.action}</div>
-          </section>
-        ) : null}
-
-        {/* The numbers as fun bubbles. */}
-        <Panel title="How it's going" icon={Users} hue="emerald">
-          <StatBubbles
-            items={[
-              { label: event.capacity ? `going of ${event.capacity}` : "going", value: analytics.rsvp.headcount, hue: RSVP_HUE.attending },
-              { label: "awaiting", value: analytics.rsvp.pending, hue: RSVP_HUE.pending },
-              { label: "replied", value: `${Math.round(analytics.responseRate * 100)}%`, hue: "violet" },
-              { label: `views (${analytics.views.uniqueVisitors} unique)`, value: analytics.views.total, hue: "amber" },
-            ]}
-          />
-        </Panel>
-
-        <Panel
-          title={newResponses > 0 ? `Latest replies · ${newResponses} new` : "Latest replies"}
-          actions={
-            <Button variant="ghost" size="sm" className="min-h-11" onClick={() => setTab("guests")}>
-              All guests
-            </Button>
-          }
-        >
-          {responded.length === 0 ? (
-            <p className="text-sm text-zinc-500">No replies yet.</p>
-          ) : (
-            <ul className="divide-y divide-zinc-100">
-              {[...responded]
-                .sort((a, b) => new Date(b.respondedAt!).getTime() - new Date(a.respondedAt!).getTime())
-                .slice(0, 5)
-                .map((g) => (
-                  <li key={g.id} className="flex items-center gap-3 py-2 text-sm">
-                    {isNewResponse(g) ? newDot : null}
-                    <span className="min-w-0 flex-1 truncate font-medium text-zinc-900">{g.name}</span>
-                    <RsvpChip status={g.rsvpStatus} />
-                    <span className="w-20 text-right text-xs text-zinc-500">{formatRelative(g.respondedAt!)}</span>
-                  </li>
-                ))}
-            </ul>
-          )}
-        </Panel>
-
-        <button
-          type="button"
-          onClick={() => setTab("extras")}
-          className={cn("flex min-h-11 w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-sm font-medium text-zinc-900", INK.border, INK.shadow, HUES.amber.sticker, "transition-transform hover:-translate-y-0.5 motion-reduce:transition-none")}
-        >
-          <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-xl border border-zinc-200", HUES.amber.tile)}>
-            <Sparkles className="size-4" aria-hidden />
-          </span>
-          <span className="flex-1">
-            Optional extras: questions, what to bring, date poll, album, registry{giftsOn ? ", cash gifts" : ""}.
-          </span>
-          <ChevronRight className="size-4 shrink-0" />
-        </button>
-      </div>
-
-      {/* ---------------- Invitation (card, cover, video) ---------------- */}
-      <div hidden={!show("invitation")} className="space-y-4">
-        {/* The card image is flattened once and never re-rendered, so an edit to
-            the title, date or place leaves it showing the old ones — in every
-            chat it was forwarded to, and in the link preview, silently. Amber
-            rather than red: nothing is broken, but it is wrong. */}
-        {event.cardStale && (
-          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
-            <TriangleAlert className="size-4 shrink-0 text-amber-700" />
-            <p className="min-w-0 flex-1 text-sm text-amber-900">
-              Your saved invitation card is out of date — this event has changed since it was made.
-              Link previews and anything already shared still show the old details.
+      {/* ---------------- Replies ---------------- */}
+      <div hidden={!show("replies")} className="space-y-4">
+        {!published ? (
+          /* A draft: loud on purpose. A host who thinks the invite is out finds
+             out from a guest, usually too late. */
+          <section className={cn("rounded-2xl p-5 sm:p-6", INK.border, INK.shadow, HUES.amber.sticker)}>
+            <p className="flex items-center gap-2 text-lg font-bold text-zinc-900">
+              <TriangleAlert className="size-5 shrink-0" />
+              Not sent yet
             </p>
-            <Link href={`/dashboard/events/${eventId}/design`}>
-              <Button size="sm" variant="outline" className="min-h-11">
-                <Palette className="size-4" />
-                Update the card
+            <p className="mt-1 max-w-2xl text-sm font-medium text-zinc-800">
+              Your invite is a draft: the link doesn&apos;t work for guests until you send it. Sending it the first
+              time makes it live.
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Link href={sendHref}>
+                <Button className="min-h-11 rounded-full">
+                  <Send className="size-4" />
+                  Send invite →
+                </Button>
+              </Link>
+              <Link href={guestsHref}>
+                <Button variant="outline" className="min-h-11 rounded-full bg-white">
+                  <UserPlus className="size-4" />
+                  Add guests
+                </Button>
+              </Link>
+            </div>
+          </section>
+        ) : (
+          /* Pinned at the top: the two things a host comes back to do. */
+          <div className="grid grid-cols-2 gap-2">
+            <Link href={sendHref} className="min-w-0">
+              <Button className="min-h-12 w-full rounded-full bg-[#25D366] px-3 font-bold text-white hover:bg-[#1ebe5a]">
+                <MessageCircle className="size-4 shrink-0" />
+                Share again
+              </Button>
+            </Link>
+            <Link href={guestsHref} className="min-w-0">
+              <Button variant="outline" className="min-h-12 w-full rounded-full bg-white px-3 font-bold">
+                <UserPlus className="size-4 shrink-0" />
+                Add guests
               </Button>
             </Link>
           </div>
         )}
 
-        <Panel
-          title="Invitation card"
-          icon={Palette}
-          hue="violet"
-          description="The picture you send on WhatsApp, and the preview people see when the link is shared. The invitation page itself keeps its own layout."
-          actions={
-            <>
-              <Link href={`/dashboard/events/${eventId}/design${hasOwnCard ? "?own=1" : ""}`}>
-                <Button size="sm" className="min-h-11 rounded-full">
-                  <Palette className="size-4" />
-                  {hasCard ? "Edit the card" : "Design the card"}
-                </Button>
-              </Link>
-              {!hasOwnCard ? (
-                <Link href={`/dashboard/events/${eventId}/design?own=1`}>
-                  <Button size="sm" variant="outline" className="min-h-11 rounded-full">
-                    <ImagePlus className="size-4" />
-                    Upload your own card
-                  </Button>
-                </Link>
-              ) : null}
-            </>
-          }
-        >
-          <p className="text-sm text-zinc-500">
-            {hasCard
-              ? event.cardStale
-                ? "Saved, but out of date."
-                : hasOwnCard
-                  ? "Your own uploaded card, saved and up to date."
-                  : "Saved and up to date."
-              : "No card saved yet — optional. Design one, or upload a card you already have."}
+        {/* The numbers, counted from the same rows the chips filter. */}
+        <Panel title="Replies" icon={Users} hue="emerald">
+          <StatBubbles
+            items={[
+              { label: "coming", value: counts.coming, hue: RSVP_HUE.attending },
+              { label: "maybe", value: counts.maybe, hue: RSVP_HUE.maybe },
+              { label: "can't", value: counts.cant, hue: RSVP_HUE.declined },
+              { label: "no reply", value: counts.noReply, hue: RSVP_HUE.pending },
+            ]}
+          />
+          <p className="mt-3 text-sm font-semibold text-zinc-900">
+            {counts.headcount} {counts.headcount === 1 ? "person" : "people"} coming
+            {counts.headcount !== counts.coming ? " incl. plus-ones" : ""}
+            {event.capacity ? ` of ${event.capacity}` : ""}
+          </p>
+          <p className="mt-1 text-xs font-medium text-zinc-600">
+            {analytics.views.total} view{analytics.views.total === 1 ? "" : "s"} ({analytics.views.uniqueVisitors} unique)
+            {" · "}
+            {Math.round(analytics.responseRate * 100)}% replied
+            {counts.waitlisted > 0 ? ` · ${counts.waitlisted} on the waitlist` : ""}
           </p>
         </Panel>
 
-        <Panel
-          title="Cover image"
-          icon={ImagePlus}
-          hue="rose"
-          actions={
-            <>
-              <input
-                ref={coverRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/avif"
-                className="hidden"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  setUploading(true);
-                  setError(null);
-                  try {
-                    await uploadCoverImage(eventId, file);
-                    await load();
-                  } catch {
-                    setError("Couldn't upload that image.");
-                  } finally {
-                    setUploading(false);
-                    e.target.value = "";
-                  }
-                }}
-              />
-              <Button
-                variant="outline"
-                size="sm"
-                className="min-h-11 rounded-full"
-                disabled={uploading}
-                onClick={() => coverRef.current?.click()}
-              >
-                {uploading ? <Loader2 className="size-4 animate-spin" /> : null}
-                {event.coverImageKey ? "Replace" : "Upload"}
-              </Button>
-            </>
-          }
-        >
-          <div className="space-y-3">
-            {event.coverImageKey ? (
-              <div className="overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50">
-                {coverUrl ? (
-                  /* Presigned R2 URL on a per-request host — next/image would need
-                     every one of them in remotePatterns, and optimising a preview
-                     the host looks at once buys nothing. */
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={coverUrl} alt="Event cover" className="h-40 w-full object-cover sm:h-48" />
-                ) : (
-                  <div className="flex h-40 items-center justify-center sm:h-48">
-                    <Loader2 className="size-5 animate-spin text-zinc-400" />
-                  </div>
-                )}
-              </div>
-            ) : null}
-            <p className="text-sm text-zinc-500">
-              {event.coverImageKey
-                ? "Replacing it deletes the old one."
-                : "Optional — until you add one, the design's own artwork fills the top of the invitation. JPEG, PNG, WebP or AVIF, up to 10MB."}
+        {/* Saved but never emailed: guests from the Guests step, or anyone a
+            send could not reach. Nothing is emailed until this is pressed. */}
+        {published && uninvited.length > 0 ? (
+          <div className={cn(STICKER, "p-4")}>
+            <p className="text-sm font-bold text-zinc-900">
+              {uninvited.length} guest{uninvited.length === 1 ? " hasn't" : "s haven't"} been emailed the invite
             </p>
+            <p className="mt-1 text-xs text-zinc-600">
+              Only guests with an email address who haven&apos;t had it yet. There&apos;s a daily limit; anything over
+              it goes out later today.
+            </p>
+            <Button className="mt-3 min-h-11 rounded-full" disabled={inviting} onClick={onSendInvitations}>
+              {inviting ? <Loader2 className="size-4 animate-spin" /> : <Mail className="size-4" />}
+              Email {uninvited.length} guest{uninvited.length === 1 ? "" : "s"}
+            </Button>
           </div>
-        </Panel>
+        ) : null}
 
-        {/* Renders nothing while the API has video invites off for this account
-            (and for a co-host: the API 404s). */}
-        <VideoInviteCard
-          eventId={eventId}
-          title={event.title}
-          rsvpUrl={published ? invitationUrl : undefined}
-          defaults={{
-            headline: event.title,
-            when: `${formatEventDate(event.startsAt, event.timezone)} · ${formatEventTime(event.startsAt, event.timezone)}`,
-            where: event.locationName ?? "",
-          }}
-        />
-
-        {/* Printed cards: owner only, website only (hidden in the Android app),
-            and nothing at all while the API has printing off (PRINT_US). */}
-        <PrintOrderCard event={event as EventSummary & Record<string, unknown>} isOwner={isOwner} />
-      </div>
-
-      {/* ---------------- Guests (invite, list + replies, waitlist) ---------------- */}
-      <div hidden={!show("guests")} className="space-y-4">
-        <Panel title="Invite guests" icon={UserPlus} hue="emerald">
-          {/* Guests cannot be added to a draft. Adding guests only ever mailed
-              them if the event was already published, so the natural order —
-              create, paste the list, publish — once produced a live event with
-              a full guest list and not one invitation sent. Removing the entry
-              box while the event is a draft makes that impossible; the panel
-              stays, saying what unlocks it. */}
-          {!published ? (
-            <div className="space-y-3">
-              <p className="text-sm text-zinc-600">
-                Add your guests and send it from the invite steps. Nobody is contacted until you
-                press Send.
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Link href={stepHref("guests", eventId)}>
-                  <Button variant="outline" className="min-h-11 rounded-full">
-                    <UserPlus className="size-4" />
-                    Add guests
-                  </Button>
-                </Link>
-                <Link href={stepHref("send", eventId)}>
-                  <Button className="min-h-11 rounded-full">
-                    <Send className="size-4" />
-                    Send invite
-                  </Button>
-                </Link>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {/* One textarea rather than a repeating row form: hosts arrive
-                  with a list already written down somewhere. */}
-              <Textarea
-                rows={4}
-                value={bulkGuests}
-                onChange={(e) => setBulkGuests(e.target.value)}
-                placeholder={
-                  "One guest per line — name first, then a comma, then their email:\nMeera Iyer, meera@example.com\nSanjay Rao, sanjay@example.com\nName alone works too (no email is sent):\nAsha Patel"
-                }
-              />
-              <p className="text-xs text-zinc-500">
-                Name, then a comma, then the email — one guest per line. Guests with an email
-                address are sent their invitation as soon as you add them.
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Button className="rounded-full" disabled={addingGuests || !bulkGuests.trim()} onClick={onAddGuests}>
-                  {addingGuests ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
-                  Add guests
-                </Button>
-                {/* Deliberately no "email the ones who haven't replied" button:
-                    a guest gets exactly one invitation, and the API enforces it. */}
-              </div>
-
-              {/* Free guest cap reached (PAID_UPGRADES; renders nothing when off). */}
-              {guestCapHit ? (
-                <UpgradeCard
-                  title="This event has reached the free guest list"
-                  body={(info) =>
-                    `Free events hold up to ${info?.freeGuestCap ?? 25} guests. Everyone already on the list stays; upgrade this event to add more, or upgrade every event for a year.`
-                  }
-                  offers={[
-                    { kind: "event_upgrade", text: "Upgrade this event" },
-                    { kind: "yearly", text: "All events for a year" },
-                  ]}
-                  eventId={eventId}
-                  returnPath={`/dashboard/events/${eventId}?tab=guests`}
-                  canBuy={isOwner}
-                />
-              ) : null}
-
-              {/* A non-zero count here means a send did not land (the day's
-                  mail allowance, the gateway, a rejected address): a standing
-                  statement of who is still waiting, and a way to try again. */}
-              {uninvited.length > 0 ? (
-                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
-                  <p className="text-sm font-medium text-amber-900">
-                    {uninvited.length} guest{uninvited.length === 1 ? "" : "s"} still waiting for an
-                    invitation
-                  </p>
-                  <p className="mt-1 text-xs text-amber-900/70">
-                    Their invitation didn&apos;t go out. There&apos;s a daily limit on how much mail
-                    can be sent — if you&apos;ve just added a lot of guests, try again tomorrow.
-                  </p>
-                  <Button className="mt-3" disabled={inviting} onClick={onSendInvitations}>
-                    {inviting ? <Loader2 className="size-4 animate-spin" /> : <Mail className="size-4" />}
-                    Send {uninvited.length === 1 ? "the invitation" : `${uninvited.length} invitations`}
-                  </Button>
-                </div>
-              ) : null}
-
-              {/* Named, not counted: a host shown who they were can re-send to
-                  exactly those. */}
-              {failedGuests.length > 0 ? (
-                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
-                  <p className="text-sm font-medium text-amber-900">
-                    {failedGuests.length} invitation{failedGuests.length === 1 ? "" : "s"} didn&apos;t
-                    go out
-                  </p>
-                  <ul className="mt-2 max-h-40 space-y-0.5 overflow-y-auto text-sm text-amber-900/80">
-                    {failedGuests.map((g) => (
-                      <li key={g.id} className="break-words">
-                        {g.name} <span className="text-amber-900/60">· {g.email}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <p className="mt-2 text-xs text-amber-900/70">
-                    There&apos;s a daily limit on how much mail can go out. If you&apos;ve just sent a
-                    lot, try these again tomorrow.
-                  </p>
-                  <Button variant="outline" className="mt-3" disabled={retrying} onClick={onRetryFailed}>
-                    {retrying ? <Loader2 className="size-4 animate-spin" /> : <Mail className="size-4" />}
-                    Try these again
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-          )}
-        </Panel>
-
-        {published ? (
-          <>
-            <GuestImport
-              eventId={eventId}
-              existing={guests}
-              onGuestCap={() => setGuestCapHit(true)}
-              onImported={(msg) => {
-                setAddResult(msg);
-                void load();
-              }}
-            />
-            <ExtraPanel
-              title="Share it yourself"
-              icon={Send} hue={EXTRA_HUE.share}
-              description="Send the link from your own WhatsApp, mail or messages."
-            >
-              <p className="mb-4 text-sm text-zinc-500">
-                The invitation comes from you, not from us. Nothing is sent automatically, and there&apos;s no
-                sending limit.
-              </p>
-              <ShareButtons
-                url={invitationUrl}
-                cardImageKey={(event as EventSummary & { cardImageKey?: string | null }).cardImageKey ?? null}
-                animatedEventId={hasAnimatedCard ? event.id : null}
-                subject={event.title}
-                message={buildInviteMessage({ title: event.title, whenLabel, url: invitationUrl })}
-              />
-            </ExtraPanel>
-            {/* Only for a published event — a QR pointing at a draft would scan to a 404. */}
-            <EventQrCode url={invitationUrl} slug={event.slug} />
-            {event.allowPublicRsvp === false ? (
-              <p className="rounded-xl border border-zinc-200 bg-amber-100 px-3 py-2 text-sm text-amber-900">
-                This event is invitation-only, so scanning the QR code shows the invitation but
-                can&apos;t be used to reply. Turn on &ldquo;anyone with the link can RSVP&rdquo;, or share
-                each guest&apos;s personal link instead.
-              </p>
-            ) : null}
-          </>
+        {/* Named, not counted: a host shown who they were can re-send to exactly those. */}
+        {failedGuests.length > 0 ? (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+            <p className="text-sm font-medium text-amber-900">
+              {failedGuests.length} invitation{failedGuests.length === 1 ? "" : "s"} didn&apos;t go out
+            </p>
+            <ul className="mt-2 max-h-40 space-y-0.5 overflow-y-auto text-sm text-amber-900/80">
+              {failedGuests.map((g) => (
+                <li key={g.id} className="break-words">
+                  {g.name} <span className="text-amber-900/60">· {g.email}</span>
+                </li>
+              ))}
+            </ul>
+            <Button variant="outline" className="mt-3 min-h-11" disabled={retrying} onClick={onRetryFailed}>
+              {retrying ? <Loader2 className="size-4 animate-spin" /> : <Mail className="size-4" />}
+              Try these again
+            </Button>
+          </div>
         ) : null}
 
         <WaitlistPanel
@@ -1018,14 +692,61 @@ export default function EventDetailPage() {
           onChanged={() => void load()}
         />
 
+        {/* A nudge from the host's own WhatsApp, one guest at a time (each
+            with their own link). Never a bulk send: one tap per guest. */}
+        {nudge.length > 0 ? (
+          <section className={cn(STICKER, "p-4")}>
+            <Button
+              variant="outline"
+              aria-expanded={showNudge}
+              onClick={() => setShowNudge((v) => !v)}
+              className="min-h-11 w-full justify-start rounded-full bg-white text-left whitespace-normal"
+            >
+              <MessageCircle className="size-4 shrink-0 text-[#1ebe5a]" />
+              Nudge {nudge.length === 1 ? "the 1 guest" : `everyone (${nudge.length})`} who hasn&apos;t replied on WhatsApp
+            </Button>
+            {showNudge ? (
+              <>
+                <p className="mt-3 text-xs text-zinc-600">
+                  Tap each name: WhatsApp opens with a short reminder and their own RSVP link. Guests without a phone
+                  number open WhatsApp so you can pick the contact.
+                </p>
+                <ul className="mt-2 divide-y divide-zinc-100">
+                  {nudge.map((g) => (
+                    <li key={g.id} className="flex min-w-0 items-center gap-3 py-2">
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium text-zinc-900">{g.name}</span>
+                        {g.phone ? <span className="block truncate text-xs text-zinc-600">{g.phone}</span> : null}
+                      </span>
+                      <a
+                        href={whatsappUrl(
+                          buildNudgeMessage({ title: event.title, url: guestLink(g), guestName: g.name.split(" ")[0] }),
+                          g.phone,
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={whatsappNumber(g.phone) ? `WhatsApp ${g.phone}` : "Opens WhatsApp: pick the contact"}
+                        className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-[#25D366] px-4 text-sm font-semibold text-white hover:bg-[#1ebe5a]"
+                      >
+                        <MessageCircle className="size-4" />
+                        Nudge
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+          </section>
+        ) : null}
+
         <Panel
-          title="Guest list"
+          title="Guests"
           icon={Users}
           hue="sky"
           description={
             newResponses > 0
               ? `${newResponses} new ${newResponses === 1 ? "reply" : "replies"} since you last looked, marked with a dot.`
-              : "Each guest has a personal link, so their reply arrives already attributed to them."
+              : "Latest replies first. Each guest has a personal link, so their reply arrives as them."
           }
           actions={
             <Button
@@ -1039,45 +760,51 @@ export default function EventDetailPage() {
             </Button>
           }
         >
-          <div className="mb-5">
-            <StatBubbles
-              items={[
-                { label: "going", value: analytics.rsvp.headcount, hue: RSVP_HUE.attending },
-                { label: "maybe", value: analytics.rsvp.maybe, hue: RSVP_HUE.maybe },
-                { label: "can't come", value: analytics.rsvp.declined, hue: RSVP_HUE.declined },
-                { label: "awaiting", value: analytics.rsvp.pending, hue: RSVP_HUE.pending },
-              ]}
-            />
-            {analytics.rsvp.attending !== analytics.rsvp.headcount ? (
-              <p className="mt-2 text-xs font-medium text-zinc-600">
-                {analytics.rsvp.headcount} going counts plus-ones ({analytics.rsvp.attending} replied yes).
-              </p>
-            ) : null}
-          </div>
-          <div className="mb-4">
+          <div className="mb-3">
             <Segmented
-              label="Filter guests"
+              label="Filter guests by answer"
               hue="sky"
               value={rsvpFilter}
               onChange={setRsvpFilter}
               options={[
                 { value: "all", label: "All", count: guests.length },
-                { value: "attending", label: "Going", count: countOf("attending"), hue: RSVP_HUE.attending },
-                { value: "maybe", label: "Maybe", count: countOf("maybe"), hue: RSVP_HUE.maybe },
-                { value: "declined", label: "Can't come", count: countOf("declined"), hue: RSVP_HUE.declined },
-                { value: "pending", label: "Awaiting", count: countOf("pending"), hue: RSVP_HUE.pending },
-                ...(waitlisted > 0
-                  ? [{ value: "waitlisted" as const, label: "Waitlist", count: waitlisted, hue: RSVP_HUE.waitlisted }]
+                { value: "attending", label: "Coming", count: counts.coming, hue: RSVP_HUE.attending },
+                { value: "maybe", label: "Maybe", count: counts.maybe, hue: RSVP_HUE.maybe },
+                { value: "declined", label: "Can't", count: counts.cant, hue: RSVP_HUE.declined },
+                { value: "pending", label: "No reply", count: counts.noReply, hue: RSVP_HUE.pending },
+                ...(counts.waitlisted > 0
+                  ? [{ value: "waitlisted" as const, label: "Waitlist", count: counts.waitlisted, hue: RSVP_HUE.waitlisted }]
                   : []),
               ]}
             />
           </div>
+          {guests.length > 0 ? (
+            <div className="relative mb-4">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-400" aria-hidden />
+              <Input
+                type="search"
+                aria-label="Search guests"
+                placeholder="Search by name, email or phone"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="min-h-11 pl-9"
+              />
+            </div>
+          ) : null}
           {guests.length === 0 ? (
-            <p className="py-6 text-center text-sm text-zinc-500">
-              No guests yet. Share the invitation link, or add guests to send personal invites.
-            </p>
+            <div className="py-6 text-center">
+              <p className="text-sm text-zinc-500">
+                No guests yet. Share one link in a group chat, or add guests to send each their own link.
+              </p>
+              <Link href={guestsHref}>
+                <Button variant="outline" className="mt-3 min-h-11 rounded-full">
+                  <UserPlus className="size-4" />
+                  Add guests
+                </Button>
+              </Link>
+            </div>
           ) : filteredGuests.length === 0 ? (
-            <p className="py-6 text-center text-sm text-zinc-500">Nobody here yet.</p>
+            <p className="py-6 text-center text-sm text-zinc-500">Nobody here.</p>
           ) : (
             <>
               {/* Phones and tablets: one card per guest instead of a sideways-scrolling table. */}
@@ -1182,141 +909,302 @@ export default function EventDetailPage() {
         </Panel>
       </div>
 
-      {/* ---------------- Extras (optional, all collapsed) ---------------- */}
-      <div hidden={!show("extras")} className="space-y-6">
-        <p className="text-sm font-medium text-zinc-800">Optional. Each one is off until you turn it on; tap a row to set it up.</p>
+      {/* ---------------- Invite (card, details, share, video, print) ---------------- */}
+      <div hidden={!show("invite")} className="space-y-4">
+        {/* The card image is flattened once and never re-rendered, so an edit to
+            the title, date or place leaves it showing the old ones. Amber
+            rather than red: nothing is broken, but it is wrong. */}
+        {event.cardStale && (
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+            <TriangleAlert className="size-4 shrink-0 text-amber-700" />
+            <p className="min-w-0 flex-1 text-sm text-amber-900">
+              Your saved card is out of date: this event has changed since it was made. Link previews and anything
+              already shared still show the old details.
+            </p>
+            <Link href={`/dashboard/events/${eventId}/design${hasOwnCard ? "?own=1" : ""}`}>
+              <Button size="sm" variant="outline" className="min-h-11">
+                <Palette className="size-4" />
+                Update the card
+              </Button>
+            </Link>
+          </div>
+        )}
 
-        <ExtrasGroup title="On the RSVP form">
-          <QuestionsEditor
-            key={`q-${questions.length}`}
-            eventId={eventId}
-            initial={questions}
-            onSaved={(q) => setEvent((e) => (e ? { ...e, rsvpQuestions: q } : e))}
-          />
-          <PotluckEditor
-            eventId={eventId}
-            enabled={event.potluckEnabled ?? false}
-            onToggled={(on) => setEvent((e) => (e ? { ...e, potluckEnabled: on } : e))}
-          />
-          <DatePollEditor eventId={eventId} timezone={event.timezone} onPicked={() => void load()} />
-          <MailingAddressToggle
-            eventId={eventId}
-            enabled={event.askMailingAddress ?? false}
-            onToggled={(on) => setEvent((e) => (e ? { ...e, askMailingAddress: on } : e))}
-          />
-        </ExtrasGroup>
-
-        <ExtrasGroup title="Gifts and links">
-          <ExtrasSettings
-            key={`links-${event.id}`}
-            only={["links", "chipIn"]}
-            event={event}
-            onSaved={(e) => setEvent((prev) => (prev ? { ...prev, ...e } : e))}
-          />
-          {/* Mounted only when the API says cash gifts are on for this account
-              (owner only); the card itself also renders nothing on the API's 404. */}
-          {giftsOn ? (
-            <>
-              <CashGiftsCard eventId={eventId} />
-              <p className="px-1 text-xs font-medium text-zinc-800">
-                Payout status and Stripe tax forms are also under{" "}
-                <Link href="/dashboard/account" className="underline">
-                  Account
-                </Link>
-                .
-              </p>
-            </>
-          ) : null}
-        </ExtrasGroup>
-
-        <ExtrasGroup title={ended ? "After the day" : "Photos (for after the day)"}>
-          <AlbumManager
-            eventId={eventId}
-            slug={event.slug}
-            onChanged={(patch) => setEvent((e) => (e ? { ...e, ...patch } : e))}
-          />
-          <PhotoAlbumCard
-            eventId={eventId}
-            albumUrl={event.photoAlbumUrl ?? null}
-            recipientCounts={{
-              all: guests.filter((g) => g.email).length,
-              attending: guests.filter((g) => g.email && g.rsvpStatus === "attending").length,
-            }}
-          />
-        </ExtrasGroup>
-      </div>
-
-      {/* ---------------- Settings ---------------- */}
-      <div hidden={!show("settings")} className="space-y-4">
         <Panel
-          title="Event details"
+          title="Your card"
+          icon={Palette}
+          hue="violet"
+          description="The picture (or animated video) you send on WhatsApp, and the preview people see when the link is shared."
+        >
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+            {hasCard ? (
+              <div className="mx-auto w-full max-w-[16rem] shrink-0 overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 sm:mx-0">
+                {cardUrl ? (
+                  /* Presigned R2 URL on a per-request host: next/image would need
+                     every one in remotePatterns. */
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={cardUrl} alt="Your invitation card" className="h-auto w-full" />
+                ) : (
+                  <div className="flex aspect-[4/5] items-center justify-center">
+                    <Loader2 className="size-5 animate-spin text-zinc-400" />
+                  </div>
+                )}
+              </div>
+            ) : null}
+            <div className="min-w-0 space-y-3">
+              <p className="text-sm text-zinc-600">
+                {hasCard
+                  ? event.cardStale
+                    ? "Saved, but out of date."
+                    : hasOwnCard
+                      ? "Your own uploaded card, saved and up to date."
+                      : hasAnimatedCard
+                        ? "Animated: it goes out as a short video."
+                        : "Saved and up to date."
+                  : "No card saved yet. Pick a design, or upload a card you already have."}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Link href={`/dashboard/events/${eventId}/design${hasOwnCard ? "?own=1" : ""}`}>
+                  <Button className="min-h-11 rounded-full">
+                    <Palette className="size-4" />
+                    {hasCard ? "Edit card" : "Design the card"}
+                  </Button>
+                </Link>
+                {!hasOwnCard ? (
+                  <Link href={`/dashboard/events/${eventId}/design?own=1`}>
+                    <Button variant="outline" className="min-h-11 rounded-full">
+                      <ImagePlus className="size-4" />
+                      Upload my own
+                    </Button>
+                  </Link>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        </Panel>
+
+        <Panel
+          title="Details"
           icon={Pencil}
           hue="teal"
-          description="Title, date and time, place, RSVP options (plus-ones, capacity, deadline, dietary notes) and the guestbook. The card and its design are on the Invitation tab."
           actions={
             <Link href={`/dashboard/events/${eventId}/edit`}>
-              <Button size="sm" className="min-h-11 rounded-full">
+              <Button size="sm" variant="outline" className="min-h-11 rounded-full">
                 <Pencil className="size-4" />
                 Edit details
               </Button>
             </Link>
           }
         >
-          <dl className="grid gap-3 text-sm sm:grid-cols-3">
-            <div>
+          <dl className="grid gap-3 text-sm sm:grid-cols-2">
+            <div className="min-w-0">
+              <dt className="text-zinc-500">When</dt>
+              <dd className="mt-0.5 font-medium break-words text-zinc-900">{whenLabel}</dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-zinc-500">Where</dt>
+              <dd className="mt-0.5 font-medium break-words text-zinc-900">{event.locationName || "Not set"}</dd>
+            </div>
+            <div className="min-w-0">
               <dt className="text-zinc-500">Who can reply</dt>
               <dd className="mt-0.5 font-medium text-zinc-900">
                 {event.allowPublicRsvp === false ? "Invited guests only" : "Anyone with the link"}
               </dd>
             </div>
-            <div>
+            <div className="min-w-0">
               <dt className="text-zinc-500">Capacity</dt>
               <dd className="mt-0.5 font-medium text-zinc-900">{event.capacity ?? "No limit"}</dd>
-            </div>
-            <div>
-              <dt className="text-zinc-500">Status</dt>
-              <dd className="mt-0.5">{statusPill}</dd>
             </div>
           </dl>
         </Panel>
 
-        <ExtrasSettings
-          key={`settings-${event.id}`}
-          only={["reminders", "waitlist"]}
-          event={event}
-          onSaved={(e) => setEvent((prev) => (prev ? { ...prev, ...e } : e))}
+        <Panel title="Share" icon={Send} hue="sky">
+          {published ? (
+            <div className="space-y-4">
+              <ShareButtons
+                url={invitationUrl}
+                cardImageKey={cardKey}
+                animatedEventId={hasAnimatedCard ? event.id : null}
+                subject={event.title}
+                message={buildInviteMessage({ title: event.title, whenLabel, url: invitationUrl })}
+              />
+              {/* Only for a published event: a QR pointing at a draft would scan to a 404. */}
+              <EventQrCode url={invitationUrl} slug={event.slug} />
+              {event.allowPublicRsvp === false ? (
+                <p className="rounded-xl border border-zinc-200 bg-amber-100 px-3 py-2 text-sm text-amber-900">
+                  This event is invitation-only, so scanning the QR code shows the invitation but can&apos;t be used to
+                  reply. Turn on &ldquo;anyone with the link can RSVP&rdquo; in Edit details, or share each guest&apos;s
+                  personal link instead.
+                </p>
+              ) : null}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-sm text-zinc-600">Not sent yet. Sending it the first time makes the link work.</p>
+              <Link href={sendHref}>
+                <Button className="min-h-11 rounded-full">
+                  <Send className="size-4" />
+                  Send invite →
+                </Button>
+              </Link>
+            </div>
+          )}
+        </Panel>
+
+        {/* Video invite renders nothing while the API has it off for this
+            account (and for a co-host: the API 404s). Printed cards: owner
+            only, US, website only (nothing in the Android app), and nothing
+            while the API has printing off (PRINT_US). */}
+        <section className="space-y-2">
+          <h2 className={cn(STICKER_CHIP, "ml-1 bg-white text-zinc-900")}>More ways to invite</h2>
+          <VideoInviteCard
+            eventId={eventId}
+            title={event.title}
+            rsvpUrl={published ? invitationUrl : undefined}
+            defaults={{
+              headline: event.title,
+              when: `${formatEventDate(event.startsAt, event.timezone)} · ${formatEventTime(event.startsAt, event.timezone)}`,
+              where: event.locationName ?? "",
+            }}
+          />
+          <PrintOrderCard event={event as EventSummary & Record<string, unknown>} isOwner={isOwner} />
+          <ExtraPanel
+            title="Cover photo"
+            icon={ImagePlus}
+            hue="rose"
+            description="The picture at the top of the invitation page."
+            status={event.coverImageKey ? "On" : "Off"}
+            on={Boolean(event.coverImageKey)}
+          >
+            <input
+              ref={coverRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/avif"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                setUploading(true);
+                setError(null);
+                try {
+                  await uploadCoverImage(eventId, file);
+                  await load();
+                } catch {
+                  setError("Couldn't upload that image.");
+                } finally {
+                  setUploading(false);
+                  e.target.value = "";
+                }
+              }}
+            />
+            <div className="space-y-3">
+              {event.coverImageKey ? (
+                <div className="overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50">
+                  {coverUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={coverUrl} alt="Event cover" className="h-40 w-full object-cover sm:h-48" />
+                  ) : (
+                    <div className="flex h-40 items-center justify-center sm:h-48">
+                      <Loader2 className="size-5 animate-spin text-zinc-400" />
+                    </div>
+                  )}
+                </div>
+              ) : null}
+              <p className="text-sm text-zinc-500">
+                {event.coverImageKey
+                  ? "Replacing it deletes the old one."
+                  : "Optional: until you add one, the design's own artwork fills the top of the invitation. JPEG, PNG, WebP or AVIF, up to 10MB."}
+              </p>
+              <Button
+                variant="outline"
+                className="min-h-11 rounded-full"
+                disabled={uploading}
+                onClick={() => coverRef.current?.click()}
+              >
+                {uploading ? <Loader2 className="size-4 animate-spin" /> : <ImagePlus className="size-4" />}
+                {event.coverImageKey ? "Replace" : "Upload"}
+              </Button>
+            </div>
+          </ExtraPanel>
+        </section>
+      </div>
+
+      {/* ---------------- Extras: one list ---------------- */}
+      <div hidden={!show("extras")} className="space-y-3">
+        <p className="text-sm font-medium text-zinc-800">
+          Optional. Each row says what it does and whether it&apos;s on; tap one to set it up.
+        </p>
+        {settingsRow("plusOnes")}
+        <QuestionsEditor
+          key={`q-${questions.length}`}
+          eventId={eventId}
+          initial={questions}
+          onSaved={(q) => setEvent((e) => (e ? { ...e, rsvpQuestions: q } : e))}
+        />
+        <PotluckEditor
+          eventId={eventId}
+          enabled={event.potluckEnabled ?? false}
+          onToggled={(on) => setEvent((e) => (e ? { ...e, potluckEnabled: on } : e))}
+        />
+        <DatePollEditor eventId={eventId} timezone={event.timezone} onPicked={() => void load()} />
+        {settingsRow("waitlist")}
+        {settingsRow("reminders")}
+        <AlbumManager
+          eventId={eventId}
+          slug={event.slug}
+          onChanged={(patch) => setEvent((e) => (e ? { ...e, ...patch } : e))}
+        />
+        <PhotoAlbumCard
+          eventId={eventId}
+          albumUrl={event.photoAlbumUrl ?? null}
+          recipientCounts={{
+            all: guests.filter((g) => g.email).length,
+            attending: guests.filter((g) => g.email && g.rsvpStatus === "attending").length,
+          }}
+        />
+        {settingsRow("links")}
+        {/* Owner only: a co-host can't manage co-hosts (the API refuses too). */}
+        {isOwner ? <CohostsPanel eventId={eventId} isOwner={isOwner} /> : null}
+        {settingsRow("chipIn")}
+        {/* Mounted only when the API says cash gifts are on for this account
+            (owner only); the card itself also renders nothing on the API's 404. */}
+        {giftsOn ? (
+          <>
+            <CashGiftsCard eventId={eventId} />
+            <p className="px-1 text-xs font-medium text-zinc-800">
+              Payout status and Stripe tax forms are also under{" "}
+              <Link href="/dashboard/account" className="underline">
+                Account
+              </Link>
+              .
+            </p>
+          </>
+        ) : null}
+        <MailingAddressToggle
+          eventId={eventId}
+          enabled={event.askMailingAddress ?? false}
+          onToggled={(on) => setEvent((e) => (e ? { ...e, askMailingAddress: on } : e))}
         />
 
-        <PandaVideoPanel eventId={eventId} />
-
-        <CohostsPanel eventId={eventId} isOwner={isOwner} />
-
-        {/* Last and visually set apart, so it is never the thing a host
-            reaches for by accident. Owner only: a co-host can't delete. */}
+        {/* Last and set apart, so it is never the thing a host reaches for by
+            accident. Owner only: a co-host can't delete. */}
         {isOwner ? (
-          <Panel title="Delete this event" tone="danger">
-            <p className="mb-4 max-w-prose text-sm text-zinc-600">
-              Removes the invitation, its guest list and every RSVP. Anyone holding the link — or a
-              printed QR code — will find nothing there.
-            </p>
-            <DeleteEventButton
-              eventId={eventId}
-              title={event.title}
-              size="default"
-              onDeleted={() => router.replace("/dashboard")}
-            />
-          </Panel>
+          <div className="pt-6">
+            <Panel title="Delete this event" tone="danger">
+              <p className="mb-4 max-w-prose text-sm text-zinc-600">
+                Removes the invitation, its guest list and every RSVP. Anyone holding the link, or a printed QR code,
+                will find nothing there.
+              </p>
+              <DeleteEventButton
+                eventId={eventId}
+                title={event.title}
+                size="default"
+                onDeleted={() => router.replace("/dashboard")}
+              />
+            </Panel>
+          </div>
         ) : null}
       </div>
     </div>
-  );
-}
-
-function ExtrasGroup({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="space-y-2">
-      <h2 className={cn(STICKER_CHIP, "ml-1 bg-white text-zinc-900")}>{title}</h2>
-      {children}
-    </section>
   );
 }

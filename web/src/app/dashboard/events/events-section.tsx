@@ -234,7 +234,7 @@ export function EventCard({ ev, now, onDeleted }: { ev: EventSummary; now: numbe
           </Button>
         </Link>
         {canPrint ? (
-          <Link href={`/dashboard/events/${ev.id}?tab=invitation#print`} aria-label={`Print and mail ${ev.title}`}>
+          <Link href={`/dashboard/events/${ev.id}?tab=invite#print`} aria-label={`Print and mail ${ev.title}`}>
             <Button variant="outline" size="sm" className="min-h-11 rounded-full border border-zinc-200 font-semibold">
               <Printer className="size-4" />
               Print
