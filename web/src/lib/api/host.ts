@@ -271,7 +271,8 @@ export type Template = {
 // design, so two people editing different knobs don't overwrite each other.
 export type ThemeOverrides = {
   palette?: Partial<Template["theme"]["palette"]>;
-  fonts?: Partial<Template["theme"]["fonts"]>;
+  /** headingScale / bodyScale: the designer's text sizes, 0.7–1.5; absent = 100%. */
+  fonts?: Partial<Template["theme"]["fonts"]> & { headingScale?: number; bodyScale?: number };
   layout?: string;
   art?: string;
   card?: Partial<Omit<CardDesign, "photo">> & { photo?: Partial<CardDesign["photo"]> };

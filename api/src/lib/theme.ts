@@ -211,11 +211,29 @@ export const paletteSchema = z.object({
   accentText: hexColor,
 });
 
+// Heading / body text size on the card, as a multiple of the design's own
+// size (the designer's "Heading size" / "Body size", 70%-150%). Clamped rather
+// than rejected: a stale client or a hand-edited request sending 2 should get
+// the biggest size, not a 400 that loses the rest of the host's design. The
+// renderer (web/src/lib/card/render.ts) clamps to the same range again.
+export const FONT_SCALE_MIN = 0.7;
+export const FONT_SCALE_MAX = 1.5;
+export function clampFontScale(v: number): number {
+  return Math.min(FONT_SCALE_MAX, Math.max(FONT_SCALE_MIN, Math.round(v * 100) / 100));
+}
+const fontScaleSchema = z.number().finite().transform(clampFontScale);
+
+const fontScalesShape = {
+  headingScale: fontScaleSchema.optional(),
+  bodyScale: fontScaleSchema.optional(),
+};
+
 export const themeSchema = z.object({
   palette: paletteSchema,
   fonts: z.object({
     heading: z.enum(FONT_CHOICES),
     body: z.enum(FONT_CHOICES),
+    ...fontScalesShape,
   }),
   layout: z.enum(LAYOUTS),
   // Optional so every template written before artwork existed still parses —
@@ -250,7 +268,8 @@ export type OwnCard = z.infer<typeof ownCardSchema>;
 export const themeOverridesSchema = z
   .object({
     palette: paletteSchema.partial(),
-    fonts: z.object({ heading: z.enum(FONT_CHOICES), body: z.enum(FONT_CHOICES) }).partial(),
+    // headingScale / bodyScale: absent = the design's own sizes (100%).
+    fonts: z.object({ heading: z.enum(FONT_CHOICES), body: z.enum(FONT_CHOICES), ...fontScalesShape }).partial(),
     layout: z.enum(LAYOUTS),
     art: z.enum(COVER_ART),
     card: cardSchema.partial().extend({ photo: cardPhotoSchema.partial().optional() }),

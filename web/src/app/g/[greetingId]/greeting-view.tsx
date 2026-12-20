@@ -75,6 +75,8 @@ export function GreetingView({
   const fonts: CardFonts = {
     heading: themeOverrides?.fonts?.heading ?? templateTheme?.fonts.heading ?? "playfair",
     body: themeOverrides?.fonts?.body ?? templateTheme?.fonts.body ?? "inter",
+    headingScale: themeOverrides?.fonts?.headingScale,
+    bodyScale: themeOverrides?.fonts?.bodyScale,
   };
   // Cover-fit like the dashboard preview: the photo fills the chosen shape,
   // positioned by the host's saved drag offsets (themeOverrides.card.photo).

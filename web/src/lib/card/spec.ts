@@ -289,3 +289,37 @@ export function nearestCardRatio(width: number, height: number): CardRatio {
   }
   return best;
 }
+
+// ---------------------------------------------------------------------------
+// Text size: the designer's "Heading size" / "Body size" (2026-12-19).
+//
+// A multiple of the design's own type size, stored as
+// themeOverrides.fonts.headingScale / bodyScale. Absent = 1, i.e. the card
+// draws exactly as it did before the control existed. The API clamps to the
+// same range (api/src/lib/theme.ts clampFontScale); the renderer clamps again
+// so a hand-edited row can never blow the layout up.
+// ---------------------------------------------------------------------------
+
+export const FONT_SCALE_MIN = 0.7;
+export const FONT_SCALE_MAX = 1.5;
+export const FONT_SCALE_STEP = 0.05;
+
+/** Any stored value to a usable scale: missing or junk = 1, else 0.7–1.5 to the hundredth. */
+export function clampFontScale(v: unknown): number {
+  if (typeof v !== "number" || !Number.isFinite(v)) return 1;
+  return Math.min(FONT_SCALE_MAX, Math.max(FONT_SCALE_MIN, Math.round(v * 100) / 100));
+}
+
+/**
+ * The scale fields to store: only the ones that differ from 100%, so a host
+ * who never touched the control (or reset it) saves exactly what they did
+ * before it existed.
+ */
+export function fontScaleOverrides(fonts: {
+  headingScale?: number;
+  bodyScale?: number;
+}): { headingScale?: number; bodyScale?: number } {
+  const h = clampFontScale(fonts.headingScale);
+  const b = clampFontScale(fonts.bodyScale);
+  return { ...(h !== 1 ? { headingScale: h } : {}), ...(b !== 1 ? { bodyScale: b } : {}) };
+}
