@@ -1074,7 +1074,7 @@ export async function printRoutes(app: FastifyInstance) {
       if (!event) return;
       const raw = req.body as z.infer<typeof checkoutBody> | z.infer<typeof mixedCheckoutBody>;
       if (raw.mode === "mixed") {
-        const back = `${env.WEB_ORIGIN}/dashboard/events/${eventId}?tab=invitation`;
+        const back = `${env.WEB_ORIGIN}/dashboard/events/${eventId}?tab=invite`;
         return mixedCheckout(req, reply, raw, {
           source: "event",
           eventId,
@@ -1162,7 +1162,7 @@ export async function printRoutes(app: FastifyInstance) {
         return reply.code(500).send({ error: "artwork_failed" });
       }
 
-      const back = `${env.WEB_ORIGIN}/dashboard/events/${eventId}?tab=invitation`;
+      const back = `${env.WEB_ORIGIN}/dashboard/events/${eventId}?tab=invite`;
       const done = await insertOrderAndCheckout(
         {
           orderId,

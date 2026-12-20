@@ -1,19 +1,32 @@
-// The event page's tabs (2026-11-28 calm redesign: eight tabs became five).
+// The event page's tabs. 2026-11-28: eight tabs became five; 2026-12-20
+// (simple flow R4): five became three, Replies / Invite / Extras.
 // Pure so the old-link mapping is tested: links in emails, bookmarks, Stripe
 // return URLs and the design page's back link may still carry an old ?tab=.
 
-export type EventTab = "overview" | "invitation" | "guests" | "extras" | "settings";
+export type EventTab = "replies" | "invite" | "extras";
 
-export const EVENT_TABS: EventTab[] = ["overview", "invitation", "guests", "extras", "settings"];
+export const EVENT_TABS: EventTab[] = ["replies", "invite", "extras"];
 
-/** Pre-redesign ?tab= values and where their content lives now. */
+/** Older ?tab= values (both redesigns) and where their content lives now. */
 export const LEGACY_TABS: Record<string, EventTab> = {
-  design: "invitation",
-  rsvps: "guests",
+  // The five-tab page (2026-11-28 to 2026-12-20).
+  overview: "replies",
+  guests: "replies",
+  invitation: "invite",
+  settings: "extras",
+  // The eight-tab page.
+  design: "invite",
+  rsvps: "replies",
   plan: "extras",
   after: "extras",
   gifts: "extras",
 };
+
+/** The tab a URL names (and the default, Replies, which carries no ?tab=). */
+export function eventTabHref(eventId: string, tab: EventTab = "replies", hash = ""): string {
+  const q = tab === "replies" ? "" : `?tab=${tab}`;
+  return `/dashboard/events/${eventId}${q}${hash}`;
+}
 
 /**
  * Which tab to open. Stripe sends the host back with ?gifts=… (Connect
@@ -27,6 +40,6 @@ export function resolveEventTab(params: { get(name: string): string | null } | n
     if (Object.prototype.hasOwnProperty.call(LEGACY_TABS, t)) return LEGACY_TABS[t];
   }
   if (params?.get("gifts")) return "extras";
-  if (params?.get("video")) return "invitation";
-  return "overview";
+  if (params?.get("video")) return "invite";
+  return "replies";
 }

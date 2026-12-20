@@ -371,7 +371,7 @@ export function printOrderLinks(
       audience: "contacts",
     };
   }
-  return { orderUrl: `${origin}/dashboard/events/${order.eventId}?tab=invitation#print`, audience: "guests" };
+  return { orderUrl: `${origin}/dashboard/events/${order.eventId}?tab=invite#print`, audience: "guests" };
 }
 
 /** The default back of a holiday card: the greeting's words and who it's from. */

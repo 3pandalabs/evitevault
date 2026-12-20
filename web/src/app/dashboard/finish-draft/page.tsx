@@ -39,7 +39,7 @@ import { STICKER } from "../palette";
 async function replayDraft(kind: TryKind): Promise<string> {
   clearPendingTry();
   if (kind === "quick") {
-    // Quick share saves nothing; its screen restores the draft itself.
+    // Quick greeting saves nothing; its screen restores the draft itself.
     return "/dashboard/quick";
   }
   if (kind === "invite") return replayInvite();

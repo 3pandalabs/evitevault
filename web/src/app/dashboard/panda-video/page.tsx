@@ -355,7 +355,7 @@ function PandaVideoMaker() {
   return (
     <div>
       <PageHeader
-        eyebrow="Video"
+        eyebrow="Cards & greetings"
         title="Video greeting"
         description="Pick an occasion and your wishes are already written — tap Make my video and share it on WhatsApp. Change any words you like."
       />
@@ -598,7 +598,7 @@ function PandaVideoMaker() {
         {/* Result */}
         <aside className="lg:sticky lg:top-24 lg:self-start">
           <section className={cn(STICKER, "p-4")}>
-            <h2 className="text-sm font-bold text-zinc-900">Your video</h2>
+            <h2 className="text-sm font-bold text-zinc-900">Your video greeting</h2>
             {resultUrl ? (
               <div className="mt-3">
                 <div className="relative overflow-hidden rounded-2xl">
@@ -644,7 +644,7 @@ function PandaVideoMaker() {
 
           {saved && saved.length ? (
             <section className={cn(STICKER, "mt-4 p-4")}>
-              <h2 className="text-sm font-bold text-zinc-900">Your videos</h2>
+              <h2 className="text-sm font-bold text-zinc-900">Your video greetings</h2>
               <p className="mt-1 text-xs text-zinc-500">Every video you make is saved here with its watch link.</p>
               <ul className="mt-3 space-y-2">
                 {saved.map((v) =>

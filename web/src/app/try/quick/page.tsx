@@ -3,7 +3,7 @@
 import { QuickShare } from "../../dashboard/quick/quick-share";
 import { SignedOutOnly, TryHeader, useSignUpGate } from "../try-shell";
 
-// Quick share, signed out: the same screen as /dashboard/quick with a
+// Quick greeting (route /try/quick), signed out: the same screen as /dashboard/quick with a
 // watermarked card; Share, Download and "Make the video" open the sign-up
 // modal, and the choices come back on /dashboard/quick after sign-up.
 export default function TryQuickPage() {

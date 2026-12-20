@@ -75,7 +75,7 @@ export default function EditGreetingPage() {
         initialRecipients={recipients}
         initialPhotoUrl={photoUrl}
         print={canPrint ? { href: `/dashboard/greetings/${greetingId}/print` } : undefined}
-        submitLabel="Save changes"
+        submitLabel="Save"
         cancelHref="/dashboard/greetings"
         failureMessage="Couldn't save the greeting. Check the fields and try again."
         onSubmit={async (input) => {

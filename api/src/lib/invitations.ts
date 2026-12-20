@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { guests, type Event, type Guest } from "../db/schema.js";
 import { buildInvitationEmail } from "./emails/invitation.js";
@@ -73,4 +73,17 @@ export async function markDelivered(
       .where(and(eq(guests.eventId, eventId), inArray(guests.id, deliveredIds)));
   }
   return deliveredIds;
+}
+
+// Marks the guests a HOST send included as queued (guests.invite_queued_at,
+// migration 0033), so the pending-invitations job may finish them if today's
+// allowance runs out. Called by the two host send paths only; adding guests
+// without sending (a draft, or the Guests step) never queues anyone.
+export async function queueInvitations(eventId: string, recipients: Guest[]): Promise<void> {
+  const ids = recipients.filter((r) => r.email && !r.inviteQueuedAt).map((r) => r.id);
+  if (ids.length === 0) return;
+  await db
+    .update(guests)
+    .set({ inviteQueuedAt: new Date() })
+    .where(and(eq(guests.eventId, eventId), inArray(guests.id, ids), isNull(guests.inviteQueuedAt)));
 }

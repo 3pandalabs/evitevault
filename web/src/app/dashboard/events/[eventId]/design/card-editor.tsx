@@ -122,7 +122,7 @@ export function CardEditor({
    *  flattened card image is rendered with the real invitation link. */
   autoSave?: boolean;
   /** The primary button's words; the /new Card step says "Next: add guests"
-   *  (it still saves the card, then onSaved moves on). Default "Save card". */
+   *  (it still saves the card, then onSaved moves on). Default "Save". */
   primaryLabel?: string;
   /** The tab to open on; default: "Upload my own" when the event's card is
    *  the host's own, else Designs. */
@@ -513,7 +513,7 @@ export function CardEditor({
           className={cn("min-h-11 w-full rounded-full font-bold sm:w-auto", HUES.violet.solid)}
         >
           {busy === "save" ? <Loader2 className="animate-spin" /> : <Save />}
-          {primaryLabel ?? (signedOut ? "Save & send: sign up free" : "Save card")}
+          {primaryLabel ?? (signedOut ? "Save & send: sign up free" : "Save")}
         </Button>
         {animatedChoice ? (
           <Button type="button" variant="outline" className="min-h-11" onClick={downloadVideo} disabled={busy !== null}>

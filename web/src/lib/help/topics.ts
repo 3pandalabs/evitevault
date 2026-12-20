@@ -5,7 +5,7 @@ import type { HelpTopic } from "@/lib/help/match";
 
 const DASH = { label: "My events", href: "/dashboard" };
 const NEWEVENT = { label: "Create an invitation", href: "/new/details" };
-const GREETINGS = { label: "Greeting cards", href: "/dashboard/greetings" };
+const CARDS = { label: "Cards & greetings", href: "/dashboard/cards" };
 
 export const TOPICS: HelpTopic[] = [
   {
@@ -25,7 +25,7 @@ export const TOPICS: HelpTopic[] = [
   {
     id: "guests",
     q: "How do I add guests?",
-    a: "Open your event's Guests tab and add people by email, or paste a list — a Google Contacts export works too. Invitations go out from there, within the day's sending allowance.",
+    a: "Open your event and tap Add guests on the Replies tab: paste names, phones or emails, or import a list (a Google Contacts export works too). Nobody is contacted until you press Send: share on WhatsApp, or Email N guests, within the day's sending allowance.",
     keys: ["add guest", "invite guest", "guest list", "import contacts", "paste list", "upload guests", "add people", "csv"],
     links: [DASH],
   },
@@ -45,23 +45,23 @@ export const TOPICS: HelpTopic[] = [
   {
     id: "share",
     q: "How do I share the invitation?",
-    a: "Publish the invitation and you get one link. Share it however you like — WhatsApp, text, email — and anyone with the link can view it and RSVP.",
+    a: "Send the invitation and you get one link. Share it however you like — WhatsApp, text, email — and anyone with the link can view it and RSVP.",
     keys: ["share link", "share invitation", "send invite", "invitation link", "whatsapp link", "send link", "copy link"],
     links: [DASH],
   },
   {
     id: "video",
-    q: "Can I make a video invitation?",
-    a: "Yes — a short vertical video invite for your event, with your wording read out over a festive scene. Open your event and look for Video invite. Some versions are a small paid add-on.",
+    q: "Can I make a video invite?",
+    a: "Yes — a video invite is a short vertical video for your event, with your wording read out over a festive scene. Open your event, go to the Invite tab and tap Video invite. Some versions are a small paid add-on. For wishes with no event (a birthday or festival), make a video greeting from Cards & greetings instead.",
     keys: ["video invite", "video invitation", "animated invite", "make video", "moving invite", "video"],
     links: [DASH],
   },
   {
     id: "greetings",
     q: "What are greeting cards?",
-    a: "A greeting card is a standalone animated card with your message — a birthday, thank-you or festival card — that you can download, share or email. Make one from Greeting cards; it's separate from an event invitation.",
-    keys: ["greeting card", "greeting", "card", "ecard", "wish card", "animated card", "festival card"],
-    links: [GREETINGS],
+    a: "A greeting card is a standalone animated card with your message — a birthday, thank-you or festival card — that you can download, share or email. Make one from Cards & greetings in the top bar; it's separate from an event invitation. In a hurry? Quick greeting there gives you a ready card for WhatsApp in one tap, and Video greeting reads your wishes aloud.",
+    keys: ["greeting card", "greeting", "card", "ecard", "wish card", "animated card", "festival card", "quick greeting", "video greeting", "quick share"],
+    links: [CARDS],
   },
   {
     id: "gifts",

@@ -6,9 +6,11 @@ import { db } from "../db/index.js";
 import { guests, rsvpLog } from "../db/schema.js";
 import {
   markDelivered,
+  queueInvitations,
   recipientsByAddress,
   sendInvitations,
 } from "../lib/invitations.js";
+import { mayContactGuests } from "../lib/guestContact.js";
 import { mailerConfigured } from "../lib/mailer.js";
 import { loadManagedEvent } from "../lib/eventAccess.js";
 import { eventGuestCap } from "../lib/upgrades/access.js";
@@ -177,12 +179,16 @@ export async function guestRoutes(app: FastifyInstance) {
       // worse than not emailing at all — and unlike the link, an email can't be
       // taken back once it's out.
       //
-      // Adding to a DRAFT therefore sends nothing, which used to mean nobody
-      // was ever invited: the usual order is create, paste the guest list,
-      // then publish, and publishing sent nothing either. Publishing now picks
-      // up whoever this skipped — see the publish route.
-      const mailed =
-        sendInvites && event.status === "published"
+      // Adding to a DRAFT therefore sends nothing. The new-invite flow (R3)
+      // builds the list on the draft and the Send step publishes, then calls
+      // send-invitations when the host presses "Email N guests".
+      //
+      // R3: the Guests step posts sendInvites: false on a live event too (only
+      // the Send step sends). Guests saved without a send are NOT queued, so
+      // the pending job leaves them alone (lib/guestContact.ts).
+      const sending = sendInvites && mayContactGuests(event);
+      if (sending) await queueInvitations(eventId, inserted);
+      const mailed = sending
           ? await sendInvitations(event, inserted, (m) => req.log.info({ eventId }, m))
           : {
               delivered: 0,
@@ -250,7 +256,9 @@ export async function guestRoutes(app: FastifyInstance) {
       const event = await loadManagedEvent(eventId, req.userId!, reply);
       if (!event) return;
 
-      if (event.status !== "published") {
+      // A draft's guests are never contacted (lib/guestContact.ts). The Send
+      // step publishes first, then calls this.
+      if (!mayContactGuests(event)) {
         return reply.code(409).send({ error: "event_not_published" });
       }
 
@@ -278,6 +286,9 @@ export async function guestRoutes(app: FastifyInstance) {
         .from(guests)
         .where(and(...conditions));
 
+      // Queued before the send: whatever today's allowance can't cover, the
+      // pending-invitations job finishes later (it only takes queued guests).
+      await queueInvitations(eventId, recipients);
       const result = await sendInvitations(event, recipients, (m) =>
         req.log.info({ eventId }, m),
       );
@@ -295,6 +306,9 @@ export async function guestRoutes(app: FastifyInstance) {
         // error path.
         failedGuests,
         testNotSent: result.testSuppressed,
+        // Today's allowance ran out: the rest are queued and the pending job
+        // sends them once it resets ("M will go out later today").
+        quotaExhausted: result.quotaExhausted,
         emailConfigured: mailerConfigured(),
       };
     },
