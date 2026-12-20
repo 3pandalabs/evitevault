@@ -1,7 +1,7 @@
 import { env } from "../../env.js";
 import { adminStanding } from "../testMode/index.js";
 import { freeOnlyUser } from "../market/access.js";
-import { featureMode, priceCents, videoInvitesVisibleTo } from "./policy.js";
+import { featureMode, videoInvitesVisibleTo } from "./policy.js";
 
 /**
  * Whether this signed-in account sees and can use video invites, computed on
@@ -12,9 +12,9 @@ import { featureMode, priceCents, videoInvitesVisibleTo } from "./policy.js";
 export async function videoInvitesVisible(userId: string): Promise<boolean> {
   const mode = featureMode(env.VIDEO_INVITES);
   if (mode === "off") return false;
-  // Free-only market (India): visible only while a free tier exists; the
-  // routes hide and refuse every paid tier (videoInviteFreeOnly).
-  if ((await freeOnlyUser(userId)) && !freeTierExists()) return false;
+  // Free-only market (India): Simple is always free for them (routes
+  // hostPriceCents, free edge-tts voice); the routes hide and refuse every
+  // paid tier (videoInviteFreeOnly).
   if (mode === "on") return true;
   return videoInvitesVisibleTo(mode, await adminStanding(userId));
 }
@@ -22,9 +22,4 @@ export async function videoInvitesVisible(userId: string): Promise<boolean> {
 /** Whether this host may only use free tiers (free-only market). */
 export async function videoInviteFreeOnly(userId: string): Promise<boolean> {
   return freeOnlyUser(userId);
-}
-
-/** Whether any tier is priced at 0 (only Simple can be: Pro is never free). */
-export function freeTierExists(): boolean {
-  return priceCents("simple", env.VIDEO_INVITE_PRICE_SIMPLE_CENTS) === 0;
 }

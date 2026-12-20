@@ -1026,6 +1026,20 @@ const TEMPLATES: SeedTemplate[] = [
   { key: "charcoal-sketch", name: "Charcoal Sketch", description: "Moody dark all-rounder — anything.", category: "general", sortOrder: 916, theme: { palette: { bg: "#1d1d1f", surface: "#29292c", text: "#f2f1ec", muted: "#9b9b96", accent: "#e0b34c", accentText: "#1d1d1f" }, fonts: { heading: "playfair", body: "inter" }, layout: "minimal", art: "single-stem" } },
   { key: "rainbow-neutral", name: "Rainbow Neutral", description: "Soft universal rainbow — all-purpose.", category: "general", sortOrder: 918, theme: { palette: { bg: "#fbf9f6", surface: "#ffffff", text: "#33302b", muted: "#a89f93", accent: "#7c6bb0", accentText: "#ffffff" }, fonts: { heading: "inter", body: "inter" }, layout: "minimal", art: "confetti-arcs" } },
 
+  // India set (2026-12-19): the occasions an Indian host plans most that had
+  // no design of their own. Existing art only (lib/coverArt.tsx), no new
+  // images; sortOrder slots into each occasion's band.
+  { key: "haldi-sunshine", name: "Haldi", description: "Turmeric yellow and marigold — the haldi morning.", category: "wedding", animated: true, sortOrder: 172, theme: { palette: { bg: "#fff8d6", surface: "#ffffff", text: "#4a3500", muted: "#9c8136", accent: "#d99a00", accentText: "#3a2a00" }, fonts: { heading: "cormorant", body: "dm-sans" }, layout: "classic", art: "marigold" } },
+  { key: "roka-rose", name: "Roka & Engagement", description: "Rose and gold rings — roka, sagai and engagements.", category: "wedding", animated: true, sortOrder: 174, theme: { palette: { bg: "#fdf0f3", surface: "#ffffff", text: "#4a1626", muted: "#a8667a", accent: "#b8325a", accentText: "#ffffff" }, fonts: { heading: "playfair", body: "lora" }, layout: "classic", art: "rings" } },
+  { key: "mundan-blessing", name: "Mundan", description: "Saffron and diya light — mundan ceremonies.", category: "baby", sortOrder: 242, theme: { palette: { bg: "#fff7ec", surface: "#ffffff", text: "#4a2a12", muted: "#a07a55", accent: "#c2561a", accentText: "#ffffff" }, fonts: { heading: "cormorant", body: "lora" }, layout: "classic", art: "diya-marigold" } },
+  { key: "annaprashan-day", name: "Annaprashan", description: "Leaf green and turmeric — the first rice ceremony.", category: "baby", animated: true, sortOrder: 244, theme: { palette: { bg: "#f6f9ee", surface: "#ffffff", text: "#2f3d1a", muted: "#8a9a68", accent: "#a8641a", accentText: "#ffffff" }, fonts: { heading: "cormorant", body: "dm-sans" }, layout: "classic", art: "petals" } },
+  { key: "garba-night", name: "Garba Night", description: "Purple night and marigold orange — garba and dandiya.", category: "festival", animated: true, sortOrder: 440, theme: { palette: { bg: "#2b0a3d", surface: "#3e1456", text: "#fff4e0", muted: "#d3a9e6", accent: "#ff9f1c", accentText: "#2b0a3d" }, fonts: { heading: "space-grotesk", body: "dm-sans" }, layout: "poster", art: "mandala" } },
+  { key: "lohri-bonfire", name: "Lohri", description: "Bonfire orange on a winter night — Lohri.", category: "festival", animated: true, sortOrder: 442, theme: { palette: { bg: "#1f1208", surface: "#2e1b0d", text: "#fff1dc", muted: "#c49a74", accent: "#ff7a1a", accentText: "#1f1208" }, fonts: { heading: "playfair", body: "dm-sans" }, layout: "poster", art: "diyas" } },
+  { key: "pongal-harvest", name: "Pongal", description: "Harvest sun and sugarcane gold — Pongal and Sankranti.", category: "festival", sortOrder: 444, theme: { palette: { bg: "#fff8e6", surface: "#ffffff", text: "#3d2a0a", muted: "#a8884a", accent: "#c2410c", accentText: "#ffffff" }, fonts: { heading: "cormorant", body: "lora" }, layout: "classic", art: "sunburst" } },
+  { key: "onam-pookalam", name: "Onam", description: "Kasavu cream and leaf green with a flower carpet — Onam.", category: "festival", animated: true, sortOrder: 446, theme: { palette: { bg: "#fbf7e9", surface: "#ffffff", text: "#23361b", muted: "#7f9468", accent: "#2f6b2a", accentText: "#ffffff" }, fonts: { heading: "cormorant", body: "lora" }, layout: "classic", art: "mandala" } },
+  { key: "eid-crescent", name: "Eid Invitation", description: "Night teal and gold stars — Eid dinners and get-togethers.", category: "festival", animated: true, sortOrder: 448, theme: { palette: { bg: "#0f2a33", surface: "#173b47", text: "#f5efdf", muted: "#8fb0b5", accent: "#d9b45b", accentText: "#0f2a33" }, fonts: { heading: "cormorant", body: "lora" }, layout: "classic", art: "stars" } },
+  { key: "rakhi-thread", name: "Raksha Bandhan", description: "Red thread and marigold — Raksha Bandhan lunches.", category: "festival", sortOrder: 450, theme: { palette: { bg: "#fff3f0", surface: "#ffffff", text: "#4a1b1b", muted: "#a86f66", accent: "#c9302c", accentText: "#ffffff" }, fonts: { heading: "cormorant", body: "dm-sans" }, layout: "classic", art: "marigold" } },
+
   // --- Anything else --------------------------------------------------------
   {
     key: "photo-first",
@@ -1190,6 +1204,18 @@ const CARDS: Record<string, Partial<CardDesign>> = {
   "denim-daisy": { frame: "rounded", eyebrow: "You're invited" },
   "charcoal-sketch": { frame: "rounded", align: "left", eyebrow: "You're invited" },
   "rainbow-neutral": { frame: "rounded", eyebrow: "You're invited" },
+
+  // India set.
+  "haldi-sunshine": { frame: "arch", eyebrow: "Haldi ceremony" },
+  "roka-rose": { frame: "circle", eyebrow: "Roka ceremony" },
+  "mundan-blessing": { frame: "arch", eyebrow: "Mundan ceremony" },
+  "annaprashan-day": { frame: "circle", eyebrow: "Annaprashan" },
+  "garba-night": { frame: "rounded", eyebrow: "Garba & Dandiya night" },
+  "lohri-bonfire": { frame: "circle", eyebrow: "Happy Lohri" },
+  "pongal-harvest": { frame: "arch", eyebrow: "Pongal celebrations" },
+  "onam-pookalam": { frame: "circle", eyebrow: "Onam celebrations" },
+  "eid-crescent": { frame: "arch", eyebrow: "Eid Mubarak" },
+  "rakhi-thread": { frame: "rounded", eyebrow: "Raksha Bandhan" },
 
   "photo-first": { frame: "full", overlay: 0.45 },
 };

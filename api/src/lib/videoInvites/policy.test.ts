@@ -6,6 +6,8 @@ import {
   canTransition,
   cleanScript,
   estimatedSeconds,
+  freeNarratorVoice,
+  hostPriceCents,
   hostView,
   isEnabled,
   isStale,
@@ -156,4 +158,21 @@ test("test-mode checkout is tagged test_mode=1 and a test host's .invalid email 
   assert.equal(f.get("payment_intent_data[metadata][test_mode]"), "1");
   assert.equal(f.get("customer_email"), null);
   assert.equal(f.get("line_items[0][price_data][unit_amount]"), "50");
+});
+
+test("free-only market (India): Simple is free whatever the price, Pro keeps its price", () => {
+  assert.equal(hostPriceCents("simple", 300, true), 0);
+  assert.equal(hostPriceCents("simple", 0, true), 0);
+  assert.equal(hostPriceCents("pro", 500, true), 500);
+  // Everyone else pays the configured price.
+  assert.equal(hostPriceCents("simple", 300, false), 300);
+  assert.equal(hostPriceCents("simple", 0, false), 0);
+  assert.equal(hostPriceCents("pro", 500, false), 500);
+});
+
+test("free narrator voice: Hindi for Devanagari, Indian English otherwise (both free edge-tts)", () => {
+  assert.equal(freeNarratorVoice("आप सादर आमंत्रित हैं"), "hi-IN-SwaraNeural");
+  assert.equal(freeNarratorVoice("Join us for Diwali, आइए!"), "hi-IN-SwaraNeural");
+  assert.equal(freeNarratorVoice("Please join us for the haldi ceremony."), "en-IN-NeerjaNeural");
+  assert.ok(!freeNarratorVoice("anything").includes("Studio"));
 });
