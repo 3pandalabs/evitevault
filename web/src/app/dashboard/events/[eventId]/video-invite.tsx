@@ -6,6 +6,7 @@ import { ApiError } from "@/lib/api/browser";
 import { APP_PAYMENTS_MESSAGE, useInAndroidApp, usePaymentsAllowed } from "@/lib/appPayments";
 import { useMe } from "../../me-context";
 import { cardFileName, rsvpLine, shareFileWithLink } from "@/lib/inviteShare";
+import { sortVideoOccasionsFor } from "@/lib/templateCategories";
 import {
   getVideoInvite,
   startVideoInviteCheckout,
@@ -141,7 +142,9 @@ export function VideoInviteCard({
   const [info, setInfo] = useState<VideoInviteInfo | null>(null);
   const inApp = useInAndroidApp();
   // False in the app (unchanged) and in a free-only market (India): only free tiers.
-  const paymentsOk = usePaymentsAllowed(useMe());
+  const me = useMe();
+  const paymentsOk = usePaymentsAllowed(me);
+  const india = me?.features?.market === "IN";
   const [tierChoice, setTier] = useState<VideoInviteTier>("simple");
   const [occasion, setOccasion] = useState("party");
   const [lines, setLines] = useState<VideoInviteLines>({
@@ -389,7 +392,7 @@ export function VideoInviteCard({
                       onChange={(e) => setOccasion(e.target.value)}
                       className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
                     >
-                      {info.occasions.map((o) => (
+                      {sortVideoOccasionsFor(info.occasions, me?.features?.market).map((o) => (
                         <option key={o.id} value={o.id}>
                           {o.label}
                         </option>
@@ -425,8 +428,10 @@ export function VideoInviteCard({
                       onChange={(e) => setNarration(e.target.value)}
                     />
                     <p className="text-xs text-slate-500">
-                      A narrator reads this over the music. {narration.trim().length}/{info.maxScriptChars} characters
-                      · leave it empty for music only.
+                      {india
+                        ? "A free Indian voice reads this over the music: write in Hindi for a Hindi voice, in English for Indian English."
+                        : "A narrator reads this over the music."}{" "}
+                      {narration.trim().length}/{info.maxScriptChars} characters · leave it empty for music only.
                     </p>
                   </div>
                 </div>

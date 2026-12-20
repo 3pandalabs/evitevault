@@ -42,6 +42,16 @@ describe("video greeting wishes", () => {
     expect(pickIdea("christmas", "winter")?.label).toBe("Happy Holidays");
   });
 
+  it("has ready wishes for the Indian occasions", () => {
+    const ids = (c: string) => wishIdeas(c).map((i) => i.id);
+    for (const id of ["eid-invite", "rakhi-invite", "garba", "lohri", "pongal", "onam"]) expect(ids("festival"), id).toContain(id);
+    for (const id of ["haldi", "roka"]) expect(ids("wedding"), id).toContain(id);
+    for (const id of ["mundan", "annaprashan"]) expect(ids("baby"), id).toContain(id);
+    // The occasion still opens on its usual first wish.
+    expect(pickIdea("wedding")?.id).toBe("wedding-wish");
+    expect(pickIdea("baby")?.id).toBe("baby-wish");
+  });
+
   it("reads Hindi for the Hindi voice, English otherwise", () => {
     const d = pickIdea("festival")!;
     expect(ideaSpeech(d, "hi")).toBe(d.speakHi);

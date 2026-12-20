@@ -801,6 +801,17 @@ Plan: India PRs I1-I6 (Anil, "all yes"). India launches with NOTHING paid.
 - Guest page: `toPublicEvent()` forces `rsvp.askMailingAddress` false and
   `extras.chipIn` empty (`extras.moneyLinks: false`) for an IN owner; the
   RSVP route ignores address fields for them.
+- **I3 (designs, order, free voice):** ten Indian designs in `seed.ts`
+  ("India set": Haldi, Roka & Engagement, Mundan, Annaprashan, Garba Night,
+  Lohri, Pongal, Onam, Eid Invitation, Raksha Bandhan; existing art only) and
+  their wishes in `videoWishes.ts`. For IN, occasion tabs/chips go Indian
+  first and Thanksgiving/Christmas last (`sortCategoriesFor`,
+  `sortVideoOccasionsFor` in `web/src/lib/templateCategories.ts`, tested).
+  Simple video invites are FREE for an IN owner whatever
+  `VIDEO_INVITE_PRICE_SIMPLE_CENTS` says (`hostPriceCents`), still capped at
+  `FREE_SIMPLE_PER_DAY`, and their narration is read by a free edge-tts voice
+  (`narrateFree`: hi-IN-Swara for Devanagari text, else en-IN-Neerja), never
+  Google/fal; no edge-tts = no voice. `voice_provider` = `edge`.
 
 ## Not used here
 
