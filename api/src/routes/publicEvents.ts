@@ -43,6 +43,7 @@ import { resolveTheme } from "../lib/theme.js";
 import { env } from "../env.js";
 import {
   animatedBgSeed,
+  eventIdForKey,
   extForType,
   guestbookImageKey,
   isAllowedImageType,
@@ -122,6 +123,15 @@ async function loadGuestByToken(eventId: string, token: string | undefined): Pro
     .where(and(eq(guests.eventId, eventId), eq(guests.inviteToken, token)))
     .limit(1);
   return g ?? null;
+}
+
+// The host's own uploaded card art, presigned, only when its key sits under
+// this event's prefix (the PATCH already enforces that; checked again because
+// a presigned URL for the wrong object would be a read primitive).
+async function ownCardImageUrl(overrides: unknown, eventId: string): Promise<string | null> {
+  const key = (overrides as { ownCard?: { key?: unknown } | null } | null)?.ownCard?.key;
+  if (typeof key !== "string" || eventIdForKey(key) !== eventId) return null;
+  return presignDownload(key);
 }
 
 async function publicVideoUrl(eventId: string): Promise<string | null> {
@@ -211,6 +221,11 @@ async function toPublicEvent(row: EventWithTemplate, guest: Guest | null) {
     // in web/src/app/e/[slug]/page.tsx about why that is survivable for a
     // crawler and not for anything a guest is expected to keep.
     cardImageUrl: event.cardImageKey ? await presignDownload(event.cardImageKey) : null,
+    // "Upload your own card": the host's artwork as uploaded, shown at its own
+    // aspect ratio at the top of the page in place of the cover. Only set while
+    // the event's card is the host's own (themeOverrides.ownCard); the page
+    // already carries the RSVP buttons, so it shows the art without our strip.
+    ownCardImageUrl: await ownCardImageUrl(event.themeOverrides, event.id),
     // The host's paid video invite (newest ready one), shown at the top of the
     // page. Null while the feature is off, so turning it off hides them all.
     videoInviteUrl: await publicVideoUrl(event.id),

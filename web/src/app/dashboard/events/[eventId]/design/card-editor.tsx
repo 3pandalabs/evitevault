@@ -262,8 +262,12 @@ export function CardEditor({
   }, [design, palette, fonts, content, photoSrc, qrUrl]);
 
   function overridesToSave(): ThemeOverrides {
+    // Saving a designed card makes it the event's card again, so the host's
+    // own uploaded card (if any) is dropped; the API deletes its original.
+    const rest: ThemeOverrides = { ...storedOverrides };
+    delete rest.ownCard;
     return {
-      ...storedOverrides,
+      ...rest,
       art,
       fonts,
       palette: { ...(storedOverrides.palette ?? {}), accent, text: accent },
@@ -401,6 +405,7 @@ export function CardEditor({
                   <ShareButtons
                     compact
                     showEmail={false}
+                    cardImageKey={(event.cardImageKey as string | null | undefined) ?? null}
                     url={qrUrl}
                     subject={event.title}
                     message={buildInviteMessage({

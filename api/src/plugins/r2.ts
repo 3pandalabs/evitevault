@@ -69,6 +69,7 @@ export async function deleteObject(key: string): Promise<void> {
 //
 //   events/<eventId>/cover/<uuid>.<ext>         host-uploaded cover art
 //   events/<eventId>/card/<uuid>.<ext>          flattened invitation cards
+//   events/<eventId>/own-card/<uuid>.<ext>      host's own uploaded card art
 //   events/<eventId>/guestbook/<uuid>.<ext>     guest-uploaded wall photos
 //   templates/<templateKey>/preview.<ext>       shipped template previews
 //
@@ -87,6 +88,13 @@ export function coverImageKey(eventId: string, ext: string): string {
 // swears they changed it.
 export function shareCardKey(eventId: string, ext: string): string {
   return `events/${eventId}/card/${crypto.randomUUID()}.${ext}`;
+}
+
+// The host's own finished card ("Upload your own card"), kept as uploaded so
+// the layout can be changed later without asking for the file again. A fresh
+// uuid per upload, like the card itself.
+export function ownCardKey(eventId: string, ext: string): string {
+  return `events/${eventId}/own-card/${crypto.randomUUID()}.${ext}`;
 }
 
 export function guestbookImageKey(eventId: string, ext: string): string {

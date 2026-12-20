@@ -99,6 +99,7 @@ Mailing address (printed cards, migration 0025): guest rows carry `addressLine1`
 | | Method | Path | Notes |
 |---|---|---|---|
 | H | POST | `/events/:eventId/cover/presign-upload` | Key generated server-side; image content types only, pinned into the signature |
+| H | POST | `/events/:eventId/own-card/presign-upload` | "Upload your own card": the host's artwork as uploaded, key `events/<id>/own-card/<uuid>`; stored on the event via PATCH `themeOverrides.ownCard` (key must be under the same event) |
 | H | POST | `/storage/presign-download` | Authorized by the key's `events/<id>/` prefix |
 | P | POST | `/public/events/:slug/guestbook/presign-upload` | Only when the event allows guest photos |
 

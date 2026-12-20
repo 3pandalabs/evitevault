@@ -407,6 +407,7 @@ export default function EventDetailPage() {
   const giftsOn = me?.features?.cashGifts === true && isOwner;
   const questions = event.rsvpQuestions ?? [];
   const hasCard = Boolean((event as EventSummary & { cardImageKey?: string | null }).cardImageKey);
+  const hasOwnCard = Boolean(((event as EventSummary & { themeOverrides?: { ownCard?: unknown } | null }).themeOverrides?.ownCard));
 
   // Compared against the baseline captured on first load, not the live server
   // value — that gets cleared moments after the page renders, and the
@@ -754,20 +755,32 @@ export default function EventDetailPage() {
           hue="violet"
           description="The picture you send on WhatsApp, and the preview people see when the link is shared. The invitation page itself keeps its own layout."
           actions={
-            <Link href={`/dashboard/events/${eventId}/design`}>
-              <Button size="sm" className="min-h-11 rounded-full">
-                <Palette className="size-4" />
-                {hasCard ? "Edit the card" : "Design the card"}
-              </Button>
-            </Link>
+            <>
+              <Link href={`/dashboard/events/${eventId}/design${hasOwnCard ? "?own=1" : ""}`}>
+                <Button size="sm" className="min-h-11 rounded-full">
+                  <Palette className="size-4" />
+                  {hasCard ? "Edit the card" : "Design the card"}
+                </Button>
+              </Link>
+              {!hasOwnCard ? (
+                <Link href={`/dashboard/events/${eventId}/design?own=1`}>
+                  <Button size="sm" variant="outline" className="min-h-11 rounded-full">
+                    <ImagePlus className="size-4" />
+                    Upload your own card
+                  </Button>
+                </Link>
+              ) : null}
+            </>
           }
         >
           <p className="text-sm text-zinc-500">
             {hasCard
               ? event.cardStale
                 ? "Saved, but out of date."
-                : "Saved and up to date."
-              : "No card saved yet — optional."}
+                : hasOwnCard
+                  ? "Your own uploaded card, saved and up to date."
+                  : "Saved and up to date."
+              : "No card saved yet — optional. Design one, or upload a card you already have."}
           </p>
         </Panel>
 
@@ -840,6 +853,7 @@ export default function EventDetailPage() {
         <VideoInviteCard
           eventId={eventId}
           title={event.title}
+          rsvpUrl={published ? invitationUrl : undefined}
           defaults={{
             headline: event.title,
             when: `${formatEventDate(event.startsAt, event.timezone)} · ${formatEventTime(event.startsAt, event.timezone)}`,
@@ -982,6 +996,7 @@ export default function EventDetailPage() {
               </p>
               <ShareButtons
                 url={invitationUrl}
+                cardImageKey={(event as EventSummary & { cardImageKey?: string | null }).cardImageKey ?? null}
                 subject={event.title}
                 message={buildInviteMessage({ title: event.title, whenLabel, url: invitationUrl })}
               />

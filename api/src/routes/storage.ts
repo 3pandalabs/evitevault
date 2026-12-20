@@ -10,6 +10,7 @@ import {
   greetingIdForKey,
   isAllowedImageType,
   isAnimatedBgKey,
+  ownCardKey,
   presignDownload,
   presignUpload,
   shareCardKey,
@@ -65,6 +66,32 @@ export async function storageRoutes(app: FastifyInstance) {
       }
 
       const key = shareCardKey(eventId, extForType(contentType));
+      return { key, uploadUrl: await presignUpload(key, contentType) };
+    },
+  );
+
+  // "Upload your own card": the host's finished artwork, kept as uploaded so
+  // the layout around it can change later without re-uploading. Same shape and
+  // same checks as the card presign above; the key only becomes the event's
+  // own card when a PATCH stores it in themeOverrides.ownCard.
+  app.post(
+    "/events/:eventId/own-card/presign-upload",
+    {
+      schema: {
+        params: z.object({ eventId: z.string().uuid() }),
+        body: z.object({ contentType: z.string().max(100) }),
+      },
+    },
+    async (req, reply) => {
+      const { eventId } = req.params as { eventId: string };
+      const { contentType } = req.body as { contentType: string };
+      if (!(await loadManagedEvent(eventId, req.userId!, reply))) return;
+
+      if (!isAllowedImageType(contentType)) {
+        return reply.code(400).send({ error: "unsupported_content_type" });
+      }
+
+      const key = ownCardKey(eventId, extForType(contentType));
       return { key, uploadUrl: await presignUpload(key, contentType) };
     },
   );

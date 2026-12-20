@@ -8,6 +8,8 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
 import { getEvent, listTemplates, type EventSummary, type Template } from "@/lib/api/host";
 import { CardEditor } from "./card-editor";
+import { OwnCardEditor } from "./own-card-editor";
+import { cn } from "@/lib/utils";
 
 /**
  * Loads what the designer needs and gets out of the way.
@@ -24,6 +26,12 @@ export default function DesignCardPage() {
   const [event, setEvent] = useState<(EventSummary & Record<string, unknown>) | null>(null);
   const [templates, setTemplates] = useState<Template[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // "design" = the card designer; "own" = Upload your own card. Starts on
+  // "own" when the event's card already is the host's own, or when the link
+  // asked for it (?own=1, from event creation and the Invitation tab). Read
+  // from window rather than useSearchParams to keep this page out of a
+  // Suspense boundary.
+  const [mode, setMode] = useState<"design" | "own" | null>(null);
 
   const load = useCallback(
     () =>
@@ -31,6 +39,12 @@ export default function DesignCardPage() {
         .then(([ev, { templates: rows }]) => {
           setEvent(ev);
           setTemplates(rows);
+          setMode((current) => {
+            if (current) return current;
+            const hasOwn = Boolean((ev.themeOverrides as { ownCard?: unknown } | null)?.ownCard);
+            const asked = new URLSearchParams(window.location.search).get("own") === "1";
+            return hasOwn || asked ? "own" : "design";
+          });
         })
         .catch((err) => {
           if (err instanceof ApiError && err.status === 401) {
@@ -70,13 +84,43 @@ export default function DesignCardPage() {
       <PageHeader
         back={{ href: `/dashboard/events/${eventId}?tab=invitation`, label: event.title }}
         eyebrow="Design"
-        title="Design the card"
-        description="The image you send to WhatsApp, and the preview people see when the invitation link is shared. The invitation page itself keeps its own layout — this is the picture of it."
+        title="Your invitation card"
+        description="The image you send to WhatsApp, and the preview people see when the invitation link is shared. Design one here, or upload a card you already have and we add the QR code and RSVP link."
       />
 
+      <div role="tablist" aria-label="Card type" className="mb-6 flex flex-wrap gap-2">
+        {(
+          [
+            ["design", "Design a card"],
+            ["own", "Upload your own card"],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={mode === key}
+            onClick={() => setMode(key)}
+            className={cn(
+              "min-h-11 rounded-full border px-4 text-sm font-medium transition-colors",
+              mode === key
+                ? "border-zinc-900 bg-zinc-900 text-white"
+                : "border-zinc-200 bg-white text-zinc-700 shadow-sm hover:bg-zinc-50",
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       {/* Re-fetching after a save keeps coverImageKey and themeOverrides in step
-          with what the API actually stored, so a reload can't surprise anyone. */}
-      <CardEditor event={event} templates={templates} onSaved={load} />
+          with what the API actually stored, so a reload can't surprise anyone.
+          Whichever editor saves last decides the event's card. */}
+      {mode === "own" ? (
+        <OwnCardEditor event={event} onSaved={load} />
+      ) : (
+        <CardEditor event={event} templates={templates} onSaved={load} />
+      )}
     </div>
   );
 }

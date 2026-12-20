@@ -2,6 +2,7 @@
 
 import type { CardDesign } from "../card/spec";
 import type { MotionKind } from "../card/motion";
+import type { StoredOwnCard } from "../card/ownCard";
 import { API_URL, ApiError } from "./browser";
 
 // The host dashboard is client-rendered and talks to the API directly from the
@@ -279,6 +280,8 @@ export type ThemeOverrides = {
   /** The card's particle-motion layer; absent = the art's own default (the
    *  public page recomputes it), a value = a host who changed the picker. */
   motion?: MotionKind;
+  /** "Upload your own card": the host's artwork + how we add the RSVP details. null/absent = a designed card. */
+  ownCard?: StoredOwnCard | null;
 };
 
 export type EventInput = {
@@ -594,8 +597,25 @@ export async function uploadCardImage(
   blob: Blob,
   contentType: string,
 ): Promise<string> {
+  const key = await putEventImage(eventId, "card", blob, contentType);
+  await updateEvent(eventId, { cardImageKey: key });
+  return key;
+}
+
+/**
+ * Presigns and PUTs an image under the event's `card` or `own-card` prefix and
+ * returns its key, WITHOUT storing it on the event. "Upload your own card"
+ * stores the original's key and the composite's key in one PATCH, so the
+ * card's freshness fingerprint is computed from the settings it was drawn with.
+ */
+export async function putEventImage(
+  eventId: string,
+  kind: "card" | "own-card",
+  blob: Blob,
+  contentType: string,
+): Promise<string> {
   const { key, uploadUrl } = await hostFetch<{ key: string; uploadUrl: string }>(
-    `/events/${eventId}/card/presign-upload`,
+    `/events/${eventId}/${kind}/presign-upload`,
     { method: "POST", body: JSON.stringify({ contentType }) },
   );
 
@@ -605,8 +625,6 @@ export async function uploadCardImage(
     body: blob,
   });
   if (!put.ok) throw new ApiError(put.status, "upload_failed");
-
-  await updateEvent(eventId, { cardImageKey: key });
   return key;
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
+import { ImageUp, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { listTemplates, type EventInput, type Template } from "@/lib/api/host";
@@ -69,12 +69,15 @@ export function EventForm({
   cancelHref,
   failureMessage,
   onSubmit,
+  offerOwnCard = false,
 }: {
   initial?: Partial<EventFormValues>;
   submitLabel: string;
   cancelHref: string;
   failureMessage: string;
-  onSubmit: (input: EventInput) => Promise<void>;
+  onSubmit: (input: EventInput, extra: { ownCard: boolean }) => Promise<void>;
+  /** Show the "Upload your own card" option (event creation only). */
+  offerOwnCard?: boolean;
 }) {
   const zones = useMemo(() => timeZones(), []);
 
@@ -105,6 +108,11 @@ export function EventForm({
   const [animatedBg, setAnimatedBg] = useState<AnimatedBgChoice | undefined>(initial?.animatedBg);
 
   const selectedTemplate = templates.find((t) => t.id === templateId) ?? null;
+
+  // "Upload your own card" picked at creation: the parent sends the host
+  // straight to the upload step after saving. The template still styles the
+  // invitation page around the card.
+  const [ownCard, setOwnCard] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -160,7 +168,7 @@ export function EventForm({
           ...(art ? { art } : {}),
           ...(animatedBg !== undefined ? { animatedBg } : {}),
         },
-      });
+      }, { ownCard: offerOwnCard && ownCard });
     } catch {
       setError(failureMessage);
     } finally {
@@ -309,6 +317,33 @@ export function EventForm({
           <CardTitle>Design</CardTitle>
         </CardHeader>
         <CardContent className="space-y-6">
+          {offerOwnCard ? (
+            <button
+              type="button"
+              aria-pressed={ownCard}
+              onClick={() => setOwnCard((v) => !v)}
+              className={cn(
+                "flex w-full items-start gap-3 rounded-xl border p-4 text-left transition-colors",
+                ownCard
+                  ? "border-violet-500 bg-violet-50 ring-2 ring-violet-200"
+                  : "border-zinc-200 bg-white hover:bg-zinc-50",
+              )}
+            >
+              <span className="mt-0.5 rounded-lg bg-violet-100 p-2 text-violet-700">
+                <ImageUp className="size-5" aria-hidden />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold text-zinc-900">
+                  Upload your own card {ownCard ? "(selected)" : ""}
+                </span>
+                <span className="mt-0.5 block text-sm text-zinc-600">
+                  Already have a card from Canva, a designer or a printed one? After you save, upload
+                  it and we add the QR code and RSVP link. The design below still styles the
+                  invitation page.
+                </span>
+              </span>
+            </button>
+          ) : null}
           <TemplatePicker
             templates={templates}
             value={templateId}

@@ -227,6 +227,23 @@ export const themeSchema = z.object({
   card: cardSchema.optional(),
 });
 
+export const OWN_CARD_LAYOUTS = ["strip", "badge", "none"] as const;
+export const OWN_CARD_CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right"] as const;
+
+export const ownCardSchema = z.object({
+  // Checked against the event on PATCH (routes/events.ts): only a key under
+  // this event's own prefix is accepted.
+  key: z.string().min(1).max(300),
+  width: z.number().int().min(1).max(20000),
+  height: z.number().int().min(1).max(20000),
+  layout: z.enum(OWN_CARD_LAYOUTS).default("strip"),
+  corner: z.enum(OWN_CARD_CORNERS).default("bottom-right"),
+  showDate: z.boolean().default(true),
+  showTime: z.boolean().default(true),
+  showPlace: z.boolean().default(true),
+});
+export type OwnCard = z.infer<typeof ownCardSchema>;
+
 // Every key optional — an event stores only what it changes from its template.
 // `card` is partial two levels deep: dragging the photo must not have to
 // restate the ratio, the frame and the eyebrow to save one number.
@@ -247,6 +264,13 @@ export const themeOverridesSchema = z
     // own default motion, which the public page recomputes; a stored value is a
     // host who changed the picker, including "none".
     motion: z.enum(MOTION_KINDS),
+    // "Upload your own card" (2026-12-19): the host's finished artwork, kept
+    // as uploaded under events/<id>/own-card/, plus how RsvpVault adds the
+    // RSVP details to it. The composite the browser draws from these is the
+    // ordinary card image (events.card_image_key), so every downstream use
+    // (link preview, share, download) is unchanged. Present = the event's card
+    // is the host's own; the designer's Save drops it again.
+    ownCard: ownCardSchema.nullable(),
   })
   .partial();
 

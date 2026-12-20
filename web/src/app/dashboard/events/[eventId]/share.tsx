@@ -1,8 +1,10 @@
 "use client";
 
-import { Check, Copy, Facebook, Mail, MessageCircle, MessageSquare, Share2 } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { Check, Copy, Download, Facebook, Mail, MessageCircle, MessageSquare, Send, Share2 } from "lucide-react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
+import { presignDownload } from "@/lib/api/host";
+import { cardFileName, shareFileWithLink, withRsvpLink } from "@/lib/inviteShare";
 
 // Sharing happens from the HOST's own apps — their WhatsApp, their mail client,
 // their SMS. Nothing is sent by us.
@@ -81,6 +83,7 @@ export function ShareButtons({
   email,
   compact = false,
   showEmail = true,
+  cardImageKey,
 }: {
   url: string;
   message: string;
@@ -92,6 +95,8 @@ export function ShareButtons({
   // recipient to address it to, it only opens a blank compose window, so a
   // caller with nothing useful to put in the "To" field can drop it entirely.
   showEmail?: boolean;
+  /** The event's saved card image (designed or uploaded). Adds "Share invitation": the card + the clickable link. */
+  cardImageKey?: string | null;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -115,6 +120,10 @@ export function ShareButtons({
   const size = compact ? "sm" : "default";
 
   return (
+    <div className="space-y-3">
+      {cardImageKey ? (
+        <ShareCardButton cardImageKey={cardImageKey} url={url} message={message} subject={subject} size={size} />
+      ) : null}
     <div className="flex flex-wrap items-center gap-2">
       {/* WhatsApp is where most invitations travel, so it is the one solid
           button; the rest stay outline. The link preview (card image, title,
@@ -171,6 +180,125 @@ export function ShareButtons({
           <Share2 className="size-4" />
           More…
         </Button>
+      ) : null}
+    </div>
+    </div>
+  );
+}
+
+/**
+ * "Share invitation": the saved card image as a FILE, with the message and the
+ * clickable RSVP link as text (the link printed on the card can't be tapped).
+ * The card is fetched ahead of the tap, because share sheets refuse a call
+ * whose tap expired while a download was running. Where files can't be shared
+ * (most desktops) it offers the card as a download plus a WhatsApp text share
+ * that carries the link.
+ */
+function ShareCardButton({
+  cardImageKey,
+  url,
+  message,
+  subject,
+  size,
+}: {
+  cardImageKey: string;
+  url: string;
+  message: string;
+  subject: string;
+  size: "sm" | "default";
+}) {
+  const [file, setFile] = useState<File | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [fallback, setFallback] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    presignDownload(cardImageKey)
+      .then(({ url: src }) => fetch(src))
+      .then((res) => {
+        if (!res.ok) throw new Error("card_fetch_failed");
+        return res.blob();
+      })
+      .then((blob) => {
+        if (cancelled) return;
+        const type = blob.type || "image/jpeg";
+        setFile(new File([blob], cardFileName(type), { type }));
+        setLoadFailed(false);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cardImageKey]);
+
+  async function share() {
+    if (!file) return;
+    setNote(null);
+    const result = await shareFileWithLink(navigator, { file, title: subject, message, url });
+    if (result === "shared" || result === "cancelled") {
+      setNote("RSVP link copied. Paste it with the card if your app drops it.");
+    } else if (result === "needs_tap") {
+      setNote("Card ready. Tap Share invitation again.");
+    } else {
+      setFallback(true);
+    }
+  }
+
+  function download() {
+    if (!file) return;
+    const href = URL.createObjectURL(file);
+    const a = document.createElement("a");
+    a.href = href;
+    a.download = file.name;
+    a.click();
+    URL.revokeObjectURL(href);
+  }
+
+  async function copyLink() {
+    await navigator.clipboard.writeText(url).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
+  return (
+    <div className="space-y-2">
+      <Button type="button" size={size} onClick={share} disabled={!file} className="font-semibold">
+        <Send className="size-4" />
+        {file ? "Share invitation" : loadFailed ? "Card unavailable" : "Preparing card…"}
+      </Button>
+      <p className="text-xs text-zinc-500">Sends your card picture with the clickable RSVP link.</p>
+      {note ? (
+        <p role="status" className="text-xs text-emerald-700">
+          {note}
+        </p>
+      ) : null}
+      {fallback ? (
+        <div className="space-y-2 rounded-lg border border-zinc-200 bg-zinc-50 p-3">
+          <p className="text-xs text-zinc-700">
+            This browser can&apos;t attach the card to a message. Download it, then open WhatsApp: the
+            message with the clickable link is ready, just attach the downloaded card.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={download}>
+              <Download className="size-4" />
+              Download card
+            </Button>
+            <a href={whatsappUrl(withRsvpLink(message, url))} target="_blank" rel="noopener noreferrer">
+              <Button type="button" variant="outline" size="sm">
+                <MessageCircle className="size-4" />
+                WhatsApp message
+              </Button>
+            </a>
+            <Button type="button" variant="outline" size="sm" onClick={copyLink}>
+              {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+              {copied ? "Copied" : "Copy link"}
+            </Button>
+          </div>
+        </div>
       ) : null}
     </div>
   );

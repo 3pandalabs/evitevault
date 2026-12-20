@@ -22,13 +22,17 @@ export default function NewEventPage() {
         submitLabel="Save draft"
         cancelHref="/dashboard"
         failureMessage="Couldn't create the event. Check the fields and try again."
-        onSubmit={async (input) => {
+        offerOwnCard
+        onSubmit={async (input, { ownCard }) => {
           try {
             const created = await createEvent(input);
             // Straight to the detail page, which is where cover art, guests
             // and publishing live. The event is a draft until published, so
-            // nothing is public yet.
-            router.push(`/dashboard/events/${created.id}`);
+            // nothing is public yet. A host who picked "Upload your own card"
+            // goes to the upload step first.
+            router.push(
+              ownCard ? `/dashboard/events/${created.id}/design?own=1` : `/dashboard/events/${created.id}`,
+            );
           } catch (err) {
             if (err instanceof ApiError && err.status === 401) {
               router.replace("/login");
