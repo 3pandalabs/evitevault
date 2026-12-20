@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
-import { useInAndroidApp } from "@/lib/appPayments";
+import { usePaymentsAllowed } from "@/lib/appPayments";
 import { cn } from "@/lib/utils";
 import { CREATE_BUTTON, HUES, INK, KIND_HUE, PRESS, PRESS_TILT, STICKER, type Hue } from "./palette";
 import { useMe } from "./me-context";
@@ -109,9 +109,10 @@ export function CreateMenu() {
   const pathname = usePathname() ?? "";
   const me = useMe();
   const printCards = Boolean(me?.features?.printCards);
-  const inApp = useInAndroidApp();
-  const holiday = printCards && !inApp;
-  const businessCards = Boolean(me?.features?.businessCards) && !inApp;
+  // Website only, and never in a free-only market (India).
+  const paymentsOk = usePaymentsAllowed(me);
+  const holiday = printCards && paymentsOk;
+  const businessCards = Boolean(me?.features?.businessCards) && paymentsOk;
   // Remembers the page it was opened on, so moving to another page (a link
   // here, or the browser's back button) closes it without an effect.
   const [openOn, setOpenOn] = useState<string | null>(null);

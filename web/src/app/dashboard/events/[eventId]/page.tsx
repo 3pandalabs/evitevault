@@ -76,6 +76,7 @@ import { ExtrasSettings } from "./extras-settings";
 import { GuestImport } from "./guest-import";
 import { GuestAddress } from "./guest-address";
 import { MailingAddressToggle } from "./mailing-address-toggle";
+import { freeOnlyAccount } from "@/lib/appPayments";
 import { UpgradeCard } from "../../upgrade-card";
 import { PotluckEditor } from "./potluck-editor";
 import { answersSummary, QuestionsEditor } from "./questions-editor";
@@ -405,6 +406,9 @@ export default function EventDetailPage() {
   // or its deletion; the API enforces it, this just doesn't offer them.
   const isOwner = event.myRole !== "cohost";
   const giftsOn = me?.features?.cashGifts === true && isOwner;
+  // India free-only market (/auth/me features.market): hide the US-only money
+  // and mail surfaces. The guest page follows the OWNER's market on the API.
+  const freeOnly = freeOnlyAccount(me);
   const questions = event.rsvpQuestions ?? [];
   const hasCard = Boolean((event as EventSummary & { cardImageKey?: string | null }).cardImageKey);
   const hasOwnCard = Boolean(((event as EventSummary & { themeOverrides?: { ownCard?: unknown } | null }).themeOverrides?.ownCard));
@@ -1207,11 +1211,14 @@ export default function EventDetailPage() {
             onToggled={(on) => setEvent((e) => (e ? { ...e, potluckEnabled: on } : e))}
           />
           <DatePollEditor eventId={eventId} timezone={event.timezone} onPicked={() => void load()} />
-          <MailingAddressToggle
-            eventId={eventId}
-            enabled={event.askMailingAddress ?? false}
-            onToggled={(on) => setEvent((e) => (e ? { ...e, askMailingAddress: on } : e))}
-          />
+          {/* Printed cards are US only: no address ask in a free-only market (India). */}
+          {freeOnly ? null : (
+            <MailingAddressToggle
+              eventId={eventId}
+              enabled={event.askMailingAddress ?? false}
+              onToggled={(on) => setEvent((e) => (e ? { ...e, askMailingAddress: on } : e))}
+            />
+          )}
         </ExtrasGroup>
 
         <ExtrasGroup title="Gifts and links">

@@ -137,6 +137,8 @@ export type PublicExtras = {
   registry: { label: string; url: string }[];
   playlist: { url: string; service: string | null } | null;
   /** The host's own Venmo / Cash App / PayPal links. RsvpVault never handles this money. */
+  /** False when the host's market is free only (India): chipIn is then empty. Optional for an older API. */
+  moneyLinks?: boolean;
   chipIn: { kind: "venmo" | "cashapp" | "paypal"; label: string; handle: string; url: string }[];
   questions: PublicQuestion[];
   approvalRequired: boolean;

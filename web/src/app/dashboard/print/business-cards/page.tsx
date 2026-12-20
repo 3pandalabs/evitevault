@@ -21,7 +21,8 @@ import {
   type BusinessCardQuote,
   type BusinessCardUploadInspection,
 } from "@/lib/api/host";
-import { useInAndroidApp } from "@/lib/appPayments";
+import { useInAndroidApp, usePaymentsAllowed } from "@/lib/appPayments";
+import { useMe } from "../../me-context";
 import {
   BUSINESS_CARD_ERROR_TEXT,
   BLEED_HINT,
@@ -71,6 +72,8 @@ function BusinessCards() {
   const router = useRouter();
   const search = useSearchParams();
   const inApp = useInAndroidApp();
+  // A free-only market (India) sees nothing to buy, not the app message.
+  const paymentsOk = usePaymentsAllowed(useMe());
   const [info, setInfo] = useState<BusinessCardInfo | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -100,6 +103,7 @@ function BusinessCards() {
   );
 
   if (error) return <div>{header}<p className="text-sm text-red-700">{error}</p></div>;
+  if (!inApp && !paymentsOk) return <div>{header}</div>;
   if (inApp) {
     return (
       <div>

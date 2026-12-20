@@ -4,7 +4,7 @@ import { Loader2, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/browser";
-import { APP_PAYMENTS_MESSAGE, useInAndroidApp } from "@/lib/appPayments";
+import { APP_PAYMENTS_MESSAGE, useInAndroidApp, usePaymentsAllowed } from "@/lib/appPayments";
 import { getUpgrades, startUpgradeCheckout, type UpgradeKind, type UpgradesInfo } from "@/lib/api/host";
 import { useMe } from "./me-context";
 import { HUES, STICKER } from "./palette";
@@ -41,12 +41,14 @@ export function UpgradeCard({
   const me = useMe();
   const on = me?.features?.paidUpgrades === true;
   const inApp = useInAndroidApp();
+  // A free-only market (India): nothing, not the app message.
+  const paymentsOk = usePaymentsAllowed(me);
   const [info, setInfo] = useState<UpgradesInfo | null>(null);
   const [busy, setBusy] = useState<UpgradeKind | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!on || inApp) return;
+    if (!on || !paymentsOk) return;
     let alive = true;
     getUpgrades()
       .then((i) => alive && setInfo(i))
@@ -54,9 +56,9 @@ export function UpgradeCard({
     return () => {
       alive = false;
     };
-  }, [on, inApp]);
+  }, [on, paymentsOk]);
 
-  if (!on) return null;
+  if (!on || (!inApp && !paymentsOk)) return null;
 
   if (inApp) {
     return (

@@ -94,3 +94,33 @@ const noSubscribe = () => () => undefined;
 export function useInAndroidApp(): boolean {
   return useSyncExternalStore(noSubscribe, isInAndroidApp, () => false);
 }
+
+// India free-only market (API lib/market, /auth/me `features.payments` and
+// `features.market`). The API is the gate; these only decide what to draw.
+
+/** The slice of /auth/me these helpers read. */
+export type PaymentsMe = { market?: string; features?: { payments?: boolean; market?: string } } | null | undefined;
+
+/**
+ * May a purchase show here? Not inside the Android app (unchanged), and not
+ * when the API says no payments (`features.payments === false`: a free-only
+ * market such as India). Unknown / still loading = allowed: the API still
+ * refuses anything this account can't buy.
+ */
+export function paymentsAllowed(inApp: boolean, me: PaymentsMe): boolean {
+  return !inApp && me?.features?.payments !== false;
+}
+
+/** React hook form of paymentsAllowed. */
+export function usePaymentsAllowed(me: PaymentsMe): boolean {
+  return paymentsAllowed(useInAndroidApp(), me);
+}
+
+/**
+ * Is this account in a free-only market (India)? Hides the free but
+ * US-only money surfaces too: Venmo / Cash App / PayPal chip-in, Quick
+ * share "send money" and the mailing-address ask.
+ */
+export function freeOnlyAccount(me: PaymentsMe): boolean {
+  return (me?.features?.market ?? me?.market) === "IN";
+}

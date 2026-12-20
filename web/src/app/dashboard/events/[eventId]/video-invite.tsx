@@ -3,8 +3,10 @@
 import { Clapperboard, Download, Loader2, Share2, Upload } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
-import { APP_PAYMENTS_MESSAGE, useInAndroidApp } from "@/lib/appPayments";
+import { APP_PAYMENTS_MESSAGE, useInAndroidApp, usePaymentsAllowed } from "@/lib/appPayments";
+import { useMe } from "../../me-context";
 import { cardFileName, rsvpLine, shareFileWithLink } from "@/lib/inviteShare";
+import { sortVideoOccasionsFor } from "@/lib/templateCategories";
 import {
   getVideoInvite,
   startVideoInviteCheckout,
@@ -139,6 +141,10 @@ export function VideoInviteCard({
 }) {
   const [info, setInfo] = useState<VideoInviteInfo | null>(null);
   const inApp = useInAndroidApp();
+  // False in the app (unchanged) and in a free-only market (India): only free tiers.
+  const me = useMe();
+  const paymentsOk = usePaymentsAllowed(me);
+  const india = me?.features?.market === "IN";
   const [tierChoice, setTier] = useState<VideoInviteTier>("simple");
   const [occasion, setOccasion] = useState("party");
   const [lines, setLines] = useState<VideoInviteLines>({
@@ -199,7 +205,8 @@ export function VideoInviteCard({
   const order = info.order;
   const lineMax = info.lineMax ?? DEFAULT_LINE_MAX;
   // In the Android app only free tiers are offered (no payments in the app).
-  const sellable = (t: VideoInviteTier) => !inApp || info.prices[t] === 0;
+  // A free-only market (India) gets the same: free tiers only.
+  const sellable = (t: VideoInviteTier) => paymentsOk || info.prices[t] === 0;
   const shownTiers = (["simple", "pro"] as const).filter(sellable);
   const tier: VideoInviteTier = shownTiers.includes(tierChoice) ? tierChoice : (shownTiers[0] ?? tierChoice);
   const tierOk = (t: VideoInviteTier) => (info.tiers?.[t] ?? info.available) && sellable(t);
@@ -343,7 +350,8 @@ export function VideoInviteCard({
         {!info.available ? (
           <p className="text-sm text-slate-600">Video invites are not available right now. Please check back soon.</p>
         ) : waiting ? null : shownTiers.length === 0 ? (
-          <p className="text-sm text-slate-600">{APP_PAYMENTS_MESSAGE}</p>
+          // India (not the app): no purchase message, just nothing to buy.
+          inApp ? <p className="text-sm text-slate-600">{APP_PAYMENTS_MESSAGE}</p> : null
         ) : (
           <div className="space-y-4">
             <p className="text-sm text-slate-600">Turn your invitation into a short video your guests will love.</p>
@@ -384,7 +392,7 @@ export function VideoInviteCard({
                       onChange={(e) => setOccasion(e.target.value)}
                       className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
                     >
-                      {info.occasions.map((o) => (
+                      {sortVideoOccasionsFor(info.occasions, me?.features?.market).map((o) => (
                         <option key={o.id} value={o.id}>
                           {o.label}
                         </option>
@@ -420,8 +428,10 @@ export function VideoInviteCard({
                       onChange={(e) => setNarration(e.target.value)}
                     />
                     <p className="text-xs text-slate-500">
-                      A narrator reads this over the music. {narration.trim().length}/{info.maxScriptChars} characters
-                      · leave it empty for music only.
+                      {india
+                        ? "A free Indian voice reads this over the music: write in Hindi for a Hindi voice, in English for Indian English."
+                        : "A narrator reads this over the music."}{" "}
+                      {narration.trim().length}/{info.maxScriptChars} characters · leave it empty for music only.
                     </p>
                   </div>
                 </div>

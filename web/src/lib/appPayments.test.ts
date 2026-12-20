@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { detectAndroidApp, isInAndroidApp } from "./appPayments";
+import { detectAndroidApp, freeOnlyAccount, isInAndroidApp, paymentsAllowed } from "./appPayments";
 
 describe("detectAndroidApp", () => {
   it("detects the TWA launch referrer for our package only", () => {
@@ -83,5 +83,30 @@ describe("isInAndroidApp", () => {
     });
     vi.stubGlobal("document", { referrer: "" });
     expect(isInAndroidApp()).toBe(true);
+  });
+});
+
+describe("paymentsAllowed (Android app + India free-only market)", () => {
+  it("is false inside the Android app whatever the account says", () => {
+    expect(paymentsAllowed(true, { features: { payments: true } })).toBe(false);
+    expect(paymentsAllowed(true, undefined)).toBe(false);
+  });
+  it("is false on the website when the API says no payments (India)", () => {
+    expect(paymentsAllowed(false, { features: { payments: false, market: "IN" } })).toBe(false);
+  });
+  it("is true on the website otherwise, including while /auth/me loads", () => {
+    expect(paymentsAllowed(false, { features: { payments: true, market: "US" } })).toBe(true);
+    expect(paymentsAllowed(false, { features: {} })).toBe(true);
+    expect(paymentsAllowed(false, undefined)).toBe(true);
+    expect(paymentsAllowed(false, null)).toBe(true);
+  });
+});
+
+describe("freeOnlyAccount", () => {
+  it("is India only", () => {
+    expect(freeOnlyAccount({ features: { market: "IN" } })).toBe(true);
+    expect(freeOnlyAccount({ market: "IN" })).toBe(true);
+    expect(freeOnlyAccount({ features: { market: "US" } })).toBe(false);
+    expect(freeOnlyAccount(undefined)).toBe(false);
   });
 });
