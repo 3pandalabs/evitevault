@@ -22,7 +22,7 @@ export const CREATE_OPTIONS: {
   art: (p: { className?: string }) => React.ReactNode;
 }[] = [
   {
-    href: "/dashboard/events/new",
+    href: "/new/details",
     title: "Invitation",
     body: "An event with a date, place and RSVPs.",
     icon: CalendarDays,

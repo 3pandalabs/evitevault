@@ -303,6 +303,9 @@ export default async function InvitationPage({ params, searchParams }: PageProps
               timezone={event.timezone}
               giftsAvailable={Boolean(event.gifts)}
               extras={extras}
+              // Guests only: never on a host preview link (and the line
+              // itself hides for anyone signed in, i.e. host and co-hosts).
+              hostingCta={!event.preview}
             />
           </section>
 

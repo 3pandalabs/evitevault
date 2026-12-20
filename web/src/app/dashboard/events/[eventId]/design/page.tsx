@@ -3,12 +3,13 @@
 import { Loader2 } from "lucide-react";
 import { PageHeader } from "../../../ui";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
 import { getEvent, listTemplates, type EventSummary, type Template } from "@/lib/api/host";
 import { CardEditor } from "./card-editor";
 import { OwnCardEditor } from "./own-card-editor";
+import { parseFinishThen, stepHref } from "@/lib/newFlow";
 import { cn } from "@/lib/utils";
 
 /**
@@ -22,6 +23,13 @@ import { cn } from "@/lib/utils";
 export default function DesignCardPage() {
   const { eventId } = useParams<{ eventId: string }>();
   const router = useRouter();
+  // ?finish=1: just created from a signed-out draft (the /new steps). Save
+  // once (it renders the card image with the real link), then hand back to
+  // the step they signed up from (?then=card|guests|send), else the event.
+  const search = useSearchParams();
+  const finishing = search?.get("finish") === "1";
+  const then = parseFinishThen(search?.get("then"));
+  const finishedHref = then ? stepHref(then, eventId) : `/dashboard/events/${eventId}`;
 
   const [event, setEvent] = useState<(EventSummary & Record<string, unknown>) | null>(null);
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -119,7 +127,12 @@ export default function DesignCardPage() {
       {mode === "own" ? (
         <OwnCardEditor event={event} onSaved={load} />
       ) : (
-        <CardEditor event={event} templates={templates} onSaved={load} />
+        <CardEditor
+          event={event}
+          templates={templates}
+          autoSave={finishing}
+          onSaved={finishing ? () => router.replace(finishedHref) : load}
+        />
       )}
     </div>
   );

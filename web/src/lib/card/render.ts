@@ -60,6 +60,14 @@ export type DrawCardOptions = {
   heroArt?: boolean;
   darkInk?: boolean;
   /**
+   * A diagonal "PREVIEW" mark across the whole card, for the signed-out
+   * "try before you sign up" editor (/try). On-screen preview only: an
+   * anonymous visitor never gets an export at all (Download, Share and Send
+   * open the sign-up modal), and signed-in exports never pass this, so they
+   * keep only the small corner brand mark.
+   */
+  watermark?: boolean;
+  /**
    * Draw onto a canvas of this size instead of the design's own ratio — the
    * print sizes (spec.ts PRINT_SIZES). The background, a full-art frieze and
    * a full-bleed photo cover the whole canvas, bleed included; everything
@@ -196,6 +204,40 @@ export function drawCard(
   const lightInk = Boolean(opts?.transparentBg) && !glow;
   drawTextStack(ctx, input, { top, bottom: H - footerH, W, H }, lightInk, glow);
   drawFooter(ctx, input, W, H, lightInk);
+  ctx.restore();
+  if (opts?.watermark) drawPreviewWatermark(ctx, FW, FH);
+}
+
+/** Text of the signed-out preview mark (drawPreviewWatermark). */
+export const PREVIEW_WATERMARK = "PREVIEW";
+
+/**
+ * The signed-out preview mark: the word repeated along the card's diagonal,
+ * white with a dark outline so it reads on any palette or photo. Deliberately
+ * large and hard to crop around; it is only ever drawn on screen.
+ */
+function drawPreviewWatermark(ctx: CanvasRenderingContext2D, W: number, H: number) {
+  ctx.save();
+  const angle = -Math.atan2(H, W);
+  const diag = Math.hypot(W, H);
+  const size = W * 0.13;
+  ctx.translate(W / 2, H / 2);
+  ctx.rotate(angle);
+  ctx.font = `800 ${size}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  setTracking(ctx, size * 0.12);
+  ctx.lineJoin = "round";
+  ctx.lineWidth = size * 0.06;
+  ctx.strokeStyle = "rgba(24,24,27,0.35)";
+  ctx.fillStyle = "rgba(255,255,255,0.55)";
+  // Three bands: the main one through the centre and one each side, so no
+  // corner of the card is left clean.
+  for (const dy of [-size * 2.6, 0, size * 2.6]) {
+    ctx.strokeText(PREVIEW_WATERMARK, 0, dy, diag * 0.9);
+    ctx.fillText(PREVIEW_WATERMARK, 0, dy, diag * 0.9);
+  }
+  setTracking(ctx, 0);
   ctx.restore();
 }
 

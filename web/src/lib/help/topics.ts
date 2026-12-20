@@ -4,7 +4,7 @@ import type { HelpTopic } from "@/lib/help/match";
 // screen moves or a feature changes. Check with: node scripts/help-check.mjs
 
 const DASH = { label: "My events", href: "/dashboard" };
-const NEWEVENT = { label: "Create an invitation", href: "/dashboard/events/new" };
+const NEWEVENT = { label: "Create an invitation", href: "/new/details" };
 const GREETINGS = { label: "Greeting cards", href: "/dashboard/greetings" };
 
 export const TOPICS: HelpTopic[] = [

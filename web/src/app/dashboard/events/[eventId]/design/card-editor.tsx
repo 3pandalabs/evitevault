@@ -72,14 +72,41 @@ const MAX_UPLOAD_BYTES = 12 * 1024 * 1024;
  *   2. render and upload the flattened image — derived, re-creatable.
  * If step 2 fails the host has lost nothing but a click.
  */
+export type SignedOutCardEditor = {
+  /** Save, Download and Send open the sign-up modal through this. */
+  onSignUpGate: () => void;
+  /** The design + description whenever they change (kept as the local draft). */
+  onDraftChange: (draft: { themeOverrides: ThemeOverrides; description: string | null }) => void;
+  /** The picked photo (null on remove); there is no event to upload it to. */
+  onPhotoFile: (file: File | null) => void;
+  /** A local (blob:) URL for a photo restored from the draft. */
+  initialPhotoUrl: string | null;
+  /** The /new steps: the primary button moves on to the next step instead of
+   *  opening the sign-up modal (sign-up waits until Send). */
+  onNext?: () => void;
+};
+
 export function CardEditor({
   event,
   templates,
   onSaved,
+  signedOut,
+  autoSave = false,
+  primaryLabel,
 }: {
+  /** The event being designed. Signed out (/try/invite) there is no event
+   *  yet: `id` and `slug` are empty and nothing here calls the API. */
   event: EventRow;
   templates: Template[];
   onSaved?: () => void;
+  /** Signed-out mode: watermarked preview, no API calls, no exports. */
+  signedOut?: SignedOutCardEditor;
+  /** Save once on load (right after sign-up replays a /try/invite draft), so
+   *  the flattened card image is rendered with the real invitation link. */
+  autoSave?: boolean;
+  /** The primary button's words; the /new Card step says "Next: add guests"
+   *  (it still saves the card, then onSaved moves on). Default "Save card". */
+  primaryLabel?: string;
 }) {
   const template = templates.find((t) => t.id === event.templateId) ?? templates[0] ?? null;
   const storedOverrides = (event.themeOverrides as ThemeOverrides | null) ?? {};
@@ -109,8 +136,8 @@ export function CardEditor({
   // second home for it, which is the distinction the whole card design rests on.
   const [description, setDescription] = useState((event.description as string | null) ?? "");
 
-  const [photoSrc, setPhotoSrc] = useState<string | null>(null);
-  const [hasPhoto, setHasPhoto] = useState(Boolean(event.coverImageKey));
+  const [photoSrc, setPhotoSrc] = useState<string | null>(signedOut?.initialPhotoUrl ?? null);
+  const [hasPhoto, setHasPhoto] = useState(Boolean(event.coverImageKey || signedOut?.initialPhotoUrl));
   const [busy, setBusy] = useState<null | "photo" | "save" | "export" | "video">(null);
   const [error, setError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
@@ -221,6 +248,13 @@ export function CardEditor({
     setHasPhoto(true);
     patch({ photo: { zoom: 1, offsetX: 0, offsetY: 0 } });
 
+    if (signedOut) {
+      // No event to upload to yet: the /try page keeps the file locally.
+      signedOut.onPhotoFile(file);
+      setBusy(null);
+      return;
+    }
+
     try {
       await uploadCoverImage(event.id, file);
     } catch (err) {
@@ -233,6 +267,12 @@ export function CardEditor({
   }
 
   async function removePhoto() {
+    if (signedOut) {
+      signedOut.onPhotoFile(null);
+      setPhotoSrc(null);
+      setHasPhoto(false);
+      return;
+    }
     setBusy("photo");
     setError(null);
     try {
@@ -300,6 +340,7 @@ export function CardEditor({
   }
 
   async function save() {
+    if (signedOut) return signedOut.onNext ? signedOut.onNext() : signedOut.onSignUpGate();
     setBusy("save");
     setError(null);
     try {
@@ -330,6 +371,7 @@ export function CardEditor({
   }
 
   async function download() {
+    if (signedOut) return signedOut.onSignUpGate();
     setBusy("export");
     setError(null);
     try {
@@ -352,6 +394,7 @@ export function CardEditor({
   // invitation" sends for the saved card).
   const animatedChoice = storedOverrides.ownCard ? null : (storedOverrides.animatedBg ?? null);
   async function downloadVideo() {
+    if (signedOut) return signedOut.onSignUpGate();
     if (!animatedChoice) return;
     setBusy("video");
     setError(null);
@@ -373,6 +416,31 @@ export function CardEditor({
       setBusy(null);
     }
   }
+
+  // Signed out: keep the local draft in step with the design. Serialised so
+  // the effect runs only when what would be saved actually changes.
+  const draftJson = signedOut
+    ? JSON.stringify({ themeOverrides: overridesToSave(), description: description.trim() || null })
+    : "";
+  const onDraftChange = signedOut?.onDraftChange;
+  useEffect(() => {
+    if (onDraftChange && draftJson) onDraftChange(JSON.parse(draftJson));
+  }, [draftJson, onDraftChange]);
+
+  // Right after sign-up (autoSave): save once, which renders and uploads the
+  // card image now that the invitation has its real link. Waits for the
+  // stored photo's read URL so the image includes it. A timer, not a direct
+  // call, so the export artwork below is mounted first.
+  const autoSaved = useRef(false);
+  const photoReady = !event.coverImageKey || Boolean(photoSrc);
+  useEffect(() => {
+    if (!autoSave || signedOut || autoSaved.current || !photoReady || !template) return;
+    autoSaved.current = true;
+    const t = setTimeout(() => void save(), 0);
+    return () => clearTimeout(t);
+    // save is recreated every render; the ref makes this fire exactly once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoSave, signedOut, photoReady, template]);
 
   function reset() {
     setDesign(resolveCardDesign(template?.theme.card, undefined));
@@ -401,9 +469,10 @@ export function CardEditor({
             photoSrc={photoSrc}
             qrUrl={qrUrl}
             onPhotoPan={(offset) => patch({ photo: { ...design.photo, ...offset } })}
-            eventId={event.id}
+            eventId={event.id || undefined}
             templateId={template?.id}
             animatedBg={storedOverrides.animatedBg}
+            watermark={Boolean(signedOut)}
           />
           <p className="mt-3 text-center text-sm text-slate-500">
             {hasPhoto
@@ -419,6 +488,15 @@ export function CardEditor({
               *clickable* copy: the anchor itself, the clipboard, and the share
               buttons, whose message body carries the full https:// URL that
               WhatsApp, Messages and mail clients all auto-link. */}
+          {signedOut ? (
+            <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+              <p className="font-medium text-slate-900">Invitation link</p>
+              <p className="mt-1">
+                Your invitation gets its own RSVP link when you sign up free. The card&apos;s link and
+                QR code point to it.
+              </p>
+            </div>
+          ) : (
           <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4">
             <div className="flex items-center justify-between gap-2">
               <p className="text-sm font-medium text-slate-900">Invitation link</p>
@@ -480,6 +558,7 @@ export function CardEditor({
               </p>
             )}
           </div>
+          )}
         </div>
 
         {/* A second copy of the artwork at export size, kept out of the preview
@@ -718,7 +797,7 @@ export function CardEditor({
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" onClick={save} disabled={busy !== null}>
             {busy === "save" ? <Loader2 className="animate-spin" /> : <Save />}
-            Save card
+            {primaryLabel ?? (signedOut ? "Save & send: sign up free" : "Save card")}
           </Button>
           {animatedChoice ? (
             <Button type="button" variant="outline" onClick={downloadVideo} disabled={busy !== null}>

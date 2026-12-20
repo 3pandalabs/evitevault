@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { useInAndroidApp } from "@/lib/appPayments";
 import { useMe } from "../../../me-context";
 import { PageHeader } from "../../../ui";
-import { GreetingForm, type GreetingFormValues } from "../../greeting-form";
+import { GreetingForm, greetingFormValues, type GreetingFormValues } from "../../greeting-form";
 
 export default function EditGreetingPage() {
   const router = useRouter();
@@ -30,31 +30,7 @@ export default function EditGreetingPage() {
       .then((g) => {
         setRecipients(g.sentRecipients ?? []);
         setPhotoUrl(g.photoUrl ?? null);
-        setInitial({
-          title: g.title,
-          message: g.message ?? "",
-          hostDisplayName: g.hostDisplayName ?? "",
-          occasion: g.occasion ?? "",
-          templateId: g.templateId,
-          art: g.themeOverrides?.art ?? null,
-          headingFont: g.themeOverrides?.fonts?.heading ?? null,
-          bodyFont: g.themeOverrides?.fonts?.body ?? null,
-          headingScale: g.themeOverrides?.fonts?.headingScale,
-          bodyScale: g.themeOverrides?.fonts?.bodyScale,
-          accent: g.themeOverrides?.palette?.accent ?? null,
-          frame: g.themeOverrides?.card?.frame ?? null,
-          artPlacement: g.themeOverrides?.card?.artPlacement ?? null,
-          photoOffsetX: g.themeOverrides?.card?.photo?.offsetX ?? 0,
-          photoOffsetY: g.themeOverrides?.card?.photo?.offsetY ?? 0,
-          // Keep undefined (design's own) and null (no animation) apart.
-          animatedBg: g.themeOverrides?.animatedBg,
-          titleColor: g.themeOverrides?.card?.inks?.title ?? null,
-          fromColor: g.themeOverrides?.card?.inks?.host ?? null,
-          messageColor: g.themeOverrides?.card?.inks?.message ?? null,
-          shapeColor: g.themeOverrides?.card?.shapeFill ?? null,
-          // undefined (the art's own default) and an explicit pick stay apart.
-          motion: g.themeOverrides?.motion,
-        });
+        setInitial(greetingFormValues(g));
       })
       .catch((err) => {
         if (err instanceof ApiError && err.status === 401) {

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { cn, formatEventDate, formatEventTime } from "@/lib/utils";
 import { Confetti } from "./confetti";
+import { HostingCta } from "./hosting-cta";
 import { missingRequired, RsvpQuestions } from "./rsvp-questions";
 import { ADDRESS_PROBLEM_TEXT, normalizeUsAddress } from "@/lib/mailingAddress";
 
@@ -62,6 +63,7 @@ export function RsvpForm({
   timezone,
   giftsAvailable = false,
   extras,
+  hostingCta = false,
 }: {
   slug: string;
   token?: string;
@@ -75,6 +77,9 @@ export function RsvpForm({
   giftsAvailable?: boolean;
   /** Free host features: custom questions, waitlist / approval mode. */
   extras?: PublicEvent["extras"];
+  /** Show "Hosting something? Make your own free invite" under the
+   *  confirmation (off on host previews; hidden for signed-in hosts). */
+  hostingCta?: boolean;
 }) {
   const router = useRouter();
 
@@ -312,6 +317,7 @@ export function RsvpForm({
                 so tell them plainly that this page is how they get back in. */}
             You can come back to this page any time to update it.
           </p>
+          {hostingCta ? <HostingCta /> : null}
         </div>
       </div>
     );

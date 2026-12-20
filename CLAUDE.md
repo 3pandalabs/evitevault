@@ -729,7 +729,9 @@ set. Tag every ad/post link with `utm_source`.
 
 ## Quick share + ready-made wishes (2026-12-04)
 
-Minimum-effort greetings for WhatsApp. **Signed-in only** (Anil's call).
+Minimum-effort greetings for WhatsApp. **Signed-in only** (Anil's call) for
+anything that leaves the browser; since 2026-12-18 signed-out visitors get a
+watermarked preview at `/try/quick` (see "Try before you sign up").
 
 - **Ready-made wishes** live in `web/src/lib/videoWishes.ts` (tested): per
   occasion, a chip label, English card text (<=80, Latin only: the video font
@@ -777,6 +779,72 @@ DIGITAL share of such a card sends an MP4 the API makes (`api/src/lib/animatedCa
   (or the motion GIF) + link. Video invites (`video-invite.tsx`) are separate.
 - Cleanup: event delete sweeps `events/<id>/animated/`; greeting delete and
   account deletion sweep their prefixes (+ `quick-cards/<hostId>/`).
+
+## Try before you sign up (2026-12-18)
+
+Signed-out visitors design first, sign up to send. `/try` (chooser),
+`/try/greeting` (`?holiday=1`), `/try/quick` reuse the real editors
+(`GreetingForm` / `GreetingCard` / `QuickShare`) with `onSignUpGate`:
+
+- The on-screen preview draws a diagonal "PREVIEW" mark (`watermark` in
+  `lib/card/render.ts` `DrawCardOptions`, preview only). A signed-out visitor
+  NEVER gets an export: Download, GIF, Share, Send, Save and "Make the video"
+  all open the sign-up modal (`app/try/try-shell.tsx`). Signed-in cards keep
+  only the small corner brand mark; don't enlarge it.
+- Designs come from `GET /public/templates`: SYSTEM templates only, 60/min
+  per IP. A host's own templates stay behind requireAuth.
+- The draft lives in this browser (`lib/tryDraft.ts`, tested): JSON per kind
+  in localStorage, the photo in IndexedDB (too big for localStorage). The
+  modal sets `ev_pending_try` in sessionStorage (like `ev_pending_cohost`);
+  `/login` (`?mode=register` opens sign-up) then goes to
+  `/dashboard/finish-draft?kind=`, which creates the greeting through the
+  normal API, uploads the photo via presign, clears the draft and opens it.
+  Quick share saves nothing: `/dashboard/quick` restores its draft once.
+- No money in the signed-out flow: no print box, no Venmo/Cash App links, no
+  video. Invitation CTAs ("Create your invitation", "Try it free", the
+  Invitation chip) point at `/new/details`; "Sign in" stays. `/try/invite`
+  redirects there (keeping `utm_*`).
+- **Invitations** = the `/new` steps (next section), signed out: the same
+  `invite` draft, plus the pasted guest list (`guests`) and the step to land
+  back on (`step`). Replay = `createEvent` → `updateEvent` (design +
+  description) → cover photo → guests (`sendInvites: false`) →
+  `/dashboard/events/<id>/design?finish=1&then=<step>`, where the designer
+  saves once (`autoSave`) so the card image carries the real link/QR, then
+  hands back to `/new/<step>?event=<id>`. Never published, no cash gifts or
+  paid extras before sign-up. `/login` opens on "Create an account" for
+  `?mode=register` or a pending draft (`?mode=login` forces Sign in).
+- Guest RSVP confirmation shows "Hosting something? Make your own free
+  invite" (`e/[slug]/hosting-cta.tsx`, utm_source=rsvp_guest). Hidden on host
+  previews and for anyone signed in (hosts and co-hosts always are).
+
+## New invite: the four steps (2026-12-19, plan `infra/plans/simple-flow.md`)
+
+`/new/<step>` = Details → Card → Guests → Send, one "Next: …" button per
+screen + Back, progress bar and "Step N of 4" (`app/new/flow.tsx`). Step
+order, hrefs, redirects, the guest paste parser and the post-sign-up resume
+are pure in `web/src/lib/newFlow.ts` (tested). Outside `/dashboard` so a
+signed-out visitor can use it; `app/new/[step]/page.tsx` decides signed in
+(token) vs out and redirects a step that has nothing to work on to Details.
+
+- **Signed in:** Details creates a DRAFT event and every later step carries
+  `?event=<id>`. Guests can be added to a draft (the API emails nobody until
+  publish). Send = an explicit "Make it live" (confirmation; publishing emails
+  guests with an address), then today's `ShareButtons` + QR.
+- **Signed out:** the local `invite` draft (`lib/tryDraft`), watermarked
+  `CardEditor` (`signedOut.onNext` moves on instead of gating), sign-up only
+  at Send (or Download/Save).
+- **Details** = `EventForm variant="steps"`: occasion chips (template
+  categories; picks that category's first design), name, date + time +
+  timezone (`lib/tzAbbr` labels, browser zone default), where; the rest under
+  "More options". It sends NO `themeOverrides` (the Card step owns them);
+  changing the occasion on an existing draft resets them to `{}`.
+- Entry points: dashboard Create menu / home tile, events list "New
+  invitation", help topics, landing CTAs. `/dashboard/events/new` redirects.
+- R1 placeholders, replaced by later PRs: Card (R2: preview + Designs / Upload
+  my own / Style tabs; R1 = template picker behind "Change design" + the card
+  designer, own card via `/dashboard/events/<id>/design?own=1`), Guests and
+  Send (R3: contacts, WhatsApp-first Send where the first share makes it
+  live). R4 event page tabs, R5 top bar and names.
 
 ## Not used here
 

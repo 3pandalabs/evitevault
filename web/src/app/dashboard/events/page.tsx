@@ -33,7 +33,7 @@ export default function EventsPage() {
   }, [router]);
 
   const newButton = (
-    <Link href="/dashboard/events/new">
+    <Link href="/new/details">
       <Button className={cn("min-h-11 rounded-full font-bold", INK.border, INK.shadowSm, PRESS, HUES[KIND_HUE.invitation].solid)}>
         <Plus className="size-4" />
         New invitation
