@@ -18,6 +18,8 @@ import {
   FRAME_LABELS,
   RATIO_LABELS,
   cardDateLines,
+  clampFontScale,
+  fontScaleOverrides,
   qrInkFor,
   resolveCardDesign,
   type CardContent,
@@ -30,6 +32,7 @@ import {
 import { ART_CHOICES, ART_LABELS, CoverArt } from "@/lib/coverArt";
 import { ALL_FONTS } from "@/lib/fontStacks";
 import { Button } from "@/components/ui/button";
+import { FontSizeControl } from "@/components/FontSizeControl";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { cn, formatEventDate, formatEventTime, formatTimeZoneLabel } from "@/lib/utils";
 import { ShareButtons, buildInviteMessage } from "../share";
@@ -85,6 +88,8 @@ export function CardEditor({
   const baseFonts: CardFonts = {
     heading: storedOverrides.fonts?.heading ?? template?.theme.fonts.heading ?? "playfair",
     body: storedOverrides.fonts?.body ?? template?.theme.fonts.body ?? "inter",
+    // Absent = 100%: the design's own sizes.
+    ...fontScaleOverrides(storedOverrides.fonts ?? {}),
   };
   const baseAccent = storedOverrides.palette?.accent ?? template?.theme.palette.accent ?? "#b45309";
 
@@ -157,6 +162,8 @@ export function CardEditor({
     accent !== baseAccent ||
     fonts.heading !== baseFonts.heading ||
     fonts.body !== baseFonts.body ||
+    clampFontScale(fonts.headingScale) !== clampFontScale(baseFonts.headingScale) ||
+    clampFontScale(fonts.bodyScale) !== clampFontScale(baseFonts.bodyScale) ||
     JSON.stringify(design) !== JSON.stringify(baseDesign);
 
   // The stored cover image is the card's photo — one photo per event, used by
@@ -269,7 +276,9 @@ export function CardEditor({
     return {
       ...rest,
       art,
-      fonts,
+      // Sizes only when off 100%, so an untouched (or reset) card saves no
+      // scale fields at all and renders exactly as before they existed.
+      fonts: { heading: fonts.heading, body: fonts.body, ...fontScaleOverrides(fonts) },
       palette: { ...(storedOverrides.palette ?? {}), accent, text: accent },
       card: design,
     };
@@ -596,6 +605,16 @@ export function CardEditor({
             options={ALL_FONTS.map((f) => [f, f.replace(/-/g, " ")] as [string, string])}
             value={fonts.body}
             onChange={(body) => setFonts((f) => ({ ...f, body }))}
+          />
+          <FontSizeControl
+            label="Heading size"
+            value={fonts.headingScale}
+            onChange={(headingScale) => setFonts((f) => ({ ...f, headingScale }))}
+          />
+          <FontSizeControl
+            label="Body size"
+            value={fonts.bodyScale}
+            onChange={(bodyScale) => setFonts((f) => ({ ...f, bodyScale }))}
           />
         </Section>
 

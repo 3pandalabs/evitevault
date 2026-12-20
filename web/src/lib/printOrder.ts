@@ -156,6 +156,8 @@ export function printCardParts(
     fonts: {
       heading: o.fonts?.heading ?? template?.theme.fonts.heading ?? "playfair",
       body: o.fonts?.body ?? template?.theme.fonts.body ?? "inter",
+      headingScale: o.fonts?.headingScale,
+      bodyScale: o.fonts?.bodyScale,
     },
     content: {
       title: event.title,
@@ -210,6 +212,8 @@ export function greetingCardParts(
     fonts: {
       heading: o.fonts?.heading ?? template?.theme.fonts.heading ?? "playfair",
       body: o.fonts?.body ?? template?.theme.fonts.body ?? "inter",
+      headingScale: o.fonts?.headingScale,
+      bodyScale: o.fonts?.bodyScale,
     },
     content: {
       title: g.title,

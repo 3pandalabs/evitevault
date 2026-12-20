@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_CARD, contrastWithWhite, qrInkFor, resolveCardDesign } from "./spec";
+import { DEFAULT_CARD, clampFontScale, contrastWithWhite, fontScaleOverrides, qrInkFor, resolveCardDesign } from "./spec";
 
 // The QR code is drawn on a white quiet-zone panel, so its modules must
 // contrast with *white* — not with the theme's own background. Getting that
@@ -97,5 +97,27 @@ describe("resolveCardDesign", () => {
 
   it("lets the event override the template", () => {
     expect(resolveCardDesign({ frame: "arch" }, { frame: "full" }).frame).toBe("full");
+  });
+});
+
+describe("clampFontScale / fontScaleOverrides", () => {
+  it("defaults missing or junk values to 100%", () => {
+    expect(clampFontScale(undefined)).toBe(1);
+    expect(clampFontScale(null)).toBe(1);
+    expect(clampFontScale("1.2")).toBe(1);
+    expect(clampFontScale(Number.NaN)).toBe(1);
+  });
+
+  it("clamps to 70%–150% and rounds to the hundredth", () => {
+    expect(clampFontScale(0.1)).toBe(0.7);
+    expect(clampFontScale(4)).toBe(1.5);
+    expect(clampFontScale(1.15000000001)).toBe(1.15);
+  });
+
+  it("stores only sizes that differ from 100%", () => {
+    expect(fontScaleOverrides({})).toEqual({});
+    expect(fontScaleOverrides({ headingScale: 1, bodyScale: 1 })).toEqual({});
+    expect(fontScaleOverrides({ headingScale: 1.25 })).toEqual({ headingScale: 1.25 });
+    expect(fontScaleOverrides({ headingScale: 3, bodyScale: 0.75 })).toEqual({ headingScale: 1.5, bodyScale: 0.75 });
   });
 });

@@ -39,6 +39,8 @@ export default function EditGreetingPage() {
           art: g.themeOverrides?.art ?? null,
           headingFont: g.themeOverrides?.fonts?.heading ?? null,
           bodyFont: g.themeOverrides?.fonts?.body ?? null,
+          headingScale: g.themeOverrides?.fonts?.headingScale,
+          bodyScale: g.themeOverrides?.fonts?.bodyScale,
           accent: g.themeOverrides?.palette?.accent ?? null,
           frame: g.themeOverrides?.card?.frame ?? null,
           artPlacement: g.themeOverrides?.card?.artPlacement ?? null,

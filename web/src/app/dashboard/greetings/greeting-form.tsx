@@ -14,7 +14,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Textarea } from "@/components/ui/input";
-import { resolveCardDesign, type CardContent as CardContentData, type CardFrame, type CardPalette } from "@/lib/card/spec";
+import { FontSizeControl } from "@/components/FontSizeControl";
+import {
+  clampFontScale,
+  fontScaleOverrides,
+  resolveCardDesign,
+  type CardContent as CardContentData, type CardFrame, type CardPalette } from "@/lib/card/spec";
 import { type MotionKind } from "@/lib/card/motion";
 import { ART_CHOICES, ART_LABELS, CoverArt, type ArtPalette } from "@/lib/coverArt";
 import { ALL_FONTS } from "@/lib/fontStacks";
@@ -49,6 +54,9 @@ export type GreetingFormValues = {
   /** Typography override; null follows the chosen design's fonts. */
   headingFont: string | null;
   bodyFont: string | null;
+  /** Text sizes (themeOverrides.fonts.headingScale / bodyScale); absent = 100%. */
+  headingScale?: number;
+  bodyScale?: number;
   /** Accent-colour override; null keeps the design's own accent. */
   accent: string | null;
   /** Card shape (frame) override; null keeps the design's own shape. */
@@ -204,9 +212,12 @@ export function GreetingForm({
   const [motion, setMotion] = useState<MotionKind | undefined>(initial?.motion);
   // Concrete fonts the card uses. Defaults to the chosen design's pairing and
   // follows it when the design changes, until the host overrides it here.
-  const [fonts, setFonts] = useState<{ heading: string; body: string }>({
+  // The sizes ride along but are independent of the font choice: changing
+  // them doesn't stop the fonts following the design.
+  const [fonts, setFonts] = useState<{ heading: string; body: string; headingScale?: number; bodyScale?: number }>({
     heading: initial?.headingFont ?? "playfair",
     body: initial?.bodyFont ?? "inter",
+    ...fontScaleOverrides({ headingScale: initial?.headingScale, bodyScale: initial?.bodyScale }),
   });
   const fontsTouched = useRef(Boolean(initial?.headingFont || initial?.bodyFont));
 
@@ -312,7 +323,7 @@ export function GreetingForm({
   useEffect(() => {
     if (fontsTouched.current) return;
     const t = templates.find((x) => x.id === templateId);
-    if (t) setFonts({ heading: t.theme.fonts.heading, body: t.theme.fonts.body });
+    if (t) setFonts((f) => ({ ...f, heading: t.theme.fonts.heading, body: t.theme.fonts.body }));
   }, [templates, templateId]);
 
   // Unsaved-changes tracking. A snapshot of the saveable fields; it starts as
@@ -342,7 +353,8 @@ export function GreetingForm({
     // this snapshot's first capture (templates load async), and including
     // the raw value here made every greeting look permanently "unsaved" the
     // moment templates arrived, blocking Send/Schedule for no real edit.
-    fonts: fontsTouched.current ? fonts : null,
+    fonts: fontsTouched.current ? { heading: fonts.heading, body: fonts.body } : null,
+    sizes: [clampFontScale(fonts.headingScale), clampFontScale(fonts.bodyScale)],
   });
   const [savedSnapshot, setSavedSnapshot] = useState(currentSnapshot);
   const [justSaved, setJustSaved] = useState(false);
@@ -409,7 +421,7 @@ export function GreetingForm({
                 },
               }
             : {}),
-          fonts: { heading: fonts.heading, body: fonts.body },
+          fonts: { heading: fonts.heading, body: fonts.body, ...fontScaleOverrides(fonts) },
           // Only once the host picked a motion: absent lets the public page use
           // the art's own default, the same value the preview seeds.
           ...(motion !== undefined ? { motion } : {}),
@@ -720,7 +732,7 @@ export function GreetingForm({
                   <div>
                     <Label>Typography</Label>
                     <p className="text-xs text-slate-500">
-                      Starts from the design&apos;s own fonts — change either to taste.
+                      Starts from the design&apos;s own fonts and sizes — change any to taste.
                     </p>
                   </div>
                   <div className="grid gap-3 sm:grid-cols-2">
@@ -764,6 +776,18 @@ export function GreetingForm({
                         ))}
                       </select>
                     </div>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <FontSizeControl
+                      label="Heading size"
+                      value={fonts.headingScale}
+                      onChange={(headingScale) => setFonts((f) => ({ ...f, headingScale }))}
+                    />
+                    <FontSizeControl
+                      label="Body size"
+                      value={fonts.bodyScale}
+                      onChange={(bodyScale) => setFonts((f) => ({ ...f, bodyScale }))}
+                    />
                   </div>
                 </div>
               ) : null}

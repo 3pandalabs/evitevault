@@ -21,6 +21,7 @@
 import { fontStack } from "../fontStacks";
 import {
   CARD_SIZES,
+  clampFontScale,
   nearestCardRatio,
   type CardContent,
   type CardDesign,
@@ -29,7 +30,17 @@ import {
   type CardSize,
 } from "./spec";
 
-export type CardFonts = { heading: string; body: string };
+export type CardFonts = {
+  heading: string;
+  body: string;
+  /**
+   * Host's "Heading size" / "Body size" (themeOverrides.fonts), a multiple of
+   * the design's own size, 0.7–1.5. Absent = 1. Only the title and the detail
+   * lines scale; the brand mark and the QR/link footer never do.
+   */
+  headingScale?: number;
+  bodyScale?: number;
+};
 
 export type CardAssets = {
   /** The host's uploaded photo, already decoded. Null until they add one. */
@@ -471,6 +482,45 @@ type Block =
 const MIN_TEXT_SCALE = 0.7;
 
 /**
+ * Size multipliers for one layout attempt. With both host scales at 1 this is
+ * exactly the old behaviour: everything at max(fit, 0.7).
+ *
+ * Each kind of text is floored at 70% of min(host scale, 1): a host who chose
+ * 150% can be shrunk back to 70% of the design's size if the card is full (no
+ * smaller than anyone else's text), and a host who chose 80% keeps 56% as the
+ * floor — the same 70% headroom the fit always had, applied to their choice.
+ */
+export function textMultipliers(
+  fonts: Pick<CardFonts, "headingScale" | "bodyScale">,
+  fit: number,
+): { heading: number; body: number; gap: number } {
+  const hs = clampFontScale(fonts.headingScale);
+  const bs = clampFontScale(fonts.bodyScale);
+  return {
+    heading: Math.max(hs * fit, MIN_TEXT_SCALE * Math.min(hs, 1)),
+    body: Math.max(bs * fit, MIN_TEXT_SCALE * Math.min(bs, 1)),
+    gap: Math.max(fit, MIN_TEXT_SCALE),
+  };
+}
+
+/** The smallest useful `fit`: where heading and body have both hit their floors. */
+export function minTextFit(fonts: Pick<CardFonts, "headingScale" | "bodyScale">): number {
+  const hs = clampFontScale(fonts.headingScale);
+  const bs = clampFontScale(fonts.bodyScale);
+  return Math.min(
+    MIN_TEXT_SCALE,
+    (MIN_TEXT_SCALE * Math.min(hs, 1)) / hs,
+    (MIN_TEXT_SCALE * Math.min(bs, 1)) / bs,
+  );
+}
+
+// Bigger type wraps more, so it gets more lines before truncating: 150% gives
+// a two-line block three lines. At or under 100% the limits are unchanged.
+function moreLines(base: number, scale: number): number {
+  return Math.max(base, Math.round(base * Math.max(1, scale)));
+}
+
+/**
  * Builds the stack at a given scale, optionally without the message.
  *
  * Separate from drawing because the layout has to be *measured* before it can
@@ -480,11 +530,12 @@ const MIN_TEXT_SCALE = 0.7;
  * blocks genuinely have to be rebuilt each time rather than scaled after the
  * fact.
  */
-function buildBlocks(
+// Exported for the layout tests only.
+export function buildBlocks(
   ctx: CanvasRenderingContext2D,
   input: CardInput,
   box: { W: number; H: number },
-  scale: number,
+  fit: number,
   includeMessage: boolean,
   lightInk: boolean,
   glow = false,
@@ -509,15 +560,23 @@ function buildBlocks(
 
   // Type sizes and the gaps between blocks shrink together, so a tight card
   // reads as a smaller version of the same design rather than the same type
-  // crammed into less room.
-  const s = (v: number) => H * v * scale;
+  // crammed into less room. `fit` is the shrink-to-fit factor (1 = no
+  // shrinking); the host's heading/body sizes multiply on top of it, each
+  // floored so fitting never takes text below 70% of what the host picked
+  // (or of the design's size, when they picked bigger) — see textMultipliers.
+  const m = textMultipliers(fonts, fit);
+  const s = (v: number) => H * v * m.gap;
+  const sh = (v: number) => H * v * m.heading;
+  const sb = (v: number) => H * v * m.body;
+  const hs = clampFontScale(fonts.headingScale);
+  const bs = clampFontScale(fonts.bodyScale);
 
   const blocks: Block[] = [];
 
   if (design.eyebrow.trim()) {
     blocks.push(
       textBlock(ctx, design.eyebrow.toUpperCase(), {
-        size: s(0.021),
+        size: sb(0.021),
         weight: 500,
         family: body,
         color: accent,
@@ -535,8 +594,8 @@ function buildBlocks(
   // deliberate. Everything else keeps its size and truncates.
   blocks.push(
     fittedTextBlock(ctx, content.title, {
-      startSize: s(design.ratio === "1:1" ? 0.058 : 0.064),
-      minSize: s(0.03),
+      startSize: sh(design.ratio === "1:1" ? 0.058 : 0.064),
+      minSize: sh(0.03),
       weight: 600,
       family: heading,
       // An explicit per-line colour (design.inks, host-picked on the greeting
@@ -544,7 +603,7 @@ function buildBlocks(
       // photo/video — the host picks it while looking at that exact preview.
       color: design.inks?.title ?? ink,
       maxWidth: contentW,
-      maxLines: 3,
+      maxLines: moreLines(3, hs),
       lineHeight: 1.15,
       gap: s(0.02),
       tracking: 0,
@@ -555,12 +614,12 @@ function buildBlocks(
 
   blocks.push(
     textBlock(ctx, content.dateLine, {
-      size: s(0.025),
+      size: sb(0.025),
       weight: 500,
       family: body,
       color: ink,
       maxWidth: contentW,
-      maxLines: 2,
+      maxLines: moreLines(2, bs),
       lineHeight: 1.35,
       gap: s(0.024),
       tracking: 0.02,
@@ -570,12 +629,12 @@ function buildBlocks(
   if (content.timeLine) {
     blocks.push(
       textBlock(ctx, content.timeLine, {
-        size: s(0.022),
+        size: sb(0.022),
         weight: 400,
         family: body,
         color: inkMuted,
         maxWidth: contentW,
-        maxLines: 1,
+        maxLines: moreLines(1, bs),
         lineHeight: 1.35,
         gap: s(0.008),
         tracking: 0.06,
@@ -586,12 +645,12 @@ function buildBlocks(
   if (content.locationName) {
     blocks.push(
       textBlock(ctx, content.locationName, {
-        size: s(0.022),
+        size: sb(0.022),
         weight: 400,
         family: body,
         color: inkMuted,
         maxWidth: contentW,
-        maxLines: 2,
+        maxLines: moreLines(2, bs),
         lineHeight: 1.35,
         gap: s(0.013),
         tracking: 0,
@@ -602,12 +661,12 @@ function buildBlocks(
   if (content.hostName) {
     blocks.push(
       textBlock(ctx, `${content.hostPrefix ?? "Hosted by"} ${content.hostName}`, {
-        size: s(0.019),
+        size: sb(0.019),
         weight: 400,
         family: body,
         color: design.inks?.host ?? inkMuted,
         maxWidth: contentW,
-        maxLines: 1,
+        maxLines: moreLines(1, bs),
         lineHeight: 1.3,
         gap: s(0.016),
         tracking: 0,
@@ -618,12 +677,12 @@ function buildBlocks(
   if (includeMessage && design.showMessage && content.message?.trim()) {
     blocks.push(
       textBlock(ctx, content.message.trim(), {
-        size: s(0.019),
+        size: sb(0.019),
         weight: 400,
         family: body,
         color: design.inks?.message ?? inkMuted,
         maxWidth: contentW * 0.92,
-        maxLines: 4,
+        maxLines: moreLines(4, bs),
         lineHeight: 1.5,
         gap: s(0.022),
         tracking: 0,
@@ -638,6 +697,93 @@ function stackHeight(blocks: Block[]): number {
   return blocks.reduce((sum, b) => sum + blockHeight(b) + b.gap, 0);
 }
 
+/**
+ * Measures the text stack for the space between `box.top` and `box.bottom`,
+ * shrinking it until it fits. Exported for the layout tests; drawTextStack is
+ * the only real caller.
+ */
+export function layoutTextStack(
+  ctx: CanvasRenderingContext2D,
+  input: CardInput,
+  box: { top: number; bottom: number; W: number; H: number },
+  lightInk: boolean,
+  glow = false,
+): { blocks: Block[]; available: number; total: number; fit: number; includeMessage: boolean } {
+  const available = box.bottom - box.top;
+
+  // Shrink to fit, rather than overflowing into the footer.
+  //
+  // The previous version anchored an oversized stack to the top and let it run
+  // off the bottom, on the theory that losing the message beat losing the
+  // title. On a 4:5 card that theory is wrong in practice: the hero takes half
+  // the height, so a perfectly ordinary event — title, date, time, place, host
+  // — measures about 474 units against 299 available and lands squarely on top
+  // of the QR code. Nothing is dropped silently now; it is scaled until it fits.
+  //
+  // The host's heading/body sizes (CardFonts.headingScale / bodyScale) go
+  // through the same loop: a bigger size first wraps onto more lines
+  // (moreLines), and only if the stack then overflows does `fit` come down —
+  // by as much as it takes and no more, to the floors in textMultipliers.
+  const minFit = minTextFit(input.fonts);
+  const hostSized =
+    clampFontScale(input.fonts.headingScale) !== 1 || clampFontScale(input.fonts.bodyScale) !== 1;
+  let fit = 1;
+  // The last fit that overflowed, in this pass (with or without the message).
+  let overflowed = 1;
+  let includeMessage = true;
+  let blocks = buildBlocks(ctx, input, box, fit, includeMessage, lightInk, glow);
+
+  // A host-set size can take a couple more steps to converge (it has further
+  // to shrink); the design's own sizes keep the original budget.
+  const steps = hostSized ? 12 : 8;
+  for (let i = 0; i < steps; i++) {
+    const total = stackHeight(blocks);
+    if (total <= available) {
+      // The proportional step overshoots whenever the smaller size also
+      // unwraps a line (a two-line title becoming one): the stack then fits
+      // with room to spare at type smaller than it had to be. Bisect back up
+      // towards the last size that overflowed and keep the largest that fits.
+      // Only for a host who set a size: a card at the design's own sizes
+      // keeps laying out exactly as it always has (greetings are drawn live
+      // for every recipient, so a change here would restyle sent cards).
+      if (fit < overflowed && hostSized) {
+        let lo = fit;
+        let hi = overflowed;
+        for (let j = 0; j < 6; j++) {
+          const mid = (lo + hi) / 2;
+          const tryBlocks = buildBlocks(ctx, input, box, mid, includeMessage, lightInk, glow);
+          if (stackHeight(tryBlocks) <= available) {
+            lo = mid;
+            blocks = tryBlocks;
+          } else {
+            hi = mid;
+          }
+        }
+        fit = lo;
+      }
+      break;
+    }
+
+    if (fit > minFit) {
+      overflowed = fit;
+      // Proportional step, nudged past the target so a stack whose wrapping
+      // changes on the way down still converges inside the iteration budget.
+      fit = Math.max(minFit, fit * (available / total) * 0.98);
+    } else if (includeMessage) {
+      // Out of scale headroom. The message is the one block that is genuinely
+      // optional — it is the only thing here a guest can also read on the
+      // invitation page itself — so it goes before the type gets illegible.
+      includeMessage = false;
+      fit = 1;
+      overflowed = 1;
+    } else {
+      break;
+    }
+    blocks = buildBlocks(ctx, input, box, fit, includeMessage, lightInk, glow);
+  }
+  return { blocks, available, total: stackHeight(blocks), fit, includeMessage };
+}
+
 function drawTextStack(
   ctx: CanvasRenderingContext2D,
   input: CardInput,
@@ -649,39 +795,7 @@ function drawTextStack(
   const { W, H } = box;
   const onPhoto = design.frame === "full" || lightInk;
   const pad = W * 0.1;
-  const available = box.bottom - box.top;
-
-  // Shrink to fit, rather than overflowing into the footer.
-  //
-  // The previous version anchored an oversized stack to the top and let it run
-  // off the bottom, on the theory that losing the message beat losing the
-  // title. On a 4:5 card that theory is wrong in practice: the hero takes half
-  // the height, so a perfectly ordinary event — title, date, time, place, host
-  // — measures about 474 units against 299 available and lands squarely on top
-  // of the QR code. Nothing is dropped silently now; it is scaled until it fits.
-  let scale = 1;
-  let includeMessage = true;
-  let blocks = buildBlocks(ctx, input, box, scale, includeMessage, lightInk, glow);
-
-  for (let i = 0; i < 8; i++) {
-    const total = stackHeight(blocks);
-    if (total <= available) break;
-
-    if (scale > MIN_TEXT_SCALE) {
-      // Proportional step, nudged past the target so a stack whose wrapping
-      // changes on the way down still converges inside the iteration budget.
-      scale = Math.max(MIN_TEXT_SCALE, scale * (available / total) * 0.98);
-    } else if (includeMessage) {
-      // Out of scale headroom. The message is the one block that is genuinely
-      // optional — it is the only thing here a guest can also read on the
-      // invitation page itself — so it goes before the type gets illegible.
-      includeMessage = false;
-      scale = 1;
-    } else {
-      break;
-    }
-    blocks = buildBlocks(ctx, input, box, scale, includeMessage, lightInk, glow);
-  }
+  const { blocks, available } = layoutTextStack(ctx, input, box, lightInk, glow);
 
   const total = stackHeight(blocks);
   let y = box.top + Math.max(0, (available - total) / 2);
