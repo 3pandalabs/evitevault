@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { useMe } from "../me-context";
 import { PageHeader, PageSpinner, Panel } from "../ui";
 import { HostAddressPanel } from "./host-address";
+import { CountryPanel } from "./country";
+import { freeOnlyAccount } from "@/lib/appPayments";
 
 const PAYOUT_STATUS: Record<GiftAccount["status"], { label: string; body: string; tone: string }> = {
   none: {
@@ -107,7 +109,10 @@ export default function AccountPage() {
           )}
         </Panel>
 
-        <HostAddressPanel />
+        {me ? <CountryPanel market={me.features?.market ?? me.market ?? "US"} /> : null}
+
+        {/* A US mailing address for printed cards: not in a free-only market (India). */}
+        {freeOnlyAccount(me) ? null : <HostAddressPanel />}
 
         {/* Cash gifts only: CASH_GIFTS is decided by the API (/auth/me). */}
         {giftsOn ? (

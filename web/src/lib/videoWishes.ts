@@ -61,6 +61,48 @@ export const WISH_IDEAS: Record<string, WishIdea[]> = {
       speak: "Eid Mubarak! May this Eid bring peace, happiness and blessings to you and your loved ones.",
       speakHi: "ईद मुबारक! यह ईद आपके और आपके अपनों के लिए अमन, खुशियां और बरकत लाए।",
     },
+    {
+      id: "eid-invite",
+      label: "Invite for Eid",
+      card: "Join us for Eid!",
+      speak: "Eid Mubarak! Please join us for Eid dinner and celebrate with our family. Your presence would make it special.",
+      speakHi: "ईद मुबारक! ईद की दावत में हमारे परिवार के साथ जश्न मनाने ज़रूर आइए। आपके आने से यह दिन और खास होगा।",
+    },
+    {
+      id: "rakhi-invite",
+      label: "Invite for Rakhi",
+      card: "Join us for Raksha Bandhan!",
+      speak: "Please join us for Raksha Bandhan lunch. Let's celebrate the bond of brothers and sisters together.",
+      speakHi: "रक्षाबंधन के भोजन पर आप सादर आमंत्रित हैं। आइए, भाई बहन के प्यार का यह त्योहार साथ मिलकर मनाएं।",
+    },
+    {
+      id: "garba",
+      label: "Garba night",
+      card: "Join us for Garba night!",
+      speak: "Get your dancing shoes ready! Join us for a night of garba and dandiya this Navratri.",
+      speakHi: "नाचने के लिए तैयार हो जाइए! इस नवरात्रि गरबा और डांडिया की रात में आप सादर आमंत्रित हैं।",
+    },
+    {
+      id: "lohri",
+      label: "Happy Lohri",
+      card: "Happy Lohri!",
+      speak: "Happy Lohri! May the warmth of the bonfire fill your home with joy, health and a rich harvest.",
+      speakHi: "लोहड़ी की लख लख बधाइयां! अलाव की गर्माहट आपके घर को खुशियों, सेहत और समृद्धि से भर दे।",
+    },
+    {
+      id: "pongal",
+      label: "Happy Pongal",
+      card: "Happy Pongal!",
+      speak: "Happy Pongal! May this harvest festival bring sweetness, prosperity and happiness to your family.",
+      speakHi: "पोंगल की हार्दिक शुभकामनाएं! फसल का यह त्योहार आपके परिवार में मिठास, समृद्धि और खुशियां लाए।",
+    },
+    {
+      id: "onam",
+      label: "Happy Onam",
+      card: "Happy Onam!",
+      speak: "Happy Onam! May this festival of flowers and feasts bring joy, abundance and togetherness to your home.",
+      speakHi: "ओणम की हार्दिक शुभकामनाएं! फूलों और पकवानों का यह त्योहार आपके घर में खुशियां और समृद्धि लाए।",
+    },
   ],
   wedding: [
     {
@@ -77,6 +119,20 @@ export const WISH_IDEAS: Record<string, WishIdea[]> = {
       speak: "With great joy, we invite you to our wedding. Your presence and blessings would mean the world to us.",
       speakHi: "बड़ी खुशी के साथ हम आपको अपनी शादी में आमंत्रित करते हैं। आपकी उपस्थिति और आशीर्वाद हमारे लिए बहुत मायने रखते हैं।",
     },
+    {
+      id: "haldi",
+      label: "Haldi invite",
+      card: "Join us for the Haldi!",
+      speak: "Come dressed in yellow! Please join us for the haldi ceremony and fill the morning with colour and laughter.",
+      speakHi: "पीले कपड़ों में आइए! हल्दी की रस्म में आप सादर आमंत्रित हैं। आइए, इस सुबह को रंग और हंसी से भर दें।",
+    },
+    {
+      id: "roka",
+      label: "Roka / engagement",
+      card: "You're invited to our engagement!",
+      speak: "With the blessings of our families, we invite you to our roka and engagement ceremony. Please join us.",
+      speakHi: "परिवार के आशीर्वाद के साथ हम आपको अपनी रोका और सगाई की रस्म में आमंत्रित करते हैं। ज़रूर आइए।",
+    },
   ],
   baby: [
     {
@@ -92,6 +148,20 @@ export const WISH_IDEAS: Record<string, WishIdea[]> = {
       card: "You're invited to our baby shower!",
       speak: "Please join us for our baby shower as we celebrate the little one on the way. We'd love to have you with us!",
       speakHi: "हमारे नन्हे मेहमान के स्वागत में गोदभराई के उत्सव में आप सादर आमंत्रित हैं। आपका आना हमें बहुत खुशी देगा।",
+    },
+    {
+      id: "mundan",
+      label: "Mundan invite",
+      card: "You're invited to our Mundan!",
+      speak: "Please join us for our little one's mundan ceremony and bless the child with your love.",
+      speakHi: "हमारे नन्हे के मुंडन संस्कार में आप सादर आमंत्रित हैं। आकर बच्चे को अपना आशीर्वाद दीजिए।",
+    },
+    {
+      id: "annaprashan",
+      label: "Annaprashan invite",
+      card: "You're invited to our Annaprashan!",
+      speak: "Our little one is ready for the first taste of rice! Please join us for the annaprashan and bless our child.",
+      speakHi: "हमारे नन्हे के अन्नप्राशन संस्कार में आप सादर आमंत्रित हैं। आकर बच्चे को अपना आशीर्वाद दीजिए।",
     },
   ],
   birthday: [

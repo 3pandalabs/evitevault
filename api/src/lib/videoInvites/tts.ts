@@ -5,6 +5,8 @@ import { falConfigured, speak } from "./fal.js";
 import { googleAccessToken, vertexConfigured } from "./google.js";
 import { ttsCacheKey } from "./policy.js";
 import { googleTtsBody, ttsVoice } from "./ttsRequest.js";
+import { freeNarratorVoice } from "./policy.js";
+import { edgeTtsAvailable, pandaSpeak } from "../pandaVoice/tts.js";
 
 // The narrator voice for Simple video invites.
 //
@@ -14,6 +16,10 @@ import { googleTtsBody, ttsVoice } from "./ttsRequest.js";
 //   2. fal ElevenLabs (FAL_KEY), the same voice path Pro's fallback uses.
 //      (No edge-tts: there is no cheap Node-only version without Python.)
 //   3. Neither / both fail: no voice. The video is still made, text on screen.
+//
+// Free-only market (India, narrateFree): the free edge-tts voices of the
+// panda voiceover instead (hi-IN when the message is in Devanagari, else
+// en-IN), never Google or fal, so the free video costs nothing per voice.
 //
 // Identical (provider, voice, text) is synthesized once and cached in R2
 // under tts/<sha256>.mp3, so "Try another" variant re-renders cost nothing.
@@ -56,7 +62,26 @@ async function falTts(text: string): Promise<Buffer> {
   return Buffer.from(await res.arrayBuffer());
 }
 
-export type Narration = { bytes: Buffer; provider: "google" | "fal" } | null;
+export type Narration = { bytes: Buffer; provider: "google" | "fal" | "edge" } | null;
+
+/**
+ * A free-only host's narration: a free edge-tts voice (freeNarratorVoice),
+ * cached in R2 by lib/pandaVoice. Never a paid provider: if edge-tts is
+ * missing or fails, the video is made without a voice. Never throws.
+ */
+export async function narrateFree(text: string, log: (m: string) => void = () => undefined): Promise<Narration> {
+  if (!text.trim()) return null;
+  if (!edgeTtsAvailable()) {
+    log("narration via edge: edge-tts not available");
+    return null;
+  }
+  try {
+    return { bytes: await pandaSpeak(freeNarratorVoice(text), text), provider: "edge" };
+  } catch (err) {
+    log(`narration via edge failed: ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  }
+}
 
 /** The narrator reading `text`, from the cache or the first provider that works. Never throws. */
 export async function narrate(text: string, log: (m: string) => void = () => undefined): Promise<Narration> {

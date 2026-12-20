@@ -7,7 +7,8 @@ import { Input } from "@/components/ui/input";
 import { CoverArt } from "@/lib/coverArt";
 import { ALL_FONTS, fontStack, googleFontsHrefFor } from "@/lib/fontStacks";
 import { ANIMATED_BACKGROUNDS, animatedBgPoster } from "@/lib/animatedBg";
-import { categoryLabel, sortCategories } from "@/lib/templateCategories";
+import { categoryLabel, sortCategoriesFor } from "@/lib/templateCategories";
+import { useMe } from "../me-context";
 import { cn } from "@/lib/utils";
 
 // Favourited design ids live in the browser, not the account — a favourite is a
@@ -50,9 +51,11 @@ export function TemplatePicker({
    *  badge the invitation preview shows. */
   variant?: "invitation" | "greeting";
 }) {
+  // India accounts see the Indian occasions first, US-only holidays last.
+  const market = useMe()?.features?.market;
   const categories = useMemo(
-    () => sortCategories(templates.map((t) => t.category)),
-    [templates],
+    () => sortCategoriesFor(templates.map((t) => t.category), market),
+    [templates, market],
   );
 
   const [chosen, setChosen] = useState<string | null>(null);

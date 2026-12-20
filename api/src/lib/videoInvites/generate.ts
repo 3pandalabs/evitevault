@@ -3,7 +3,8 @@ import { env } from "../../env.js";
 import { presignDownload, r2 } from "../../plugins/r2.js";
 import type { VideoInvite } from "../../db/schema.js";
 import { composeTemplateVideo, ffmpegAvailable } from "./compose.js";
-import { narrate } from "./tts.js";
+import { narrate, narrateFree } from "./tts.js";
+import { freeOnlyUser } from "../market/access.js";
 import { animate, falConfigured, speak } from "./fal.js";
 import { OMNI_MAX_SECONDS, vertexConfigured, vertexSpeakingClip } from "./google.js";
 import {
@@ -52,7 +53,7 @@ export type GenerationResult = {
   bytes: Buffer;
   provider: VideoProvider | "template";
   errors: string[];
-  /** Simple: who spoke the narration ('google' | 'fal'), null = no voice. */
+  /** Simple: who spoke the narration ('google' | 'fal' | 'edge'), null = no voice. */
   voiceProvider?: string | null;
 };
 
@@ -62,7 +63,13 @@ export async function generateVideo(order: VideoInvite): Promise<GenerationResul
     // Narrator voiceover (Google TTS first, fal second, cached); none = the
     // video is still made, text on screen only.
     const errors: string[] = [];
-    const voice = order.narration ? await narrate(order.narration, (m) => errors.push(m)) : null;
+    // A free-only host (India) is read by a free edge-tts voice, never Google.
+    const log = (m: string) => errors.push(m);
+    const voice = order.narration
+      ? (await freeOnlyUser(order.hostId))
+        ? await narrateFree(order.narration, log)
+        : await narrate(order.narration, log)
+      : null;
     const bytes = await composeTemplateVideo(env.WEB_ORIGIN, order.occasion, lines, {
       variant: clampVariant(order.variant ?? 1),
       voice: voice?.bytes ?? null,

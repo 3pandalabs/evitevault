@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { A, LAST_UPDATED, LegalPage, Mail, PRIVACY_EMAIL, Section, UL } from "@/components/LegalPage";
+import { A, GRIEVANCE_OFFICER, LAST_UPDATED, LegalPage, Mail, PRIVACY_EMAIL, Section, UL } from "@/components/LegalPage";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
@@ -21,6 +21,7 @@ const TOC = [
   { id: "children", title: "Children" },
   { id: "security", title: "Security" },
   { id: "changes", title: "Changes" },
+  { id: "india", title: "Users in India" },
   { id: "contact", title: "Contact" },
 ];
 
@@ -203,6 +204,12 @@ export default function PrivacyPage() {
             first; fal.ai (which uses ElevenLabs for the voice) only if Google fails.
           </li>
           <li>
+            <strong>Microsoft</strong> (USA): its online text-to-speech service (the free &ldquo;edge-tts&rdquo; voices): reads aloud the
+            words you type for a video greeting, and for India accounts the message read out on a Simple video invite.
+            It receives only that text, never your photo, guest list or account details, and returns the voice
+            recording, which we store in Cloudflare R2.
+          </li>
+          <li>
             <strong>Stripe</strong> (USA): takes payment for video invites and cash gifts. Your card details go to Stripe,
             never to us; we receive the payment status and amount. A host who turns on cash gifts sets up a Stripe
             Express account with Stripe directly: Stripe collects their identity and bank details to pay gifts out, under
@@ -293,7 +300,64 @@ export default function PrivacyPage() {
         </p>
       </Section>
 
-      <Section id="contact" title="13. Contact">
+      <Section id="india" title="13. Users in India">
+        <p>
+          This section applies if you use RsvpVault from India, and is our notice under India&apos;s Digital Personal
+          Data Protection Act, 2023 (&ldquo;DPDP Act&rdquo;). The rest of this policy also applies to you.
+        </p>
+        <p>
+          <strong>Consent notice.</strong> By creating an account you consent to us processing the personal data
+          described in sections 2 and 3 for the purposes in section 4. In short:
+        </p>
+        <UL>
+          <li>
+            <strong>Data we collect:</strong> your email address, optional display name and password (stored only as a
+            hash); your events, invitation designs, cover and album photos and messages; the guest details you enter
+            (names, and optionally email addresses and phone numbers) and their responses; the words you ask us to read
+            aloud for a video; and technical data such as your country (used to set up your account) and server logs.
+          </li>
+          <li>
+            <strong>Purposes:</strong> to run your account, create and show your invitations and greetings, send the
+            invitations and reminders you ask us to send, collect and show responses, make the videos you request, keep
+            the service secure and prevent abuse, and meet our legal obligations. We do not sell your data or use it for
+            advertising.
+          </li>
+          <li>
+            <strong>Withdrawing consent:</strong> you can withdraw consent at any time by deleting your account (see
+            section 8) or by writing to the Grievance Officer below. Withdrawal does not affect processing already done,
+            and without it we can no longer provide the service to you.
+          </li>
+          <li>
+            <strong>Guests you add:</strong> when you add someone to a guest list, you confirm you have a reason to
+            invite them and to share their contact details with us for that purpose.
+          </li>
+        </UL>
+        <p>
+          <strong>Your rights.</strong> Under the DPDP Act you may ask us for a summary of the personal data we hold
+          about you and how we process it (access), to correct, complete or update it, and to erase it; and you may
+          nominate another person to exercise these rights for you if you die or become unable to do so. You can also
+          raise a grievance with us, and if you are not satisfied with our response, complain to the Data Protection
+          Board of India.
+        </p>
+        <p>
+          <strong>Grievance Officer.</strong> {GRIEVANCE_OFFICER.name}, 3PandaLabs LLC. Email{" "}
+          <Mail to={GRIEVANCE_OFFICER.email} />. We will acknowledge your request and respond within 30 days, or within
+          any shorter time the law requires.
+        </p>
+        <p>
+          <strong>Where your data is processed.</strong> We do not store your data in India. Our API server and
+          database run at Hetzner in Germany; uploaded photos, videos and voice recordings are stored in Cloudflare R2
+          in the United States; and the website is served through Cloudflare&apos;s global network, which may process
+          requests at a location near you. The other providers in section 6 process data in the United States. We
+          transfer data outside India only as the DPDP Act allows.
+        </p>
+        <p>
+          <strong>India accounts are free.</strong> Accounts set to India have no paid features and make no payments:
+          we never ask for or receive card, bank or UPI details from them, so no payment provider processes their data.
+        </p>
+      </Section>
+
+      <Section id="contact" title="14. Contact">
         <p>
           3PandaLabs LLC, New Jersey, USA. Email <Mail /> or <Mail to={PRIVACY_EMAIL} />, or use the{" "}
           <A href="/contact">contact form</A>.

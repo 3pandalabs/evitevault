@@ -28,6 +28,7 @@ import { buildIcs, googleCalendarUrl, outlookCalendarUrl } from "../lib/ics.js";
 import { cleanAnswers, parseQuestions } from "../lib/features/questions.js";
 import { decideRsvp } from "../lib/features/rsvpRules.js";
 import { eventGuestCap } from "../lib/upgrades/access.js";
+import { freeOnlyUser } from "../lib/market/access.js";
 import { guestCapExceeded } from "../lib/upgrades/policy.js";
 import {
   addressFieldsSchema,
@@ -166,6 +167,9 @@ const giftPerIp = rateLimiter(10, 60 * 60_000);
 
 async function toPublicEvent(row: EventWithTemplate, guest: Guest | null) {
   const { event } = row;
+  // The OWNER's market (lib/market): a free-only owner (India) gets no money
+  // links and no mailing-address ask on their guest page.
+  const freeOnly = await freeOnlyUser(event.hostId);
 
   const [tally] = await db
     .select({
@@ -258,7 +262,8 @@ async function toPublicEvent(row: EventWithTemplate, guest: Guest | null) {
       collectDietary: event.collectDietary,
       // Printed cards (migration 0025): show optional address fields. Only the
       // switch: a stored address is NEVER sent back to anyone on this route.
-      askMailingAddress: event.askMailingAddress,
+      // Never for a free-only (India) owner: printed cards are US only.
+      askMailingAddress: event.askMailingAddress && !freeOnly,
       // An open event lets a stranger holding the link respond; otherwise a
       // valid invite token is the only way in.
       canRespond: !rsvpClosed && (event.allowPublicRsvp || guest !== null),
@@ -277,7 +282,7 @@ async function toPublicEvent(row: EventWithTemplate, guest: Guest | null) {
     // Free host features (migration 0017): registry/playlist/chip-in links,
     // co-host names, custom questions, waitlist mode, potluck, date poll,
     // album. Shaped only by publicExtras() in routes/publicExtras.ts.
-    extras: await publicExtras(event, guest),
+    extras: await publicExtras(event, guest, { freeOnly }),
     // Only ever the caller's own guest record, only when they presented its
     // token. Contact details are echoed back because the guest supplied them.
     you: guest
@@ -537,7 +542,7 @@ export async function publicEventRoutes(app: FastifyInstance) {
       // it. Blank = leave whatever is stored (never clear the host's copy);
       // partial or malformed = a specific 400 the form shows.
       let mailing: ReturnType<typeof guestAddressColumns> | Record<string, never> = {};
-      if (event.askMailingAddress) {
+      if (event.askMailingAddress && !(await freeOnlyUser(event.hostId))) {
         const addr = normalizeUsAddress(fromBody(body));
         if (!addr.ok) return reply.code(400).send({ error: addr.error });
         if (addr.address) mailing = guestAddressColumns(addr.address);

@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import { CATEGORY_LABELS, sortCategories, sortCategoriesFor, sortVideoOccasionsFor } from "./templateCategories";
+
+const ALL = Object.keys(CATEGORY_LABELS);
+
+describe("market category order", () => {
+  it("keeps the curated order outside India (and while loading)", () => {
+    expect(sortCategoriesFor(ALL, "US")).toEqual(sortCategories(ALL));
+    expect(sortCategoriesFor(ALL, undefined)).toEqual(sortCategories(ALL));
+    expect(sortCategoriesFor(ALL, null)).toEqual(ALL);
+  });
+
+  it("puts festivals next to weddings and the US-only holidays last for India", () => {
+    const order = sortCategoriesFor(["christmas", "custom-thing", ...ALL], "IN");
+    expect(order.slice(0, 3)).toEqual(["wedding", "festival", "baby"]);
+    expect(order.slice(-2)).toEqual(["thanksgiving", "christmas"]);
+    // An unknown host-made category still shows, before the US-only ones.
+    expect(order.indexOf("custom-thing")).toBeLessThan(order.indexOf("thanksgiving"));
+    expect(new Set(order).size).toBe(order.length);
+    expect(order).toHaveLength(ALL.length + 1);
+  });
+
+  it("only returns categories that are present", () => {
+    expect(sortCategoriesFor(["party", "christmas", "festival"], "IN")).toEqual(["festival", "party", "christmas"]);
+  });
+});
+
+describe("market video occasion order", () => {
+  const api = ["wedding", "birthday", "baby-shower", "anniversary", "graduation", "housewarming", "diwali", "holiday", "party", "thanksgiving"].map(
+    (id) => ({ id, label: id }),
+  );
+
+  it("keeps the API order outside India", () => {
+    expect(sortVideoOccasionsFor(api, "US")).toBe(api);
+  });
+
+  it("starts India on Diwali and ends on the US holidays", () => {
+    const ids = sortVideoOccasionsFor(api, "IN").map((o) => o.id);
+    expect(ids[0]).toBe("diwali");
+    expect(ids.slice(-2)).toEqual(["holiday", "thanksgiving"]);
+    expect(ids).toHaveLength(api.length);
+  });
+
+  it("keeps an unknown occasion, before the US-only ones", () => {
+    const ids = sortVideoOccasionsFor([...api, { id: "new-one", label: "x" }], "IN").map((o) => o.id);
+    expect(ids.indexOf("new-one")).toBeLessThan(ids.indexOf("holiday"));
+  });
+});

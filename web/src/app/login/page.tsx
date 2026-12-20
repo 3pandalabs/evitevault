@@ -188,6 +188,20 @@ export default function LoginPage() {
               {submitting ? <Loader2 className="size-4 animate-spin" /> : null}
               {mode === "login" ? "Sign in" : "Create account"}
             </Button>
+            {/* Consent at sign-up (incl. India's DPDP Act notice, in the privacy policy). */}
+            {mode === "register" ? (
+              <p className="text-center text-xs text-zinc-500">
+                By creating an account you agree to our{" "}
+                <Link href="/terms" className="font-medium text-zinc-700 underline hover:text-zinc-900">
+                  Terms
+                </Link>{" "}
+                and consent to the use of your information as described in our{" "}
+                <Link href="/privacy" className="font-medium text-zinc-700 underline hover:text-zinc-900">
+                  Privacy Policy
+                </Link>
+                .
+              </p>
+            ) : null}
           </form>
 
           <button

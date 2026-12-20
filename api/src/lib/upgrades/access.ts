@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "../../db/index.js";
 import { entitlements } from "../../db/schema.js";
 import { adminStanding } from "../testMode/index.js";
+import { freeOnlyUser } from "../market/access.js";
 import { featureMode, videoInvitesVisibleTo, type FeatureMode } from "../videoInvites/policy.js";
 import { freeGuestCap, hasEntitlement, type EntitlementLike, type UpgradeKind } from "./policy.js";
 
@@ -19,6 +20,8 @@ export function paidUpgradesMode(): FeatureMode {
 export async function paidUpgradesOn(userId: string): Promise<boolean> {
   const mode = paidUpgradesMode();
   if (mode === "off") return false;
+  // Free-only market (India) = exactly "off": no guest cap, no 402/409, no card.
+  if (await freeOnlyUser(userId)) return false;
   if (mode === "on") return true;
   return videoInvitesVisibleTo(mode, await adminStanding(userId));
 }

@@ -7,7 +7,7 @@ import { db } from "../db/index.js";
 import { printOrders, users, type BusinessCardSnapshot, type PrintAddressSnapshot } from "../db/schema.js";
 import { env } from "../env.js";
 import { normalizeUsAddress } from "../lib/print/address.js";
-import { gelatoProvider } from "../lib/print/access.js";
+import { businessCardsVisible, gelatoProvider } from "../lib/print/access.js";
 import {
   BUSINESS_CARD_DEFAULTS,
   BUSINESS_CARD_LIMITS,
@@ -18,7 +18,6 @@ import {
   BUSINESS_CARD_TEMPLATES,
   businessCardMarkupBps,
   businessCardsConfigured,
-  businessCardsVisibleTo,
   BUSINESS_CARD_MIN_DPI,
   BUSINESS_CARD_UPLOAD_MAX_BYTES,
   normalizeBusinessCard,
@@ -37,7 +36,7 @@ import {
 import { addDeliveryDays, retailFromCost } from "../lib/print/policy.js";
 import type { Quote } from "../lib/print/providers/types.js";
 import { printStripeConfigured } from "../lib/print/stripe.js";
-import { adminStanding, hostIdentity } from "../lib/testMode/index.js";
+import { hostIdentity } from "../lib/testMode/index.js";
 import {
   BUSINESS_CARD_LOGO_MAX_BYTES,
   businessCardLogoKey,
@@ -204,7 +203,7 @@ export async function businessCardRoutes(app: FastifyInstance) {
     r.addHook("onRequest", requireAuth);
     r.addHook("onRequest", async (req, reply) => {
       if (!req.userId) return;
-      if (!businessCardsVisibleTo(await adminStanding(req.userId))) return reply.code(404).send({ error: "not_found" });
+      if (!(await businessCardsVisible(req.userId))) return reply.code(404).send({ error: "not_found" });
     });
 
     // Everything the page needs in one read.

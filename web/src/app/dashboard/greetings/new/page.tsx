@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
 import { createGreeting } from "@/lib/api/host";
-import { useInAndroidApp } from "@/lib/appPayments";
+import { usePaymentsAllowed } from "@/lib/appPayments";
 import { greetingPrintBlock } from "@/lib/printOrder";
 import { useMe } from "../../me-context";
 import { PageHeader } from "../../ui";
@@ -26,8 +26,9 @@ function NewGreeting() {
   // Print & mail is offered on the form from the start (ticked for a holiday
   // card), only while printing is on for the account and never in the app.
   const me = useMe();
-  const inApp = useInAndroidApp();
-  const canPrint = Boolean(me?.features?.printCards) && !inApp;
+  // Website only, and never in a free-only market (India).
+  const paymentsOk = usePaymentsAllowed(me);
+  const canPrint = Boolean(me?.features?.printCards) && paymentsOk;
   const [printAfter, setPrintAfter] = useState(holiday);
 
   return (
