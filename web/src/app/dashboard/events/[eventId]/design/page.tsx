@@ -1,15 +1,14 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import { PageHeader } from "../../../ui";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
 import { getEvent, listTemplates, type EventSummary, type Template } from "@/lib/api/host";
-import { CardEditor } from "./card-editor";
-import { OwnCardEditor } from "./own-card-editor";
-import { cn } from "@/lib/utils";
+import { CardEditor, type CardTab } from "./card-editor";
+import { parseFinishThen, stepHref } from "@/lib/newFlow";
 
 /**
  * Loads what the designer needs and gets out of the way.
@@ -22,16 +21,21 @@ import { cn } from "@/lib/utils";
 export default function DesignCardPage() {
   const { eventId } = useParams<{ eventId: string }>();
   const router = useRouter();
+  // ?finish=1: just created from a signed-out draft (the /new steps). Save
+  // once (it renders the card image with the real link), then hand back to
+  // the step they signed up from (?then=card|guests|send), else the event.
+  const search = useSearchParams();
+  const finishing = search?.get("finish") === "1";
+  const then = parseFinishThen(search?.get("then"));
+  const finishedHref = then ? stepHref(then, eventId) : `/dashboard/events/${eventId}`;
 
   const [event, setEvent] = useState<(EventSummary & Record<string, unknown>) | null>(null);
   const [templates, setTemplates] = useState<Template[]>([]);
   const [error, setError] = useState<string | null>(null);
-  // "design" = the card designer; "own" = Upload your own card. Starts on
-  // "own" when the event's card already is the host's own, or when the link
-  // asked for it (?own=1, from event creation and the Invitation tab). Read
-  // from window rather than useSearchParams to keep this page out of a
-  // Suspense boundary.
-  const [mode, setMode] = useState<"design" | "own" | null>(null);
+  // The editor's first tab: "Upload my own" when the event's card already is
+  // the host's own or the link asked for it (?own=1, from the Invitation
+  // tab), "Style" for ?tab=style, else Designs.
+  const [tab, setTab] = useState<CardTab | null>(null);
 
   const load = useCallback(
     () =>
@@ -39,11 +43,12 @@ export default function DesignCardPage() {
         .then(([ev, { templates: rows }]) => {
           setEvent(ev);
           setTemplates(rows);
-          setMode((current) => {
+          setTab((current) => {
             if (current) return current;
             const hasOwn = Boolean((ev.themeOverrides as { ownCard?: unknown } | null)?.ownCard);
-            const asked = new URLSearchParams(window.location.search).get("own") === "1";
-            return hasOwn || asked ? "own" : "design";
+            const query = new URLSearchParams(window.location.search);
+            if (hasOwn || query.get("own") === "1") return "own";
+            return query.get("tab") === "style" ? "style" : "designs";
           });
         })
         .catch((err) => {
@@ -79,48 +84,37 @@ export default function DesignCardPage() {
     );
   }
 
+  const eventHref = `/dashboard/events/${eventId}?tab=invite`;
+
   return (
-    <div>
+    <div className="min-w-0">
       <PageHeader
-        back={{ href: `/dashboard/events/${eventId}?tab=invitation`, label: event.title }}
-        eyebrow="Design"
+        back={{ href: eventHref, label: event.title }}
+        eyebrow="Card"
         title="Your invitation card"
-        description="The image you send to WhatsApp, and the preview people see when the invitation link is shared. Design one here, or upload a card you already have and we add the QR code and RSVP link."
+        description="The picture you send on WhatsApp, and the preview people see when the invitation link is shared. Pick a design, upload a card you already have, or fine-tune the style."
       />
 
-      <div role="tablist" aria-label="Card type" className="mb-6 flex flex-wrap gap-2">
-        {(
-          [
-            ["design", "Design a card"],
-            ["own", "Upload your own card"],
-          ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={mode === key}
-            onClick={() => setMode(key)}
-            className={cn(
-              "min-h-11 rounded-full border px-4 text-sm font-medium transition-colors",
-              mode === key
-                ? "border-zinc-900 bg-zinc-900 text-white"
-                : "border-zinc-200 bg-white text-zinc-700 shadow-sm hover:bg-zinc-50",
-            )}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {/* The same editor as the /new Card step: one card editor, not two.
+          Re-fetching after a save keeps coverImageKey and themeOverrides in
+          step with what the API actually stored. */}
+      <CardEditor
+        event={event}
+        templates={templates}
+        initialTab={tab ?? undefined}
+        autoSave={finishing}
+        onSaved={finishing ? () => router.replace(finishedHref) : load}
+      />
 
-      {/* Re-fetching after a save keeps coverImageKey and themeOverrides in step
-          with what the API actually stored, so a reload can't surprise anyone.
-          Whichever editor saves last decides the event's card. */}
-      {mode === "own" ? (
-        <OwnCardEditor event={event} onSaved={load} />
-      ) : (
-        <CardEditor event={event} templates={templates} onSaved={load} />
-      )}
+      <div className="mt-6">
+        <Link
+          href={eventHref}
+          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-zinc-200 bg-white px-4 text-sm font-semibold text-zinc-800 shadow-sm hover:bg-zinc-50"
+        >
+          <ArrowLeft className="size-4" aria-hidden />
+          Back to event
+        </Link>
+      </div>
     </div>
   );
 }

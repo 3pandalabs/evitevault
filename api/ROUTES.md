@@ -63,7 +63,8 @@ credentials. See `CLAUDE.md` for the rules those routes must follow.
 | | Method | Path | Notes |
 |---|---|---|---|
 | H | GET | `/events/:eventId/guests` | `?status=` filter |
-| H | POST | `/events/:eventId/guests` | Single add and bulk import (≤500); duplicate emails skipped, never overwritten. With paid upgrades on for the owner and the event not upgraded: 402 `{error: "guest_cap", cap, current}` when the NEW rows would pass `FREE_GUEST_CAP` (25); nothing is added, existing guests stay |
+| H | POST | `/events/:eventId/guests` | Single add and bulk import (≤500); duplicate emails skipped, never overwritten. With paid upgrades on for the owner and the event not upgraded: 402 `{error: "guest_cap", cap, current}` when the NEW rows would pass `FREE_GUEST_CAP` (25); nothing is added, existing guests stay. Works on a DRAFT too (simple flow R3): saved, never contacted. `sendInvites` (default true) emails only on a published event and marks those guests queued (`invite_queued_at`) |
+| H | POST | `/events/:eventId/guests/send-invitations` | `{ guestIds? }`: guests with an email and `invitedAt` null; 409 `event_not_published` on a draft. Queues them, then sends (quota, test mode). Returns `recipients, delivered, failed, failedGuests, testNotSent, quotaExhausted, emailConfigured`; the hourly job finishes queued guests the quota left |
 | H | PATCH | `/events/:eventId/guests/:guestId` | Host can record an RSVP received by phone/text |
 
 Mailing address (printed cards, migration 0025): guest rows carry `addressLine1`, `addressLine2`, `city`, `region`, `postalCode`, `country` (ISO-2, null until set), `addressVerifiedAt`, `addressDeliverable`. POST (per guest) and PATCH accept the six input fields; an address must be all blank or a complete US address (`lib/print/address.ts`), else 400 with the problem (POST adds `index`). PATCH merges the fields sent over the stored address; any change clears the verification. Host-only: listed here and in `guests.csv`, never by a public route.
@@ -84,7 +85,7 @@ Mailing address (printed cards, migration 0025): guest rows carry `addressLine1`
 | | Method | Path | Notes |
 |---|---|---|---|
 | H | GET | `/events/:eventId/announcements` | |
-| H | POST | `/events/:eventId/announcements` | Audience: all/attending/pending/maybe/declined. Row is written before the send so a partial delivery is still visible |
+| H | POST | `/events/:eventId/announcements` | 409 `event_not_published` on a draft. Audience: all/attending/pending/maybe/declined. Row is written before the send so a partial delivery is still visible |
 | H | POST | `/events/:eventId/photo-album/share` | Mails `events.photo_album_url` as a button; 409 `no_photo_album` if unset. Records an announcement row like any other broadcast |
 
 ## Templates
@@ -94,6 +95,7 @@ Mailing address (printed cards, migration 0025): guest rows carry `addressLine1`
 | H | GET | `/templates` | System templates + the caller's own |
 | H | POST | `/templates` | Saved as a host template; key is namespaced by user id |
 | H | DELETE | `/templates/:templateId` | System templates can't be deleted (predicate requires `created_by = caller`) |
+| P | GET | `/public/templates` | SYSTEM templates only (never a host's own), for the signed-out `/try` editor. 60/min per IP (429 `too_many_requests`), `cache-control: public, max-age=300` |
 
 ## Storage (R2 presigned URLs)
 

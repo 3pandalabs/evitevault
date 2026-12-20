@@ -119,18 +119,16 @@ export const KIND_HUE = {
   account: "sky",
 } as const satisfies Record<string, Hue>;
 
-/** Event page tabs. */
+/** Event page tabs (simple flow R4: Replies, Invite, Extras). */
 export const TAB_HUE = {
-  overview: "sky",
-  invitation: "violet",
-  guests: "emerald",
+  replies: "emerald",
+  invite: "violet",
   extras: "amber",
-  settings: "teal",
 } as const satisfies Record<string, Hue>;
 
 /** Collapsed extras rows, chosen so neighbouring rows differ. */
 export const EXTRA_HUE = {
-  // Invitation / Guests tabs
+  // Invite / Replies tabs
   video: "rose",
   print: "amber",
   qr: "teal",
@@ -148,10 +146,11 @@ export const EXTRA_HUE = {
   // Photos
   album: "sky",
   albumLink: "amber",
-  // Settings
+  // Formerly Settings
   reminders: "amber",
   waitlist: "violet",
   cohosts: "teal",
+  plusOnes: "emerald",
 } as const satisfies Record<string, Hue>;
 
 export type RsvpStatus = "attending" | "maybe" | "declined" | "pending" | "waitlisted";

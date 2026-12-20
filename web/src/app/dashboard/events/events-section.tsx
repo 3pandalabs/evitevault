@@ -124,7 +124,7 @@ export function EventsSection({
           {query ? (
             <>No invitations match &ldquo;{query}&rdquo;.</>
           ) : events.length === 0 ? (
-            <>No parties yet. Tap &ldquo;New invitation&rdquo; above to throw your first one.</>
+            <>No parties yet. Tap &ldquo;New invite&rdquo; above to throw your first one.</>
           ) : (
             "Nothing here yet."
           )}
@@ -208,7 +208,7 @@ export function EventCard({ ev, now, onDeleted }: { ev: EventSummary; now: numbe
             </p>
           ) : null}
           {ev.status === "draft" ? (
-            <p className="text-xs font-medium text-zinc-600">Publish to start inviting guests.</p>
+            <p className="text-xs font-medium text-zinc-600">Send it to start inviting guests.</p>
           ) : (
             <div className="flex flex-wrap items-center gap-2 pt-0.5">
               <AvatarStack names={names} />
@@ -234,7 +234,7 @@ export function EventCard({ ev, now, onDeleted }: { ev: EventSummary; now: numbe
           </Button>
         </Link>
         {canPrint ? (
-          <Link href={`/dashboard/events/${ev.id}?tab=invitation#print`} aria-label={`Print and mail ${ev.title}`}>
+          <Link href={`/dashboard/events/${ev.id}?tab=invite#print`} aria-label={`Print and mail ${ev.title}`}>
             <Button variant="outline" size="sm" className="min-h-11 rounded-full border border-zinc-200 font-semibold">
               <Printer className="size-4" />
               Print

@@ -8,7 +8,7 @@ import { EXTRA_HUE } from "../../palette";
 
 // "Ask guests for a mailing address" (printed cards, migration 0025). Off by
 // default. When on, the RSVP form shows optional address fields with one line
-// saying why; answers land on the guest row (Guests tab, host-only).
+// saying why; answers land on the guest row (Replies tab, host-only).
 export function MailingAddressToggle({
   eventId,
   enabled,
@@ -36,7 +36,7 @@ export function MailingAddressToggle({
 
   return (
     <ExtraPanel
-      title="Mailing address"
+      title="Mailing address (US)"
       icon={Mailbox}
       hue={EXTRA_HUE.mailingAddress}
       description="Ask guests where to mail a printed card."
@@ -48,7 +48,7 @@ export function MailingAddressToggle({
         Ask guests for a mailing address
       </label>
       <p className="mt-2 text-sm text-zinc-500">
-        Optional for guests. They see: &ldquo;The host wants to mail you a printed card.&rdquo; Addresses show only on your Guests tab.
+        Optional for guests. They see: &ldquo;The host wants to mail you a printed card.&rdquo; Addresses show only on your Replies tab.
       </p>
       {error ? <p className="mt-2 text-sm text-red-600">{error}</p> : null}
     </ExtraPanel>

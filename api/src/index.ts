@@ -34,7 +34,7 @@ import { publicEventRoutes, publicGiftRoutes } from "./routes/publicEvents.js";
 import { publicExtrasRoutes } from "./routes/publicExtras.js";
 import { publicGreetingRoutes } from "./routes/publicGreetings.js";
 import { storageRoutes } from "./routes/storage.js";
-import { templateRoutes } from "./routes/templates.js";
+import { publicTemplateRoutes, templateRoutes } from "./routes/templates.js";
 import { testHostRoutes } from "./routes/testHosts.js";
 import { upgradeRoutes } from "./routes/upgrades.js";
 import { videoInviteRoutes } from "./routes/videoInvites.js";
@@ -190,6 +190,9 @@ await app.register(publicGreetingRoutes);
 // Anonymous by design — a panda video's own id (random UUID) is the whole
 // credential for its /p/<id> page.
 await app.register(publicPandaVideoRoutes);
+// Anonymous by design — SYSTEM card designs only, for the signed-out /try
+// editor (rate limited per IP). A host's own templates stay behind requireAuth.
+await app.register(publicTemplateRoutes);
 await app.register(contactRoutes);
 await app.register(metricsRoutes);
 

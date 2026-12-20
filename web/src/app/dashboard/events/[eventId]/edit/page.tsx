@@ -5,46 +5,10 @@ import { PageHeader } from "../../../ui";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
-import { getEvent, updateEvent, type EventInput, type ThemeOverrides } from "@/lib/api/host";
-import { utcToZonedWallTime } from "@/lib/datetime";
+import { getEvent, updateEvent, type EventInput } from "@/lib/api/host";
 import { formatEventDate, formatEventTime, formatTimeZoneLabel } from "@/lib/utils";
-import { EventForm, type EventFormValues } from "../../event-form";
+import { EventForm, eventFormValues, type EventFormValues } from "../../event-form";
 import { NotifyGuestsDialog, type EventChange } from "./notify-guests-dialog";
-
-// The API stores absolute instants; the form edits wall-clock time in the
-// event's own zone. Converting here rather than in the form keeps the form
-// unaware of which representation it was handed.
-function toFormValues(ev: Record<string, unknown>): Partial<EventFormValues> {
-  const timezone = (ev.timezone as string) ?? undefined;
-  const startsAt = ev.startsAt as string | null;
-  const endsAt = ev.endsAt as string | null;
-
-  return {
-    title: (ev.title as string) ?? "",
-    description: (ev.description as string | null) ?? "",
-    hostDisplayName: (ev.hostDisplayName as string | null) ?? "",
-    startsAt: startsAt && timezone ? utcToZonedWallTime(startsAt, timezone) : undefined,
-    endsAt: endsAt && timezone ? utcToZonedWallTime(endsAt, timezone) : "",
-    timezone,
-    locationName: (ev.locationName as string | null) ?? "",
-    locationAddress: (ev.locationAddress as string | null) ?? "",
-    locationMapUrl: (ev.locationMapUrl as string | null) ?? "",
-    templateId: (ev.templateId as string | null) ?? null,
-    allowPlusOnes: (ev.allowPlusOnes as boolean | undefined) ?? true,
-    maxPlusOnes: (ev.maxPlusOnes as number | undefined) ?? 2,
-    collectDietary: (ev.collectDietary as boolean | undefined) ?? false,
-    allowPublicRsvp: (ev.allowPublicRsvp as boolean | undefined) ?? true,
-    guestbookEnabled: (ev.guestbookEnabled as boolean | undefined) ?? true,
-    showGuestList: (ev.showGuestList as boolean | undefined) ?? false,
-    capacity: ev.capacity == null ? "" : String(ev.capacity),
-    photoAlbumUrl: (ev.photoAlbumUrl as string | null) ?? "",
-    art: (ev.themeOverrides as { art?: string } | null)?.art ?? null,
-    // Keep undefined (design's own) and null (no animation) apart.
-    animatedBg: (
-      ev.themeOverrides as { animatedBg?: { category: string; slug: string } | null } | null
-    )?.animatedBg,
-  };
-}
 
 // "" and null both mean "no address"; a trailing space is not a change.
 const same = (a?: string | null, b?: string | null) => (a ?? "").trim() === (b ?? "").trim();
@@ -107,7 +71,7 @@ export default function EditEventPage() {
         setTitle(ev.title);
         setPublished(ev.status === "published");
         setOriginal(ev as unknown as EventInput);
-        setInitial(toFormValues(ev as unknown as Record<string, unknown>));
+        setInitial(eventFormValues(ev as unknown as Record<string, unknown>));
       })
       .catch((err) => {
         if (err instanceof ApiError && err.status === 401) {
@@ -146,20 +110,15 @@ export default function EditEventPage() {
 
       <EventForm
         initial={initial}
-        submitLabel="Save changes"
+        submitLabel="Save"
         cancelHref={`/dashboard/events/${eventId}`}
         failureMessage="Couldn't save the changes. Check the fields and try again."
+        cardHref={`/dashboard/events/${eventId}/design`}
         onSubmit={async (input) => {
           try {
-            // The form owns only the artwork and the animated background of
-            // themeOverrides. Carry the host's own uploaded card across, or
-            // saving the details would drop it (and the API deletes the
-            // original it no longer points at).
-            const ownCard = (original as { themeOverrides?: ThemeOverrides | null } | null)?.themeOverrides?.ownCard;
-            await updateEvent(
-              eventId,
-              ownCard ? { ...input, themeOverrides: { ...(input.themeOverrides ?? {}), ownCard } } : input,
-            );
+            // Details only: the form sends no templateId or themeOverrides,
+            // so the card (design, animated background, own card) is kept.
+            await updateEvent(eventId, input);
 
             // Offered only for a published event: on a draft nobody has been
             // told anything yet, so there is nothing to correct.

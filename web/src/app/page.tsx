@@ -196,9 +196,15 @@ export default function HomePage() {
           </a>
           <Link
             href="/login"
-            className="rounded-full border border-zinc-300 bg-white/70 px-5 py-2 text-zinc-900 backdrop-blur transition-colors hover:bg-zinc-900 hover:text-white"
+            className="hover:text-zinc-900"
           >
             Sign in
+          </Link>
+          <Link
+            href="/new/details"
+            className="rounded-full bg-zinc-900 px-5 py-2 text-white shadow-sm transition-colors hover:bg-violet-700"
+          >
+            Try it free
           </Link>
         </nav>
       </header>
@@ -239,8 +245,10 @@ export default function HomePage() {
                 guests to install, no account for them to create.
               </p>
               <div className="mt-9 flex flex-wrap items-center gap-4">
-                <Link href="/login" className={btnDark}>
-                  Create your invitation <ArrowRight className="size-4" />
+                {/* Signed-out visitors design first (the /new steps, watermarked
+                    preview) and sign up when they want to send it. */}
+                <Link href="/new/details" className={btnDark}>
+                  Create your invitation free <ArrowRight className="size-4" />
                 </Link>
                 <a
                   href="#how"
@@ -249,6 +257,25 @@ export default function HomePage() {
                   See how it works
                 </a>
               </div>
+              {/* Every type is open without an account — say so up front, so a
+                  visitor after a greeting or holiday card isn't sent to login. */}
+              <p className="mt-5 flex flex-wrap items-center gap-2 text-sm text-zinc-600">
+                <span className="font-medium text-zinc-700">No sign-up to try:</span>
+                {[
+                  { href: "/new/details", label: "Invitation" },
+                  { href: "/try/greeting", label: "Greeting card" },
+                  { href: "/try/greeting?holiday=1", label: "Holiday card" },
+                  { href: "/try/quick", label: "Quick greeting" },
+                ].map((c) => (
+                  <Link
+                    key={c.href}
+                    href={c.href}
+                    className="rounded-full border border-zinc-300 bg-white/70 px-3 py-1 font-medium text-zinc-800 backdrop-blur transition-colors hover:border-violet-400 hover:text-violet-700"
+                  >
+                    {c.label}
+                  </Link>
+                ))}
+              </p>
               <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-zinc-600">
                 {["No app for guests", "Works on any phone", "One link for everything"].map(
                   (t) => (
@@ -674,20 +701,20 @@ export default function HomePage() {
             <div aria-hidden className="rv-dash absolute top-6 right-[12%] left-[12%] hidden h-0.5 md:block" />
             {[
               [
-                "Design the invitation",
-                "Start from a template, then change the colours, typography and cover image until it looks like your event rather than like software.",
+                "Add the details",
+                "What, when and where. Plus-ones, a guestbook and the rest can wait until later.",
               ],
               [
-                "Share one link",
-                "Copy it, send it by WhatsApp, SMS or email, or print the QR code for a physical card. Every guest gets the same invitation page.",
+                "Pick a card",
+                "A design for every occasion, an animated one, or upload your own. Change the colours, fonts and photo until it looks like your event.",
               ],
               [
-                "Watch the replies land",
-                "Responses appear as they come in, with plus-ones named and any dietary requirements attached.",
+                "Add guests, or don't",
+                "Paste names, phones or emails, or import a list. Or skip it and share one link in a group chat. Nobody hears from us yet.",
               ],
               [
-                "Send the photos afterwards",
-                "Paste a link to your shared album and send it to everyone you invited, or only to the people who actually came.",
+                "Send it on WhatsApp",
+                "One tap shares your card with a tap-to-RSVP link. Email, text or a QR code work too, and the replies land as they come in.",
               ],
             ].map(([title, body], i) => (
               <li key={title} className="relative">
@@ -734,10 +761,10 @@ export default function HomePage() {
               Create the invitation, share the link, and let the replies come to you.
             </p>
             <Link
-              href="/login"
+              href="/new/details"
               className="rv-btn-shine relative mt-9 inline-flex items-center gap-2 rounded-full bg-white px-8 py-4 text-base font-semibold text-zinc-900 shadow-xl transition-transform hover:-translate-y-0.5"
             >
-              Get started <ArrowRight className="size-4" />
+              Try it free <ArrowRight className="size-4" />
             </Link>
           </div>
         </section>

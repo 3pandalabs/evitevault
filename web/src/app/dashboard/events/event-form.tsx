@@ -1,17 +1,17 @@
 "use client";
 
-import { ImageUp, Loader2 } from "lucide-react";
+import { ChevronDown, Loader2, Palette } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { listTemplates, type EventInput, type Template } from "@/lib/api/host";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Textarea } from "@/components/ui/input";
-import { browserTimeZone, timeZones, zonedWallTimeToUtc } from "@/lib/datetime";
-import { ART_CHOICES, ART_LABELS, CoverArt, type ArtPalette } from "@/lib/coverArt";
+import { browserTimeZone, timeZones, utcToZonedWallTime, zonedWallTimeToUtc } from "@/lib/datetime";
+import { categoryLabel, sortCategories } from "@/lib/templateCategories";
+import { timeZoneAbbr } from "@/lib/tzAbbr";
 import { cn } from "@/lib/utils";
-import { TemplatePicker } from "./template-picker";
-import type { AnimatedBgChoice } from "@/lib/animatedBg";
+import { HUES } from "../palette";
 
 // Wall-clock strings, not instants: every date field here is what a
 // `datetime-local` input holds, read in `timezone`. The conversion to absolute
@@ -35,13 +35,39 @@ export type EventFormValues = {
   guestbookEnabled: boolean;
   showGuestList: boolean;
   capacity: string;
-  /** Cover artwork override; null keeps whatever the design ships with. */
-  art: string | null;
-  /** Explicit background clip (themeOverrides.animatedBg): undefined =
-   *  design's own, null = no animation, object = that clip. */
-  animatedBg?: AnimatedBgChoice;
   photoAlbumUrl: string;
 };
+
+// The API stores absolute instants; the form edits wall-clock time in the
+// event's own zone. Converting here rather than in the form keeps the form
+// unaware of which representation it was handed. Used by the edit screen
+// (a loaded event) and the signed-out /try/invite editor (its draft body).
+export function eventFormValues(ev: Record<string, unknown>): Partial<EventFormValues> {
+  const timezone = (ev.timezone as string) ?? undefined;
+  const startsAt = ev.startsAt as string | null;
+  const endsAt = ev.endsAt as string | null;
+
+  return {
+    title: (ev.title as string) ?? "",
+    description: (ev.description as string | null) ?? "",
+    hostDisplayName: (ev.hostDisplayName as string | null) ?? "",
+    startsAt: startsAt && timezone ? utcToZonedWallTime(startsAt, timezone) : undefined,
+    endsAt: endsAt && timezone ? utcToZonedWallTime(endsAt, timezone) : "",
+    timezone,
+    locationName: (ev.locationName as string | null) ?? "",
+    locationAddress: (ev.locationAddress as string | null) ?? "",
+    locationMapUrl: (ev.locationMapUrl as string | null) ?? "",
+    templateId: (ev.templateId as string | null) ?? null,
+    allowPlusOnes: (ev.allowPlusOnes as boolean | undefined) ?? true,
+    maxPlusOnes: (ev.maxPlusOnes as number | undefined) ?? 2,
+    collectDietary: (ev.collectDietary as boolean | undefined) ?? false,
+    allowPublicRsvp: (ev.allowPublicRsvp as boolean | undefined) ?? true,
+    guestbookEnabled: (ev.guestbookEnabled as boolean | undefined) ?? true,
+    showGuestList: (ev.showGuestList as boolean | undefined) ?? false,
+    capacity: ev.capacity == null ? "" : String(ev.capacity),
+    photoAlbumUrl: (ev.photoAlbumUrl as string | null) ?? "",
+  };
+}
 
 // Sensible default: 7pm a week out, rounded, so the form opens on a plausible
 // evening rather than "now", which is never when a party starts.
@@ -69,17 +95,37 @@ export function EventForm({
   cancelHref,
   failureMessage,
   onSubmit,
-  offerOwnCard = false,
+  cardHref,
+  loadTemplates = listTemplates,
+  variant = "full",
 }: {
   initial?: Partial<EventFormValues>;
   submitLabel: string;
   cancelHref: string;
   failureMessage: string;
-  onSubmit: (input: EventInput, extra: { ownCard: boolean }) => Promise<void>;
-  /** Show the "Upload your own card" option (event creation only). */
-  offerOwnCard?: boolean;
+  onSubmit: (input: EventInput) => Promise<void>;
+  /** The edit screen: where the card editor is, linked from a small note.
+   *  The design (template, animated background, artwork, own card) lives
+   *  only in the card editor; this form is details only. */
+  cardHref?: string;
+  /** Where the design list comes from. The signed-out /try/invite editor
+   *  passes listPublicTemplates (system designs, no token). */
+  loadTemplates?: () => Promise<{ templates: Template[] }>;
+  /** "steps" = the Details step of the /new flow: occasion chips, name, when
+   *  and where up front, everything else under a collapsed "More options",
+   *  and no design section (the Card step owns the design, so themeOverrides
+   *  is left out of the submitted input). "full" = the edit screen, details
+   *  only: it sends neither templateId nor themeOverrides. */
+  variant?: "full" | "steps";
 }) {
   const zones = useMemo(() => timeZones(), []);
+  const steps = variant === "steps";
+  // "Asia/Kolkata (IST)", "America/New York (EST)": the abbreviation guests
+  // see on the invitation (lib/tzAbbr), computed once.
+  const zoneLabels = useMemo(() => {
+    const now = new Date();
+    return new Map(zones.map((z) => [z, `${z.replace(/_/g, " ")} (${timeZoneAbbr(now, z)})`]));
+  }, [zones]);
 
   const [templates, setTemplates] = useState<Template[]>([]);
 
@@ -102,23 +148,16 @@ export function EventForm({
   const [showGuestList, setShowGuestList] = useState(initial?.showGuestList ?? false);
   const [capacity, setCapacity] = useState(initial?.capacity ?? "");
   const [photoAlbumUrl, setPhotoAlbumUrl] = useState(initial?.photoAlbumUrl ?? "");
-  const [art, setArt] = useState<string | null>(initial?.art ?? null);
-  // The explicit background clip, picked from the clip cards in the design
-  // browser. undefined = design's own, null = none, object = that clip.
-  const [animatedBg, setAnimatedBg] = useState<AnimatedBgChoice | undefined>(initial?.animatedBg);
 
   const selectedTemplate = templates.find((t) => t.id === templateId) ?? null;
-
-  // "Upload your own card" picked at creation: the parent sends the host
-  // straight to the upload step after saving. The template still styles the
-  // invitation page around the card.
-  const [ownCard, setOwnCard] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Only the steps layout picks a design (its occasion chips).
   useEffect(() => {
-    listTemplates()
+    if (!steps) return;
+    loadTemplates()
       .then((d) => {
         setTemplates(d.templates);
         // Only defaults when nothing is chosen yet, so editing an event keeps
@@ -126,7 +165,7 @@ export function EventForm({
         setTemplateId((current) => current ?? d.templates[0]?.id ?? null);
       })
       .catch(() => setError("Couldn't load invitation templates."));
-  }, []);
+  }, [loadTemplates, steps]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -152,7 +191,9 @@ export function EventForm({
         locationName: locationName.trim() || null,
         locationAddress: locationAddress.trim() || null,
         locationMapUrl: locationMapUrl.trim() || null,
-        templateId,
+        // The steps layout picks the starting design (occasion chips); the
+        // edit screen leaves the design to the card editor.
+        ...(steps ? { templateId } : {}),
         allowPlusOnes,
         maxPlusOnes,
         capacity: capacity ? Number(capacity) : null,
@@ -162,13 +203,8 @@ export function EventForm({
         guestPhotosEnabled: guestbookEnabled,
         showGuestList,
         photoAlbumUrl: photoAlbumUrl.trim() || null,
-        // An empty object rather than null: null would also be the way to clear
-        // every other per-event override, and this form only owns the artwork.
-        themeOverrides: {
-          ...(art ? { art } : {}),
-          ...(animatedBg !== undefined ? { animatedBg } : {}),
-        },
-      }, { ownCard: offerOwnCard && ownCard });
+        // No themeOverrides from either layout: the card editor owns them.
+      });
     } catch {
       setError(failureMessage);
     } finally {
@@ -176,13 +212,9 @@ export function EventForm({
     }
   }
 
-  return (
-    <form onSubmit={handleSubmit} className="mt-6 space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>The basics</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
+  // Field blocks, shared by both layouts so a field can't drift between them.
+  const titleField = (
+    <>
           <div className="space-y-1.5">
             <Label htmlFor="title">Event title</Label>
             <Input
@@ -194,7 +226,10 @@ export function EventForm({
               placeholder="Thanksgiving at ours"
             />
           </div>
-
+    </>
+  );
+  const hostField = (
+    <>
           <div className="space-y-1.5">
             <Label htmlFor="host">Hosted by</Label>
             <Input
@@ -208,7 +243,10 @@ export function EventForm({
               Shown on the invitation. Leave blank to use your account name.
             </p>
           </div>
-
+    </>
+  );
+  const descriptionField = (
+    <>
           <div className="space-y-1.5">
             <Label htmlFor="description">Description</Label>
             <Textarea
@@ -220,15 +258,10 @@ export function EventForm({
               placeholder="Come for the turkey, stay for the pie…"
             />
           </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>When</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
+    </>
+  );
+  const startsField = (
+    <>
             <div className="space-y-1.5">
               <Label htmlFor="starts">Starts</Label>
               <Input
@@ -239,6 +272,10 @@ export function EventForm({
                 onChange={(e) => setStartsAt(e.target.value)}
               />
             </div>
+    </>
+  );
+  const endsField = (
+    <>
             <div className="space-y-1.5">
               <Label htmlFor="ends">Ends (optional)</Label>
               <Input
@@ -248,19 +285,21 @@ export function EventForm({
                 onChange={(e) => setEndsAt(e.target.value)}
               />
             </div>
-          </div>
-
+    </>
+  );
+  const tzField = (
+    <>
           <div className="space-y-1.5">
             <Label htmlFor="tz">Timezone</Label>
             <select
               id="tz"
               value={timezone}
               onChange={(e) => setTimezone(e.target.value)}
-              className="flex h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              className="flex min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
             >
               {zones.map((z) => (
                 <option key={z} value={z}>
-                  {z}
+                  {zoneLabels.get(z) ?? z}
                 </option>
               ))}
             </select>
@@ -270,14 +309,10 @@ export function EventForm({
               The invitation shows these times in this zone for every guest, wherever they are.
             </p>
           </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Where</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
+    </>
+  );
+  const placeField = (
+    <>
           <div className="space-y-1.5">
             <Label htmlFor="loc-name">Place name</Label>
             <Input
@@ -288,6 +323,10 @@ export function EventForm({
               placeholder="The house"
             />
           </div>
+    </>
+  );
+  const addressField = (
+    <>
           <div className="space-y-1.5">
             <Label htmlFor="loc-addr">Address</Label>
             <Input
@@ -298,6 +337,10 @@ export function EventForm({
               placeholder="42 Maple Street, Portland, OR 97201"
             />
           </div>
+    </>
+  );
+  const mapField = (
+    <>
           <div className="space-y-1.5">
             <Label htmlFor="loc-map">Map link</Label>
             <Input
@@ -309,102 +352,10 @@ export function EventForm({
               placeholder="https://maps.google.com/?q=…"
             />
           </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Design</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          {offerOwnCard ? (
-            <button
-              type="button"
-              aria-pressed={ownCard}
-              onClick={() => setOwnCard((v) => !v)}
-              className={cn(
-                "flex w-full items-start gap-3 rounded-xl border p-4 text-left transition-colors",
-                ownCard
-                  ? "border-violet-500 bg-violet-50 ring-2 ring-violet-200"
-                  : "border-zinc-200 bg-white hover:bg-zinc-50",
-              )}
-            >
-              <span className="mt-0.5 rounded-lg bg-violet-100 p-2 text-violet-700">
-                <ImageUp className="size-5" aria-hidden />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold text-zinc-900">
-                  Upload your own card {ownCard ? "(selected)" : ""}
-                </span>
-                <span className="mt-0.5 block text-sm text-zinc-600">
-                  Already have a card from Canva, a designer or a printed one? After you save, upload
-                  it and we add the QR code and RSVP link. The design below still styles the
-                  invitation page.
-                </span>
-                {ownCard ? (
-                  <span className="mt-2 block text-sm font-medium text-violet-800">
-                    Next: fill in the details above, then press &ldquo;Save &amp; upload card&rdquo;
-                    at the bottom &mdash; you&apos;ll upload your card on the next screen.
-                  </span>
-                ) : null}
-              </span>
-            </button>
-          ) : null}
-          <TemplatePicker
-            templates={templates}
-            value={templateId}
-            onChange={(id) => {
-              setTemplateId(id);
-              // One background slot: picking a design replaces a chosen clip.
-              setAnimatedBg(undefined);
-            }}
-            sampleTitle={title}
-            animatedBg={animatedBg}
-            onAnimatedBgChange={setAnimatedBg}
-          />
-
-          {/* Artwork is separate from the design so a host can keep the
-              typography and colours they like and still swap the picture — the
-              two used to be one decision, which meant changing the artwork
-              meant changing the whole invitation. */}
-          {selectedTemplate ? (
-            <div className="space-y-2 border-t border-slate-100 pt-5">
-              <div>
-                <Label>Cover artwork</Label>
-                <p className="text-xs text-slate-500">
-                  Drawn in this design&apos;s own colours. Upload a photo on the event page
-                  afterwards and it takes the artwork&apos;s place.
-                </p>
-              </div>
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-                <ArtTile
-                  label="Design's own"
-                  art={selectedTemplate.theme.art ?? "plain"}
-                  palette={selectedTemplate.theme.palette}
-                  selected={art === null}
-                  onClick={() => setArt(null)}
-                />
-                {ART_CHOICES.map((a) => (
-                  <ArtTile
-                    key={a}
-                    label={ART_LABELS[a]}
-                    art={a}
-                    palette={selectedTemplate.theme.palette}
-                    selected={art === a}
-                    onClick={() => setArt(a)}
-                  />
-                ))}
-              </div>
-            </div>
-          ) : null}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>RSVPs</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
+    </>
+  );
+  const rsvpFields = (
+    <>
           <Toggle
             id="public-rsvp"
             checked={allowPublicRsvp}
@@ -464,20 +415,10 @@ export function EventForm({
               className="max-w-32"
             />
           </div>
-        </CardContent>
-      </Card>
-
-      {/* Deliberately a link the host pastes rather than a Google account
-          connection. Google Photos' API only lets an app see media it uploaded
-          itself, so an album created from here would sit empty next to the one
-          the host is actually filling from their phone. Making the album is
-          three taps in the Photos app; sending it to everyone who came is the
-          part that's tedious, and that's what the event page does. */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Photos afterwards</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
+    </>
+  );
+  const albumField = (
+    <>
           <div className="space-y-1.5">
             <Label htmlFor="album-url">Shared photo album link</Label>
             <Input
@@ -504,9 +445,10 @@ export function EventForm({
               Open Google Photos albums &rarr;
             </a>
           </div>
-        </CardContent>
-      </Card>
-
+    </>
+  );
+  const footer = (
+    <>
       {error ? (
         <p role="alert" className="text-sm text-red-600">
           {error}
@@ -516,7 +458,7 @@ export function EventForm({
       <div className="flex gap-3">
         <Button type="submit" size="lg" disabled={submitting || !title.trim()}>
           {submitting ? <Loader2 className="size-4 animate-spin" /> : null}
-          {offerOwnCard && ownCard ? "Save & upload card" : submitLabel}
+          {submitLabel}
         </Button>
         <Link href={cancelHref}>
           <Button type="button" variant="ghost" size="lg">
@@ -524,39 +466,207 @@ export function EventForm({
           </Button>
         </Link>
       </div>
-    </form>
+    </>
   );
-}
 
-function ArtTile({
-  label,
-  art,
-  palette,
-  selected,
-  onClick,
-}: {
-  label: string;
-  art: string;
-  palette: ArtPalette;
-  selected: boolean;
-  onClick: () => void;
-}) {
+  // The Details step: what a first-time host needs, nothing more. The
+  // occasion picks a starting design (the first of that category); the Card
+  // step is where the design itself is chosen.
+  function renderSteps() {
+    const categories = sortCategories(templates.map((t) => t.category));
+    const occasion = selectedTemplate?.category ?? null;
+    const [date, time] = [startsAt.slice(0, 10), startsAt.slice(11, 16)];
+    return (
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <Card>
+          <CardContent className="space-y-5 pt-6">
+            {categories.length > 0 ? (
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-semibold text-zinc-900">What are you hosting?</legend>
+                <div className="flex flex-wrap gap-2">
+                  {categories.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      aria-pressed={occasion === c}
+                      onClick={() => {
+                        if (occasion === c) return;
+                        setTemplateId(templates.find((t) => t.category === c)?.id ?? null);
+                      }}
+                      className={cn(
+                        "min-h-11 rounded-full border px-4 text-sm font-medium transition-colors",
+                        occasion === c
+                          ? cn("border-transparent", HUES.violet.solid)
+                          : "border-zinc-200 bg-white text-zinc-800 hover:bg-zinc-50",
+                      )}
+                    >
+                      {categoryLabel(c)}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            ) : null}
+
+            {titleField}
+
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div className="min-w-0 space-y-1.5">
+                <Label htmlFor="start-date">Date</Label>
+                <Input
+                  id="start-date"
+                  type="date"
+                  required
+                  className="min-h-11"
+                  value={date}
+                  onChange={(e) => e.target.value && setStartsAt(`${e.target.value}T${time || "19:00"}`)}
+                />
+              </div>
+              <div className="min-w-0 space-y-1.5">
+                <Label htmlFor="start-time">Time</Label>
+                <Input
+                  id="start-time"
+                  type="time"
+                  required
+                  className="min-h-11"
+                  value={time}
+                  onChange={(e) => e.target.value && setStartsAt(`${date}T${e.target.value}`)}
+                />
+              </div>
+              <div className="min-w-0 sm:col-span-3">{tzField}</div>
+            </div>
+
+            {placeField}
+            {addressField}
+          </CardContent>
+        </Card>
+
+        {/* Everything optional, closed until asked for. All of it is also
+            editable later on the event page. */}
+        <details className="group rounded-xl border border-zinc-200 bg-white shadow-sm">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold text-zinc-900">
+            <span className="min-w-0">
+              More options
+              <span className="block text-xs font-normal text-zinc-500">
+                Host name, description, end time, map link, plus-ones, capacity, guestbook, photo album
+              </span>
+            </span>
+            <ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden />
+          </summary>
+          <div className="space-y-4 border-t border-zinc-100 px-4 py-4">
+            {hostField}
+            {descriptionField}
+            {endsField}
+            {mapField}
+            {rsvpFields}
+            {albumField}
+          </div>
+        </details>
+
+        {error ? (
+          <p role="alert" className="text-sm text-red-600">
+            {error}
+          </p>
+        ) : null}
+
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <Link href={cancelHref} className="sm:w-auto">
+            <Button type="button" variant="ghost" size="lg" className="min-h-11 w-full rounded-full sm:w-auto">
+              Cancel
+            </Button>
+          </Link>
+          <Button
+            type="submit"
+            size="lg"
+            className={cn("min-h-11 w-full rounded-full font-bold sm:w-auto", HUES.violet.solid)}
+            disabled={submitting || !title.trim()}
+          >
+            {submitting ? <Loader2 className="size-4 animate-spin" /> : null}
+            {submitLabel}
+          </Button>
+        </div>
+      </form>
+    );
+  }
+
+  if (steps) return renderSteps();
+
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={selected}
-      title={label}
-      className={cn(
-        "overflow-hidden rounded-lg border-2 text-left transition",
-        selected ? "border-slate-900" : "border-slate-200 hover:border-slate-300",
-      )}
-    >
-      <div className="h-12">
-        <CoverArt art={art} palette={palette} />
-      </div>
-      <p className="truncate px-1.5 py-1 text-[11px] text-slate-600">{label}</p>
-    </button>
+    <form onSubmit={handleSubmit} className="mt-6 space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle>The basics</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {titleField}
+          {hostField}
+          {descriptionField}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>When</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            {startsField}
+            {endsField}
+          </div>
+
+          {tzField}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Where</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {placeField}
+          {addressField}
+          {mapField}
+        </CardContent>
+      </Card>
+
+      {cardHref ? (
+        <Link
+          href={cardHref}
+          className="flex min-h-11 items-center gap-3 rounded-xl border border-violet-200 bg-violet-50 p-4 text-sm text-zinc-800 hover:bg-violet-100/70"
+        >
+          <Palette className="size-5 shrink-0 text-violet-600" aria-hidden />
+          <span className="min-w-0">
+            <span className="block font-semibold text-zinc-900">Looking for the design?</span>
+            Designs, animated backgrounds, your own card, fonts and colours are all in the card editor.
+          </span>
+        </Link>
+      ) : null}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>RSVPs</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {rsvpFields}
+        </CardContent>
+      </Card>
+
+      {/* Deliberately a link the host pastes rather than a Google account
+          connection. Google Photos' API only lets an app see media it uploaded
+          itself, so an album created from here would sit empty next to the one
+          the host is actually filling from their phone. Making the album is
+          three taps in the Photos app; sending it to everyone who came is the
+          part that's tedious, and that's what the event page does. */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Photos afterwards</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {albumField}
+        </CardContent>
+      </Card>
+
+      {footer}
+    </form>
   );
 }
 

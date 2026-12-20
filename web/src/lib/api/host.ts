@@ -171,6 +171,9 @@ export type EventSummary = {
   albumEnabled?: boolean;
   albumGuestUploads?: boolean;
   askMailingAddress?: boolean;
+  // Only on the full row: the Extras tab's plus-ones switch (simple flow R4).
+  allowPlusOnes?: boolean;
+  maxPlusOnes?: number;
 };
 
 export type RsvpQuestion = {
@@ -325,6 +328,17 @@ export type EventInput = {
 
 export const listTemplates = () => hostFetch<{ templates: Template[] }>("/templates");
 
+// SYSTEM designs only, no token: the signed-out /try editor (GET
+// /public/templates, rate limited per IP). Same row shape as listTemplates.
+export async function listPublicTemplates(): Promise<{ templates: Template[] }> {
+  const res = await fetch(`${API_URL}/public/templates`);
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { error?: string } | null;
+    throw new ApiError(res.status, body?.error ?? "request_failed");
+  }
+  return res.json();
+}
+
 export const createEvent = (input: EventInput) =>
   hostFetch<{ id: string; slug: string }>("/events", {
     method: "POST",
@@ -337,9 +351,8 @@ export const updateEvent = (
 ) =>
   hostFetch<EventSummary>(`/events/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
 
-// Publishing makes the invitation link work. It sends nothing — guests can
-// only be added once an event is published, so there is no list to mail at
-// this point, and sending is the host's own next step.
+// Publishing makes the invitation link work. It sends nothing. The Send step
+// (app/new/send-step.tsx) calls it on the host's first share or email.
 export const publishEvent = (id: string) =>
   hostFetch<EventSummary>(`/events/${id}/publish`, { method: "POST" });
 
@@ -687,18 +700,11 @@ export const addGuests = (
     testNotSent?: number;
   }>(`/events/${id}/guests`, {
     method: "POST",
-    // Adding a guest to a published event invites them, immediately. Adding
-    // someone to the guest list of a live event IS the act of inviting them,
-    // and a separate confirmation step only makes sense while the invitation
-    // link might not work yet — which can no longer happen, because guests
-    // cannot be added to a draft at all.
-    //
-    // The irreversibility that argued for a second step is handled by the
-    // ordering instead: the host has already published, seen the live link,
-    // and is now typing addresses into a box on that event. Nothing about that
-    // reads as a dry run.
-    // Guest import (CSV) may add a list quietly and invite later.
-    body: JSON.stringify({ guests, sendInvites: opts.sendInvites ?? true }),
+    // Saving guests never contacts them by default (simple flow R4, the R3
+    // queued model): on a live event too, new guests get the invite when the
+    // host presses Send / "Email N guests" (send-invitations queues and
+    // sends). Pass sendInvites: true only for an explicit "add and email now".
+    body: JSON.stringify({ guests, sendInvites: opts.sendInvites ?? false }),
   });
 
 export type FailedGuest = { id: string; name: string; email: string };
@@ -716,10 +722,15 @@ export const sendInvitations = (id: string, includeResponded = false, guestIds?:
     emailConfigured: boolean;
     /** Test mode: invitations held back, not sent. */
     testNotSent?: number;
+    /** The daily allowance ran out; the rest go out when it resets (hourly job). */
+    quotaExhausted?: boolean;
   }>(`/events/${id}/guests/send-invitations`, {
     method: "POST",
     body: JSON.stringify({ includeResponded, ...(guestIds?.length ? { guestIds } : {}) }),
   });
+
+export const deleteGuest = (eventId: string, guestId: string) =>
+  hostFetch<void>(`/events/${eventId}/guests/${guestId}`, { method: "DELETE" });
 
 export const updateGuest = (eventId: string, guestId: string, patch: Partial<GuestRow>) =>
   hostFetch<GuestRow>(`/events/${eventId}/guests/${guestId}`, {

@@ -79,7 +79,7 @@ export default function GreetingsPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Greetings"
+        eyebrow="Cards & greetings"
         title="Greeting cards"
         description="A designed card with a message: a thank-you, a season's greeting, a hello. No date, place or RSVP. Save it, then email it."
         actions={newButton}

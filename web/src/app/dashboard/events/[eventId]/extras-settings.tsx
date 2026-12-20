@@ -1,6 +1,6 @@
 "use client";
 
-import { BellRing, Gift, HandCoins, Loader2, Music, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { BellRing, Gift, HandCoins, Loader2, Music, Plus, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { ApiError } from "@/lib/api/browser";
 import { updateEvent, type EventSummary } from "@/lib/api/host";
@@ -50,12 +50,12 @@ function Note({ m, block }: { m: { block: string; text: string; error?: boolean 
   return <p className={m.error ? "text-sm text-red-600" : "text-sm text-emerald-700"}>{m.text}</p>;
 }
 
-export type ExtrasBlock = "reminders" | "waitlist" | "links" | "chipIn";
+export type ExtrasBlock = "plusOnes" | "reminders" | "waitlist" | "links" | "chipIn";
 
 /**
- * `only` picks which blocks to render, so the event page can put reminders and
- * waitlist under Settings and the guest-page links under Extras. Each block
- * saves itself, so two instances never fight over the same fields.
+ * `only` picks which blocks to render, so the Extras tab can interleave them
+ * with the other rows in one list. Each block saves itself, so two instances
+ * never fight over the same fields.
  */
 export function ExtrasSettings({
   event,
@@ -72,6 +72,8 @@ export function ExtrasSettings({
   const shows = (b: ExtrasBlock) => (!only || only.includes(b)) && !(b === "chipIn" && freeOnly);
   const { saving, message, save } = useSaver(event.id, onSaved);
 
+  const [plusOnes, setPlusOnes] = useState(event.allowPlusOnes ?? true);
+  const [maxPlusOnes, setMaxPlusOnes] = useState(event.maxPlusOnes ?? 2);
   const [reminders, setReminders] = useState(event.remindersEnabled ?? true);
   const [remindMaybe, setRemindMaybe] = useState(event.reminderIncludeMaybe ?? false);
   const [approval, setApproval] = useState(event.approvalRequired ?? false);
@@ -84,6 +86,43 @@ export function ExtrasSettings({
 
   return (
     <div className="space-y-3">
+      {shows("plusOnes") ? (
+      <ExtraPanel
+        title="Plus-ones"
+        icon={UserPlus} hue={EXTRA_HUE.plusOnes}
+        description="Let guests bring someone, and say how many."
+        status={(event.allowPlusOnes ?? true) ? `On, up to ${event.maxPlusOnes ?? 2}` : "Off"}
+        on={event.allowPlusOnes ?? true}
+      >
+        <div className="space-y-1">
+          <Toggle checked={plusOnes} onChange={setPlusOnes} label="Guests can bring someone" hint="They add their names on the RSVP form; the headcount includes them." />
+        </div>
+        <div className="mt-2 flex items-center gap-2">
+          <Label htmlFor="max-plus-ones" className="text-sm">Up to</Label>
+          <select
+            id="max-plus-ones"
+            className="min-h-11 rounded-lg border border-zinc-200 bg-white px-3 text-sm disabled:opacity-60"
+            value={maxPlusOnes}
+            disabled={!plusOnes}
+            onChange={(e) => setMaxPlusOnes(Number(e.target.value))}
+          >
+            {Array.from(new Set([1, 2, 3, 4, 5, 6, 8, 10, maxPlusOnes])).sort((x, y) => x - y).map((n) => (
+              <option key={n} value={n}>
+                {n} {n === 1 ? "person" : "people"} each
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="mt-3 flex items-center gap-3">
+          <Button size="sm" className="rounded-full" disabled={saving === "plus"} onClick={() => save("plus", { allowPlusOnes: plusOnes, maxPlusOnes })}>
+            {saving === "plus" ? <Loader2 className="size-4 animate-spin" /> : null}
+            Save
+          </Button>
+          <Note m={message} block="plus" />
+        </div>
+      </ExtraPanel>
+      ) : null}
+
       {shows("reminders") ? (
       <ExtraPanel
         title="Day-before reminder"
@@ -191,7 +230,7 @@ export function ExtrasSettings({
 
       {shows("chipIn") ? (
       <ExtraPanel
-        title="Your Venmo, Cash App or PayPal"
+        title="Chip in (Venmo, Cash App, PayPal)"
         icon={HandCoins} hue={EXTRA_HUE.chipIn}
         description="Show your own payment usernames on the invitation."
         status={event.chipIn?.venmo || event.chipIn?.cashapp || event.chipIn?.paypal ? "On" : "Off"}

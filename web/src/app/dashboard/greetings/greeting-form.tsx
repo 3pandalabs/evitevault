@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, Printer } from "lucide-react";
+import { ChevronDown, Loader2, Printer } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -84,6 +84,38 @@ export type GreetingFormValues = {
   motion?: MotionKind;
 };
 
+/** Form values from a saved greeting, or from a /try draft's request body
+ *  (the same shape): the edit screen and the signed-out editor both reopen
+ *  through this, so a field can't restore on one and not the other. */
+export function greetingFormValues(g: GreetingInput): GreetingFormValues {
+  const o = g.themeOverrides ?? undefined;
+  return {
+    title: g.title,
+    message: g.message ?? "",
+    hostDisplayName: g.hostDisplayName ?? "",
+    occasion: g.occasion ?? "",
+    templateId: g.templateId ?? null,
+    art: o?.art ?? null,
+    headingFont: o?.fonts?.heading ?? null,
+    bodyFont: o?.fonts?.body ?? null,
+    headingScale: o?.fonts?.headingScale,
+    bodyScale: o?.fonts?.bodyScale,
+    accent: o?.palette?.accent ?? null,
+    frame: o?.card?.frame ?? null,
+    artPlacement: o?.card?.artPlacement ?? null,
+    photoOffsetX: o?.card?.photo?.offsetX ?? 0,
+    photoOffsetY: o?.card?.photo?.offsetY ?? 0,
+    // Keep undefined (design's own) and null (no animation) apart.
+    animatedBg: o?.animatedBg,
+    titleColor: o?.card?.inks?.title ?? null,
+    fromColor: o?.card?.inks?.host ?? null,
+    messageColor: o?.card?.inks?.message ?? null,
+    shapeColor: o?.card?.shapeFill ?? null,
+    // undefined (the art's own default) and an explicit pick stay apart.
+    motion: o?.motion,
+  };
+}
+
 // The card shapes a host can pick, mapped to the renderer's frames. "No
 // shape" drops the frame (and with it the artwork) entirely — just the words
 // on the card; a photo needs one of the real shapes, so it disables while a
@@ -164,6 +196,10 @@ export function GreetingForm({
   initialRecipients,
   initialPhotoUrl,
   print,
+  loadTemplates = listTemplates,
+  onSignUpGate,
+  onDraftChange,
+  onPhotoFile,
 }: {
   initial?: Partial<GreetingFormValues>;
   submitLabel: string;
@@ -180,7 +216,21 @@ export function GreetingForm({
    *  account (and never in the Android app). New card: a "go to print after
    *  saving" tick (`checked`/`onChange`). Saved card: `href` to its print page. */
   print?: { checked?: boolean; onChange?: (v: boolean) => void; href?: string };
+  /** Where the design list comes from. The signed-out /try editor passes
+   *  listPublicTemplates (system designs, no token). */
+  loadTemplates?: () => Promise<{ templates: Template[] }>;
+  /** Signed-out (/try): the preview is watermarked and every export opens the
+   *  sign-up modal through this. Also unlocks Save without a "dirty" edit, so
+   *  a restored draft can go straight to sign-up. */
+  onSignUpGate?: () => void;
+  /** Called with the would-be request body whenever a field changes (the
+   *  /try editor keeps it as the local draft). */
+  onDraftChange?: (input: GreetingInput) => void;
+  /** Called with the picked photo (null on remove) when there is no saved
+   *  greeting to upload it to (the /try editor keeps it in IndexedDB). */
+  onPhotoFile?: (file: File | null) => void;
 }) {
+  const signedOut = Boolean(onSignUpGate);
   const [templates, setTemplates] = useState<Template[]>([]);
 
   const [title, setTitle] = useState(initial?.title ?? "");
@@ -266,7 +316,11 @@ export function GreetingForm({
     // flips to the full-bleed card, where the photo IS the card.
     if (frame === "none") setFrame("full");
 
-    if (!greetingId) return; // create screen: preview only, saved on reopen
+    if (!greetingId) {
+      // create screen: preview only, saved on reopen (/try: kept locally)
+      onPhotoFile?.(file);
+      return;
+    }
     setPhotoBusy(true);
     try {
       await uploadGreetingPhoto(greetingId, file);
@@ -293,7 +347,10 @@ export function GreetingForm({
       return null;
     });
     if (fileInputRef.current) fileInputRef.current.value = "";
-    if (!greetingId) return;
+    if (!greetingId) {
+      onPhotoFile?.(null);
+      return;
+    }
     setPhotoBusy(true);
     try {
       await updateGreeting(greetingId, { photoKey: null });
@@ -311,13 +368,15 @@ export function GreetingForm({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    listTemplates()
+    loadTemplates()
       .then((d) => {
         setTemplates(d.templates);
-        setTemplateId((current) => current ?? d.templates[0]?.id ?? null);
+        setTemplateId((current) =>
+          current && d.templates.some((t) => t.id === current) ? current : (d.templates[0]?.id ?? null),
+        );
       })
       .catch(() => setError("Couldn't load card designs."));
-  }, []);
+  }, [loadTemplates]);
 
   // Keep the fonts following the chosen design until the host overrides them.
   useEffect(() => {
@@ -366,67 +425,7 @@ export function GreetingForm({
     setError(null);
 
     try {
-      await onSubmit({
-        title: title.trim(),
-        message: message.trim() || null,
-        hostDisplayName: hostDisplayName.trim() || null,
-        occasion: occasion.trim() || null,
-        templateId,
-        // An empty object rather than null: null would clear every override.
-        // Fonts are always included (they're a concrete choice); artwork only
-        // when overridden.
-        themeOverrides: {
-          ...(art ? { art } : {}),
-          // undefined = design's own, so the key is simply absent; null is a
-          // real choice ("no animation") and must be stored.
-          ...(animatedBg !== undefined ? { animatedBg } : {}),
-          // The clip-derived accent persists too, so the public page and emails
-          // recolour the same way the preview did.
-          ...(accent || clipAccent
-            ? {
-                palette: {
-                  accent: accent ?? clipAccent!,
-                  text: accent ?? clipAccent!,
-                  ...(!accent && clipMuted ? { muted: clipMuted } : {}),
-                },
-              }
-            : {}),
-          ...(frame ||
-          artPlacement ||
-          shapeColor ||
-          titleColor ||
-          fromColor ||
-          messageColor ||
-          photoPan.offsetX ||
-          photoPan.offsetY
-            ? {
-                card: {
-                  ...(frame ? { frame: frame as CardFrame } : {}),
-                  ...(artPlacement ? { artPlacement } : {}),
-                  ...(shapeColor ? { shapeFill: shapeColor } : {}),
-                  // Always both offsets once either is set, so dragging back
-                  // to one axis's centre still overwrites the stored value.
-                  ...(photoPan.offsetX || photoPan.offsetY
-                    ? { photo: { offsetX: photoPan.offsetX, offsetY: photoPan.offsetY } }
-                    : {}),
-                  ...(titleColor || fromColor || messageColor
-                    ? {
-                        inks: {
-                          ...(titleColor ? { title: titleColor } : {}),
-                          ...(fromColor ? { host: fromColor } : {}),
-                          ...(messageColor ? { message: messageColor } : {}),
-                        },
-                      }
-                    : {}),
-                },
-              }
-            : {}),
-          fonts: { heading: fonts.heading, body: fonts.body, ...fontScaleOverrides(fonts) },
-          // Only once the host picked a motion: absent lets the public page use
-          // the art's own default, the same value the preview seeds.
-          ...(motion !== undefined ? { motion } : {}),
-        },
-      });
+      await onSubmit(buildInput());
       // Saved — this is now the clean baseline. The edit screen stays put, so
       // the banner clears in place rather than the page navigating away.
       setSavedSnapshot(currentSnapshot);
@@ -436,6 +435,72 @@ export function GreetingForm({
     } finally {
       setSubmitting(false);
     }
+  }
+
+  // The request body for the current fields: what Save sends, and what the
+  // /try editor keeps as its local draft.
+  function buildInput(): GreetingInput {
+    return {
+      title: title.trim(),
+      message: message.trim() || null,
+      hostDisplayName: hostDisplayName.trim() || null,
+      occasion: occasion.trim() || null,
+      templateId,
+      // An empty object rather than null: null would clear every override.
+      // Fonts are always included (they're a concrete choice); artwork only
+      // when overridden.
+      themeOverrides: {
+        ...(art ? { art } : {}),
+        // undefined = design's own, so the key is simply absent; null is a
+        // real choice ("no animation") and must be stored.
+        ...(animatedBg !== undefined ? { animatedBg } : {}),
+        // The clip-derived accent persists too, so the public page and emails
+        // recolour the same way the preview did.
+        ...(accent || clipAccent
+          ? {
+              palette: {
+                accent: accent ?? clipAccent!,
+                text: accent ?? clipAccent!,
+                ...(!accent && clipMuted ? { muted: clipMuted } : {}),
+              },
+            }
+          : {}),
+        ...(frame ||
+        artPlacement ||
+        shapeColor ||
+        titleColor ||
+        fromColor ||
+        messageColor ||
+        photoPan.offsetX ||
+        photoPan.offsetY
+          ? {
+              card: {
+                ...(frame ? { frame: frame as CardFrame } : {}),
+                ...(artPlacement ? { artPlacement } : {}),
+                ...(shapeColor ? { shapeFill: shapeColor } : {}),
+                // Always both offsets once either is set, so dragging back
+                // to one axis's centre still overwrites the stored value.
+                ...(photoPan.offsetX || photoPan.offsetY
+                  ? { photo: { offsetX: photoPan.offsetX, offsetY: photoPan.offsetY } }
+                  : {}),
+                ...(titleColor || fromColor || messageColor
+                  ? {
+                      inks: {
+                        ...(titleColor ? { title: titleColor } : {}),
+                        ...(fromColor ? { host: fromColor } : {}),
+                        ...(messageColor ? { message: messageColor } : {}),
+                      },
+                    }
+                  : {}),
+              },
+            }
+          : {}),
+        fonts: { heading: fonts.heading, body: fonts.body, ...fontScaleOverrides(fonts) },
+        // Only once the host picked a motion: absent lets the public page use
+        // the art's own default, the same value the preview seeds.
+        ...(motion !== undefined ? { motion } : {}),
+      },
+    };
   }
 
   // The card preview reads the chosen template's look plus the live form
@@ -459,6 +524,13 @@ export function GreetingForm({
       }
     : null;
   const previewFonts = fonts;
+
+  // Keep the /try draft in step with the form. Serialised so the effect runs
+  // only when the body actually changes, not on every render.
+  const draftJson = onDraftChange ? JSON.stringify(buildInput()) : "";
+  useEffect(() => {
+    if (onDraftChange && draftJson) onDraftChange(JSON.parse(draftJson) as GreetingInput);
+  }, [draftJson, onDraftChange]);
   // No eyebrow on a greeting — the template's "Thanksgiving dinner"/"You're
   // invited" line is invitation copy. A greeting shows only its title, who it's
   // from, the message and the footer.
@@ -515,7 +587,10 @@ export function GreetingForm({
         <div className="space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>The basics</CardTitle>
+              {/* Three sections (simple flow R5): Words, Design, Send, like
+                  the event card editor's steps; the fine-tuning sits in a
+                  collapsed "More style options". Behaviour is unchanged. */}
+              <CardTitle>1. Words</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-1.5">
@@ -598,7 +673,7 @@ export function GreetingForm({
 
           <Card>
             <CardHeader>
-              <CardTitle>Design</CardTitle>
+              <CardTitle>2. Design</CardTitle>
             </CardHeader>
             <CardContent className="space-y-6">
               <div className="space-y-2">
@@ -647,8 +722,9 @@ export function GreetingForm({
                 {photoError ? <p className="text-xs text-red-600">{photoError}</p> : null}
                 {photoSrc && !greetingId ? (
                   <p className="text-xs text-slate-500">
-                    Save the greeting to keep this photo — it&apos;s shown here now but stored once
-                    you save.
+                    {signedOut
+                      ? "Kept in this browser for now — sign up free and it's saved with your card."
+                      : "Save the greeting to keep this photo — it's shown here now but stored once you save."}
                   </p>
                 ) : null}
               </div>
@@ -668,7 +744,19 @@ export function GreetingForm({
                 variant="greeting"
               />
 
-              {selectedTemplate && frame === "none" ? (
+              {selectedTemplate ? (
+                <details className="group rounded-xl border border-slate-200 open:pb-1">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
+                    <span>
+                      More style options
+                      <span className="block text-xs font-normal text-slate-500">
+                        Artwork, fonts and sizes, colours, card shape
+                      </span>
+                    </span>
+                    <ChevronDown className="size-4 shrink-0 text-slate-500 transition-transform group-open:rotate-180" aria-hidden />
+                  </summary>
+                  <div className="space-y-6 px-4 pb-4">
+              {frame === "none" ? (
                 <div className="space-y-2 border-t border-slate-100 pt-5">
                   <div>
                     <Label>Cover artwork</Label>
@@ -680,7 +768,7 @@ export function GreetingForm({
                 </div>
               ) : null}
 
-              {selectedTemplate && frame !== "none" ? (
+              {frame !== "none" ? (
                 <div className="space-y-2 border-t border-slate-100 pt-5">
                   <div>
                     <Label>Cover artwork</Label>
@@ -727,7 +815,6 @@ export function GreetingForm({
                 </div>
               ) : null}
 
-              {selectedTemplate ? (
                 <div className="space-y-3 border-t border-slate-100 pt-5">
                   <div>
                     <Label>Typography</Label>
@@ -790,9 +877,7 @@ export function GreetingForm({
                     />
                   </div>
                 </div>
-              ) : null}
 
-              {selectedTemplate ? (
                 <div className="space-y-2 border-t border-slate-100 pt-5">
                   <div>
                     <Label>Colour</Label>
@@ -829,9 +914,7 @@ export function GreetingForm({
                     ))}
                   </div>
                 </div>
-              ) : null}
 
-              {selectedTemplate ? (
                 <div className="space-y-2 border-t border-slate-100 pt-5">
                   <div>
                     <Label>Card shape</Label>
@@ -870,9 +953,7 @@ export function GreetingForm({
                     })}
                   </div>
                 </div>
-              ) : null}
 
-              {selectedTemplate ? (
                 <div className="space-y-2 border-t border-slate-100 pt-5">
                   <div>
                     <Label>Shape colour</Label>
@@ -909,10 +990,23 @@ export function GreetingForm({
                     ))}
                   </div>
                 </div>
+                  </div>
+                </details>
               ) : null}
             </CardContent>
           </Card>
 
+          <section className="space-y-4" aria-labelledby="greeting-send-title">
+            <div>
+              <h2 id="greeting-send-title" className="text-lg font-semibold text-slate-900">
+                3. Send
+              </h2>
+              <p className="text-sm text-slate-600">
+                {signedOut
+                  ? "Sign up free to share it on WhatsApp, download it or email it."
+                  : "Save, then share it on WhatsApp, download it or email it from the card preview."}
+              </p>
+            </div>
           {print ? (
             <PrintBox
               print={print}
@@ -929,9 +1023,9 @@ export function GreetingForm({
           ) : null}
 
           <div className="flex items-center gap-3">
-            <Button type="submit" size="lg" disabled={submitting || !title.trim() || !dirty}>
+            <Button type="submit" size="lg" disabled={submitting || !title.trim() || (!dirty && !signedOut)}>
               {submitting ? <Loader2 className="size-4 animate-spin" /> : null}
-              {!dirty && justSaved ? "Saved" : submitLabel}
+              {!dirty && justSaved && !signedOut ? "Saved" : submitLabel}
             </Button>
             <Link href={cancelHref}>
               <Button type="button" variant="ghost" size="lg">
@@ -939,6 +1033,7 @@ export function GreetingForm({
               </Button>
             </Link>
           </div>
+          </section>
         </div>
 
         {/* The card stays visible as the host scrolls — pinned below the sticky
@@ -964,9 +1059,12 @@ export function GreetingForm({
                 onPhotoPan={setPhotoPan}
                 initialMotion={initial?.motion}
                 onMotionChange={setMotion}
+                onSignUpGate={onSignUpGate}
               />
               <p className="text-center text-xs text-slate-500">
-                Save the greeting to keep it — download or share the image to send it.
+                {signedOut
+                  ? "Sign up free to download, share or email it — your design is saved."
+                  : "Save the greeting to keep it — download or share the image to send it."}
               </p>
             </div>
           ) : null}

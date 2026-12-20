@@ -374,9 +374,10 @@ export async function eventRoutes(app: FastifyInstance) {
       //
       // An earlier version of this change had it mail every uninvited guest,
       // to fix an event going live with a full guest list and no invitations.
-      // The dashboard now prevents that differently and better: guests cannot
-      // be added until the event is published, so at this moment there is no
-      // list to mail, and sending is an explicit step the host takes next.
+      // Sending is an explicit step the host takes: the Send step (R3) calls
+      // publish on the first share, then emails only when the host presses
+      // "Email N guests". Guests saved on the draft are not queued for the
+      // pending job (lib/guestContact.ts), so publishing never mails them.
       //
       // Keeping an implicit send here as well would make publish mean two
       // things — "the link works now" and "mail just went out, irrevocably" —

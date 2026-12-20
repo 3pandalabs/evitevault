@@ -73,6 +73,7 @@ export function GreetingCard({
   onPhotoPan,
   initialMotion,
   onMotionChange,
+  onSignUpGate,
 }: {
   design: CardDesign;
   palette: CardPalette;
@@ -114,7 +115,12 @@ export function GreetingCard({
    *  greeting — otherwise the emailed "See it animated" page, which has no
    *  picker, can't replay the animation the host actually chose. */
   onMotionChange?: (kind: MotionKind) => void;
+  /** Signed-out preview (/try): the card draws a diagonal "PREVIEW" mark and
+   *  Download, GIF, Share and Send never export anything; each calls this,
+   *  which opens the sign-up modal. Absent = the normal signed-in card. */
+  onSignUpGate?: () => void;
 }) {
+  const gated = Boolean(onSignUpGate);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const artHostRef = useRef<HTMLDivElement>(null);
   const [artImg, setArtImg] = useState<{ key: string; img: HTMLImageElement } | null>(null);
@@ -261,7 +267,7 @@ export function GreetingCard({
   const darkInk = isLightClip(findAnimatedBg(backdrop)?.accent);
 
   // --- animated background: share as an MP4 (lib/animatedCard.ts) ----------
-  // A saved greeting renders under its own prefix; Quick share and a new,
+  // A saved greeting renders under its own prefix; Quick greeting and a new,
   // unsaved greeting under the host's (quick-cards/). The video is made from
   // what is on screen; `videoSig` ties a made video to the exact card it shows.
   const videoTarget: AnimatedTarget = greetingId ? { kind: "greeting", id: greetingId } : { kind: "quick" };
@@ -285,11 +291,11 @@ export function GreetingCard({
       canvas,
       { design, palette, fonts, content, assets },
       (cssWidth * dpr) / W,
-      { transparentBg: hasBackdrop, heroArt: artChosen, darkInk },
+      { transparentBg: hasBackdrop, heroArt: artChosen, darkInk, watermark: gated },
     );
     canvas.style.width = "100%";
     canvas.style.height = "auto";
-  }, [design, palette, fonts, content, assets, hasBackdrop, artChosen, darkInk]);
+  }, [design, palette, fonts, content, assets, hasBackdrop, artChosen, darkInk, gated]);
 
   useEffect(() => {
     redraw();
@@ -436,6 +442,7 @@ export function GreetingCard({
   }
 
   async function onGif() {
+    if (onSignUpGate) return onSignUpGate();
     if (motion === "none") {
       await onDownload();
       return;
@@ -461,6 +468,7 @@ export function GreetingCard({
   }
 
   async function onDownload() {
+    if (onSignUpGate) return onSignUpGate();
     setBusy("download");
     setError(null);
     try {
@@ -569,6 +577,7 @@ export function GreetingCard({
   }
 
   async function onShare() {
+    if (onSignUpGate) return onSignUpGate();
     if (backdrop) {
       await onShareVideo();
       return;
@@ -762,6 +771,9 @@ export function GreetingCard({
           ref={canvasRef}
           role="img"
           aria-label={content.title || "Greeting card preview"}
+          // No "Save image as…" on the signed-out preview (it's watermarked
+          // anyway); the sign-up modal is the way to a clean file.
+          onContextMenu={gated ? (e) => e.preventDefault() : undefined}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={endDrag}
@@ -826,7 +838,7 @@ export function GreetingCard({
           type="button"
           variant="outline"
           size="sm"
-          onClick={() => setShowSend((v) => !v)}
+          onClick={() => (onSignUpGate ? onSignUpGate() : setShowSend((v) => !v))}
           disabled={busy !== null}
           aria-expanded={showSend}
         >
