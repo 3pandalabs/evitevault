@@ -13,7 +13,8 @@ import { loadManagedEvent } from "../lib/eventAccess.js";
 import { chipInSchema, playlistUrlSchema, registryLinksSchema } from "../lib/features/links.js";
 import { answerColumns, parseQuestions } from "../lib/features/questions.js";
 import { themeOverridesSchema } from "../lib/theme.js";
-import { deleteObject, eventIdForKey } from "../plugins/r2.js";
+import { deleteObject, deletePrefix, eventIdForKey } from "../plugins/r2.js";
+import { animatedPrefix } from "../lib/animatedCard/policy.js";
 
 const IANA_ZONE = /^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)+$|^UTC$/;
 
@@ -402,6 +403,10 @@ export async function eventRoutes(app: FastifyInstance) {
           req.log.warn({ err, key }, "image not deleted for removed event"),
         );
       }
+      // Animated card MP4s, overlays and latest.json (lib/animatedCard).
+      deletePrefix(animatedPrefix("event", eventId)).catch((err) =>
+        req.log.warn({ err: String(err) }, "animated card not deleted for removed event"),
+      );
       return reply.code(204).send();
     },
   );

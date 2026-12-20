@@ -4,6 +4,7 @@ import type { CardDesign } from "../card/spec";
 import type { MotionKind } from "../card/motion";
 import type { StoredOwnCard } from "../card/ownCard";
 import { API_URL, ApiError } from "./browser";
+import { animatedCardPath, MAX_POLL_ATTEMPTS, pollDelayMs, type AnimatedStatus, type AnimatedTarget } from "../animatedCard";
 
 // The host dashboard is client-rendered and talks to the API directly from the
 // browser, rather than through Server Components. Two reasons:
@@ -1609,3 +1610,77 @@ export const startBusinessCardCheckout = (input: {
 
 export const cancelBusinessCardOrder = (orderId: string) =>
   hostFetch<{ cancelled: boolean; refund: boolean }>(`/print/business-cards/orders/${orderId}/cancel`, { method: "POST" });
+
+// --- Animated card MP4 (lib/animatedCard.ts, api/src/routes/animatedCards.ts) --
+
+/**
+ * Uploads the overlay PNG (the card with the clip's area transparent) and asks
+ * the API for the MP4. Returns the first status: "ready" straight from the
+ * cache, or "rendering" (poll getAnimatedCard with the key).
+ */
+export async function requestAnimatedCard(
+  target: AnimatedTarget,
+  overlay: Blob,
+  clip?: { category: string; slug: string } | null,
+  /** Events: false = a one-off (Download video) that must not become the
+   *  video "Share invitation" sends for the saved card. */
+  latest = true,
+): Promise<AnimatedStatus> {
+  const base = animatedCardPath(target);
+  const { key, uploadUrl } = await hostFetch<{ key: string; uploadUrl: string }>(`${base}/overlay`, {
+    method: "POST",
+    body: JSON.stringify({ size: overlay.size }),
+  });
+  const put = await fetch(uploadUrl, { method: "PUT", headers: { "content-type": "image/png" }, body: overlay });
+  if (!put.ok) throw new ApiError(put.status, "upload_failed");
+  return hostFetch<AnimatedStatus>(base, {
+    method: "POST",
+    body: JSON.stringify({ overlayKey: key, clip: clip ?? null, latest }),
+  });
+}
+
+/** Status of one MP4 (key), or of the newest render for an event/greeting. */
+export const getAnimatedCard = (target: AnimatedTarget, key?: string) =>
+  hostFetch<AnimatedStatus>(
+    `${animatedCardPath(target)}${key ? `?key=${encodeURIComponent(key)}` : ""}`,
+  );
+
+/**
+ * Polls until the MP4 is ready (returns its presigned URL) or fails/times out
+ * (throws). `isCancelled` stops quietly when the component went away.
+ */
+export async function waitForAnimatedCard(
+  target: AnimatedTarget,
+  first: AnimatedStatus,
+  isCancelled: () => boolean = () => false,
+): Promise<string> {
+  let s = first;
+  for (let attempt = 0; attempt < MAX_POLL_ATTEMPTS; attempt++) {
+    if (s.status === "ready") return s.url;
+    if (s.status !== "rendering" || !s.key) throw new ApiError(500, `animated_${s.status}`);
+    await new Promise((r) => setTimeout(r, pollDelayMs(attempt)));
+    if (isCancelled()) throw new ApiError(499, "cancelled");
+    s = await getAnimatedCard(target, s.key);
+  }
+  throw new ApiError(504, "animated_timeout");
+}
+
+/** Downloads a ready MP4 into a File the share sheet can take. */
+export async function fetchVideoFile(url: string, name: string): Promise<File> {
+  const res = await fetch(url);
+  if (!res.ok) throw new ApiError(res.status, "video_fetch_failed");
+  const blob = await res.blob();
+  return new File([blob], name, { type: "video/mp4" });
+}
+
+/** Overlay -> MP4 File in one go (render on demand, wait, download). */
+export async function makeAnimatedVideoFile(
+  target: AnimatedTarget,
+  overlay: Blob,
+  name: string,
+  opts: { clip?: { category: string; slug: string } | null; latest?: boolean; isCancelled?: () => boolean } = {},
+): Promise<File> {
+  const first = await requestAnimatedCard(target, overlay, opts.clip, opts.latest ?? true);
+  const url = await waitForAnimatedCard(target, first, opts.isCancelled);
+  return fetchVideoFile(url, name);
+}

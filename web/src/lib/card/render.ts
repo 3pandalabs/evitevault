@@ -1100,3 +1100,22 @@ export async function renderCardToBlob(
   if (!blob) throw new Error("card_export_failed");
   return { blob, contentType };
 }
+
+/**
+ * The animated card's overlay (lib/animatedCard.ts): the card EXACTLY as the
+ * live preview draws it over its <video> — `transparentBg` on, so the clip's
+ * area stays transparent, with the same `darkInk` (isLightClip) and `heroArt`
+ * the preview passes — as a PNG (alpha). The API lays it over the clip to make
+ * the shared MP4. Scale 1 (1080 wide): the video is at most 1080 on its
+ * longest side, so more pixels would only cost upload time.
+ */
+export async function renderCardOverlay(
+  input: CardInput,
+  opts: { darkInk?: boolean; heroArt?: boolean } = {},
+): Promise<Blob> {
+  const canvas = document.createElement("canvas");
+  drawCardToCanvas(canvas, input, 1, { transparentBg: true, darkInk: opts.darkInk, heroArt: opts.heroArt });
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) throw new Error("card_overlay_failed");
+  return blob;
+}

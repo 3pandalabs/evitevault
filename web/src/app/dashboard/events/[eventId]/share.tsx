@@ -1,10 +1,11 @@
 "use client";
 
-import { Check, Copy, Download, Facebook, Mail, MessageCircle, MessageSquare, Send, Share2 } from "lucide-react";
+import { Check, Copy, Download, Facebook, Film, Loader2, Mail, MessageCircle, MessageSquare, Send, Share2 } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { presignDownload } from "@/lib/api/host";
 import { cardFileName, shareFileWithLink, withRsvpLink } from "@/lib/inviteShare";
+import { downloadBlob, useEventAnimatedVideo } from "../../animated-share";
 
 // Sharing happens from the HOST's own apps — their WhatsApp, their mail client,
 // their SMS. Nothing is sent by us.
@@ -84,6 +85,7 @@ export function ShareButtons({
   compact = false,
   showEmail = true,
   cardImageKey,
+  animatedEventId,
 }: {
   url: string;
   message: string;
@@ -97,6 +99,9 @@ export function ShareButtons({
   showEmail?: boolean;
   /** The event's saved card image (designed or uploaded). Adds "Share invitation": the card + the clickable link. */
   cardImageKey?: string | null;
+  /** Set when the card has an animated background: "Share invitation" sends
+   *  the card as an MP4 video (lib/animatedCard.ts) instead of the picture. */
+  animatedEventId?: string | null;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -121,7 +126,16 @@ export function ShareButtons({
 
   return (
     <div className="space-y-3">
-      {cardImageKey ? (
+      {cardImageKey && animatedEventId ? (
+        <ShareAnimatedCardButton
+          eventId={animatedEventId}
+          cardImageKey={cardImageKey}
+          url={url}
+          message={message}
+          subject={subject}
+          size={size}
+        />
+      ) : cardImageKey ? (
         <ShareCardButton cardImageKey={cardImageKey} url={url} message={message} subject={subject} size={size} />
       ) : null}
     <div className="flex flex-wrap items-center gap-2">
@@ -286,6 +300,145 @@ function ShareCardButton({
             <Button type="button" variant="outline" size="sm" onClick={download}>
               <Download className="size-4" />
               Download card
+            </Button>
+            <a href={whatsappUrl(withRsvpLink(message, url))} target="_blank" rel="noopener noreferrer">
+              <Button type="button" variant="outline" size="sm">
+                <MessageCircle className="size-4" />
+                WhatsApp message
+              </Button>
+            </a>
+            <Button type="button" variant="outline" size="sm" onClick={copyLink}>
+              {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+              {copied ? "Copied" : "Copy link"}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * "Share invitation" for a card with an animated background: the card as an
+ * MP4 (made by the API, lib/animatedCard.ts) with the message and clickable
+ * RSVP link as text, the same contract as ShareCardButton. While the video is
+ * being made the button says so; if it can't be made the still picture
+ * share takes over. Desktop fallback: download the video + the WhatsApp
+ * message with the link + copy link.
+ */
+function ShareAnimatedCardButton({
+  eventId,
+  cardImageKey,
+  url,
+  message,
+  subject,
+  size,
+}: {
+  eventId: string;
+  cardImageKey: string;
+  url: string;
+  message: string;
+  subject: string;
+  size: "sm" | "default";
+}) {
+  // cardImageKey changes on every save: refetch the video for the new card.
+  const video = useEventAnimatedVideo(eventId, subject, cardImageKey);
+  const [still, setStill] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [fallback, setFallback] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [pictureBusy, setPictureBusy] = useState(false);
+
+  if (still || video.phase === "unavailable") {
+    return (
+      <div className="space-y-2">
+        {video.phase === "unavailable" ? (
+          <p className="text-xs text-zinc-500">
+            The animated video isn&apos;t available right now. Save the card again to make it, or share the
+            still picture.
+          </p>
+        ) : null}
+        <ShareCardButton cardImageKey={cardImageKey} url={url} message={message} subject={subject} size={size} />
+        {video.phase === "ready" ? (
+          <button type="button" className="text-xs text-zinc-600 underline underline-offset-4" onClick={() => setStill(false)}>
+            Share the animated video instead
+          </button>
+        ) : null}
+      </div>
+    );
+  }
+
+  const file = video.phase === "ready" ? video.file : null;
+
+  async function share() {
+    if (!file) return;
+    setNote(null);
+    const result = await shareFileWithLink(navigator, { file, title: subject, message, url });
+    if (result === "shared" || result === "cancelled") {
+      setNote("RSVP link copied. Paste it with the video if your app drops it.");
+    } else if (result === "needs_tap") {
+      setNote("Video ready. Tap Share invitation again.");
+    } else {
+      setFallback(true);
+    }
+  }
+
+  async function downloadPicture() {
+    setPictureBusy(true);
+    try {
+      const { url: src } = await presignDownload(cardImageKey);
+      const res = await fetch(src);
+      if (!res.ok) throw new Error("card_fetch_failed");
+      const blob = await res.blob();
+      downloadBlob(blob, cardFileName(blob.type || "image/jpeg"));
+    } catch {
+      setNote("The picture couldn't be downloaded. Try again.");
+    } finally {
+      setPictureBusy(false);
+    }
+  }
+
+  async function copyLink() {
+    await navigator.clipboard.writeText(url).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
+  return (
+    <div className="space-y-2">
+      <Button type="button" size={size} onClick={share} disabled={!file} className="font-semibold">
+        {file ? <Send className="size-4" /> : <Loader2 className="size-4 animate-spin" />}
+        {file ? "Share invitation" : "Preparing your animated invite…"}
+      </Button>
+      <p className="text-xs text-zinc-500">Sends your animated card as a video with the clickable RSVP link.</p>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="outline" size="sm" disabled={!file} onClick={() => file && downloadBlob(file, file.name)}>
+          <Film className="size-4" />
+          Download video (MP4)
+        </Button>
+        <Button type="button" variant="outline" size="sm" disabled={pictureBusy} onClick={downloadPicture}>
+          {pictureBusy ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
+          Download picture
+        </Button>
+        <Button type="button" variant="ghost" size="sm" onClick={() => setStill(true)}>
+          Share still picture instead
+        </Button>
+      </div>
+      {note ? (
+        <p role="status" className="text-xs text-emerald-700">
+          {note}
+        </p>
+      ) : null}
+      {fallback && file ? (
+        <div className="space-y-2 rounded-lg border border-zinc-200 bg-zinc-50 p-3">
+          <p className="text-xs text-zinc-700">
+            This browser can&apos;t attach the video to a message. Download it, then open WhatsApp: the
+            message with the clickable link is ready, just attach the downloaded video.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => downloadBlob(file, file.name)}>
+              <Download className="size-4" />
+              Download video
             </Button>
             <a href={whatsappUrl(withRsvpLink(message, url))} target="_blank" rel="noopener noreferrer">
               <Button type="button" variant="outline" size="sm">

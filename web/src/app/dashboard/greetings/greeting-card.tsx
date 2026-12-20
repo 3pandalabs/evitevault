@@ -8,13 +8,17 @@ import {
   cancelScheduledSend,
   getGreeting,
   listScheduledSends,
+  makeAnimatedVideoFile,
   scheduleGreeting,
   sendGreeting,
   type ScheduledSend,
   type SentRecipient,
 } from "@/lib/api/host";
 import { ensureCardFonts, loadImage, rasterizeSvg } from "@/lib/card/assets";
-import { artRasterSize, drawCardToCanvas, photoOverflow, renderCardToBlob, type CardFonts } from "@/lib/card/render";
+import { artRasterSize, drawCardToCanvas, photoOverflow, renderCardOverlay, renderCardToBlob, type CardFonts } from "@/lib/card/render";
+import { videoFileName, type AnimatedTarget } from "@/lib/animatedCard";
+import { SITE_URL } from "@/lib/site";
+import { downloadBlob } from "../animated-share";
 import { cn } from "@/lib/utils";
 import { drawMotion, makeParticles, motionForArt, MOTIONS, motionLabel, type MotionKind } from "@/lib/card/motion";
 import { CARD_SIZES, type CardContent, type CardDesign, type CardPalette } from "@/lib/card/spec";
@@ -116,7 +120,7 @@ export function GreetingCard({
   const [artImg, setArtImg] = useState<{ key: string; img: HTMLImageElement } | null>(null);
   const [loadedPhoto, setLoadedPhoto] = useState<{ src: string; img: HTMLImageElement } | null>(null);
   const [fontsReadyKey, setFontsReadyKey] = useState<string | null>(null);
-  const [busy, setBusy] = useState<null | "download" | "share" | "send" | "gif">(null);
+  const [busy, setBusy] = useState<null | "download" | "share" | "send" | "gif" | "video">(null);
   const [error, setError] = useState<string | null>(null);
   // The card's motion layer. Defaults to a fitting animation for the artwork;
   // the host can change it or turn it off. The GIF export bakes it in.
@@ -255,6 +259,20 @@ export function GreetingCard({
   const backdrop = animatedBg ?? null;
   const hasBackdrop = Boolean(backdrop);
   const darkInk = isLightClip(findAnimatedBg(backdrop)?.accent);
+
+  // --- animated background: share as an MP4 (lib/animatedCard.ts) ----------
+  // A saved greeting renders under its own prefix; Quick share and a new,
+  // unsaved greeting under the host's (quick-cards/). The video is made from
+  // what is on screen; `videoSig` ties a made video to the exact card it shows.
+  const videoTarget: AnimatedTarget = greetingId ? { kind: "greeting", id: greetingId } : { kind: "quick" };
+  const videoSig = backdrop
+    ? JSON.stringify([design, palette, fonts, content, art, photoSrc ?? null, backdrop, Boolean(artChosen), greetingId ?? null])
+    : null;
+  const [video, setVideo] = useState<{ sig: string; file: File } | null>(null);
+  const readyVideo = video && video.sig === videoSig ? video.file : null;
+  const [note, setNote] = useState<string | null>(null);
+  // The greeting's view page, which plays the animation, as the share text.
+  const viewUrl = greetingId && backdrop && !unsaved ? `${SITE_URL}/g/${greetingId}` : null;
 
   const redraw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -455,7 +473,106 @@ export function GreetingCard({
     }
   }
 
+  // The card exactly as the preview draws it over its video (transparentBg +
+  // heroArt + darkInk), the overlay the API lays over the clip.
+  async function buildOverlay(): Promise<Blob> {
+    await ensureCardFonts([fonts.heading, fonts.body]);
+    return renderCardOverlay(
+      { design, palette, fonts, content, assets: { photo: await resolvePhoto(), art: await resolveExportArt(), qr: null } },
+      { darkInk, heroArt: artChosen },
+    );
+  }
+
+  async function makeVideo(isCancelled?: () => boolean): Promise<File> {
+    if (!backdrop || !videoSig) throw new Error("not_animated");
+    if (readyVideo) return readyVideo;
+    const sig = videoSig;
+    const file = await makeAnimatedVideoFile(videoTarget, await buildOverlay(), videoFileName(content.title || "greeting"), {
+      clip: backdrop,
+      isCancelled,
+    });
+    setVideo({ sig, file });
+    return file;
+  }
+
+  // A saved greeting with an animated background: make (or fetch the cached)
+  // video in the background once the card has settled, so Share is instant.
+  const fontsReady = fontsReadyKey === fontKey;
+  useEffect(() => {
+    if (!greetingId || unsaved || !backdrop || !videoSig || !fontsReady || readyVideo) return;
+    let cancelled = false;
+    const t = setTimeout(() => {
+      void makeVideo(() => cancelled).catch(() => {});
+    }, 1500);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+    // makeVideo reads the same inputs videoSig is built from.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [greetingId, unsaved, videoSig, fontsReady, Boolean(readyVideo)]);
+
+  function videoError(e: unknown) {
+    setError(
+      e instanceof ApiError && e.status === 429
+        ? "You've made a lot of videos today. Try again tomorrow, or share the picture."
+        : "Couldn't make the video. Try again, or download the picture.",
+    );
+  }
+
+  async function onDownloadVideo() {
+    setBusy("video");
+    setError(null);
+    try {
+      const file = await makeVideo();
+      downloadBlob(file, file.name);
+    } catch (e) {
+      videoError(e);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  // Animated card: share the MP4 (+ the view link as text when there is one).
+  // When the video still had to be made, the tap has usually expired by the
+  // time it's ready, so the browser refuses; then we ask for one more tap.
+  async function onShareVideo() {
+    setNote(null);
+    setError(null);
+    let file = readyVideo;
+    if (!file) {
+      setBusy("video");
+      try {
+        file = await makeVideo();
+      } catch (e) {
+        videoError(e);
+        setBusy(null);
+        return;
+      }
+      setBusy(null);
+    }
+    const nav = navigator as Navigator & { canShare?: (data?: ShareData) => boolean };
+    const data: ShareData = { files: [file], title: content.title, ...(viewUrl ? { text: viewUrl } : {}) };
+    if (viewUrl) navigator.clipboard?.writeText(viewUrl).catch(() => {});
+    if (!nav.share || !nav.canShare?.(data)) {
+      // No file-level Web Share (most desktops): the video as a download.
+      downloadBlob(file, file.name);
+      return;
+    }
+    try {
+      await nav.share(data);
+    } catch (e) {
+      const name = (e as { name?: string } | null)?.name;
+      if (name === "NotAllowedError") setNote("Video ready. Tap Share again.");
+      else if (name !== "AbortError") setError("Couldn't share the video. Try again.");
+    }
+  }
+
   async function onShare() {
+    if (backdrop) {
+      await onShareVideo();
+      return;
+    }
     setBusy("share");
     setError(null);
     try {
@@ -676,13 +793,19 @@ export function GreetingCard({
             </option>
           ))}
         </select>
+        {backdrop ? (
+          <Button type="button" variant="outline" size="sm" onClick={onDownloadVideo} disabled={busy !== null}>
+            {busy === "video" ? <Loader2 className="size-4 animate-spin" /> : <Film className="size-4" />}
+            Download video (MP4)
+          </Button>
+        ) : null}
         <Button type="button" variant="outline" size="sm" onClick={onDownload} disabled={busy !== null}>
           {busy === "download" ? (
             <Loader2 className="size-4 animate-spin" />
           ) : (
             <Download className="size-4" />
           )}
-          Download
+          {backdrop ? "Download picture" : "Download"}
         </Button>
         <Button
           type="button"
@@ -693,7 +816,7 @@ export function GreetingCard({
           title="Download an animated GIF"
         >
           {busy === "gif" ? <Loader2 className="size-4 animate-spin" /> : <Film className="size-4" />}
-          GIF
+          {backdrop ? "Download GIF" : "GIF"}
         </Button>
         <Button type="button" variant="outline" size="sm" onClick={onShare} disabled={busy !== null}>
           {busy === "share" ? <Loader2 className="size-4 animate-spin" /> : <Share2 className="size-4" />}
@@ -712,6 +835,17 @@ export function GreetingCard({
         </Button>
       </div>
 
+      {backdrop && busy === "video" ? (
+        <p role="status" className="flex items-center justify-center gap-1.5 text-center text-xs text-zinc-600">
+          <Loader2 className="size-3.5 animate-spin" />
+          Preparing your animated video…
+        </p>
+      ) : null}
+      {backdrop && busy === null && !error ? (
+        <p className="text-center text-xs text-zinc-500">
+          {note ?? (readyVideo ? "Share sends your animated card as a video." : "Share makes your animated card into a video.")}
+        </p>
+      ) : null}
       {error ? <p role="alert" className="text-center text-xs text-red-600">{error}</p> : null}
 
       {showSend && !greetingId ? (

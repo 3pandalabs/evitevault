@@ -103,6 +103,16 @@ Mailing address (printed cards, migration 0025): guest rows carry `addressLine1`
 | H | POST | `/storage/presign-download` | Authorized by the key's `events/<id>/` prefix |
 | P | POST | `/public/events/:slug/guestbook/presign-upload` | Only when the event allows guest photos |
 
+## Animated card MP4 (free; `routes/animatedCards.ts`, rules in `lib/animatedCard/policy.ts`)
+
+A card with an animated background (`themeOverrides.animatedBg`) shares as an MP4: the browser uploads the card with the clip's area transparent (overlay PNG), the API lays it over the clip with ffmpeg (H.264 yuv420p + silent AAC, faststart, the card's aspect with the longest side 1080, one loop of the clip, 6-15 s, aimed under 5 MB). Three owners of the same three routes: `/events/:eventId/animated-card` (owner or co-host), `/greetings/:greetingId/animated-card` (owner), `/quick/animated-card` (the caller; Quick share has no saved greeting). Objects live under `events/<id>/animated/`, `greetings/<id>/animated/`, `quick-cards/<hostId>/animated/` (deleted with the event / greeting / account). One render at a time, in the background; state in memory (a lost render reads `none`, ask again).
+
+| | Method | Path | Notes |
+|---|---|---|---|
+| H | POST | `<base>/overlay` | `{size}` (bytes, max 8 MB) → `{key, uploadUrl}`: presigned PUT, `image/png`, exact length signed, key `<prefix>overlay-<uuid>.png` |
+| H | POST | `<base>` | `{overlayKey, clip?: {category, slug}, latest?}` → `{status: "ready", key, url}` (cached: same clip + same overlay bytes) or 202 `{status: "rendering", key}`. Events use the SAVED clip; greetings/quick the `clip` sent (catalog-checked). Events/greetings write `latest.json` (the newest render) unless `latest: false` (the designer's one-off "Download video"). The overlay is deleted after the render. 400 `invalid_key` / `overlay_missing` / `overlay_invalid` / `overlay_too_large`, 409 `not_animated` (no clip, or an own card), 429 `animated_card_limit` (6/min, 40/day per host, in memory; cache hits are free), 503 `animated_card_unavailable` (no ffmpeg) |
+| H | GET | `<base>?key=` | Status of one MP4: `ready` (+ 10-min presigned `url`), `rendering`, `failed`, `none`. Without `key` (events/greetings): the newest render; events answer `stale` when it was made for another card image or clip |
+
 ## Video invites (404 unless `VIDEO_INVITES=on`, or `=admins` and the caller is a real admin / an admin's test host)
 
 `/auth/me` returns `features.videoInvites` (the same decision, made on the server).

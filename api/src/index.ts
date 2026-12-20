@@ -13,6 +13,7 @@ import { startVideoInvitesJob } from "./jobs/videoInvites.js";
 import { startPrintOrdersJob } from "./jobs/printOrders.js";
 import { recordRequest, startCpuSampler } from "./metrics/collector.js";
 import { accountRoutes } from "./routes/account.js";
+import { animatedCardRoutes } from "./routes/animatedCards.js";
 import { adminRoutes } from "./routes/admin.js";
 import { announcementRoutes } from "./routes/announcements.js";
 import { authRoutes } from "./routes/auth.js";
@@ -149,6 +150,7 @@ await app.register(guestbookModerationRoutes);
 await app.register(announcementRoutes);
 await app.register(templateRoutes);
 await app.register(storageRoutes);
+await app.register(animatedCardRoutes);
 await app.register(accountRoutes);
 // Free host features (migration 0017): waitlist approval, questions,
 // co-hosts, potluck, date poll, shared album. Owner or accepted co-host.

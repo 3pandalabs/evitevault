@@ -302,6 +302,29 @@ export async function deleteGreetingObjects(greetingId: string): Promise<number>
   return deleteByPrefix(`greetings/${greetingId}/`);
 }
 
+// Animated card MP4s (lib/animatedCard): overlays, MP4s and latest.json under
+//   events/<id>/animated/, greetings/<id>/animated/ (both swept by the prefix
+//   deletes above) and quick-cards/<hostId>/animated/ (Quick share has no
+//   saved greeting; swept by account deletion via deleteQuickCardObjects).
+
+/** Every Quick share animated card one host made. Used by account deletion. */
+export async function deleteQuickCardObjects(hostId: string): Promise<number> {
+  return deleteByPrefix(`quick-cards/${hostId}/`);
+}
+
+/** Deletes everything under one prefix (an animated-card folder). */
+export async function deletePrefix(prefix: string): Promise<number> {
+  return deleteByPrefix(prefix);
+}
+
+/** Keys and ages under a prefix (one page is plenty for an animated folder). */
+export async function listObjects(prefix: string): Promise<{ key: string; lastModified: Date | null }[]> {
+  const page = await r2.send(new ListObjectsV2Command({ Bucket: env.R2_BUCKET, Prefix: prefix, MaxKeys: 1000 }));
+  return (page.Contents ?? [])
+    .filter((o) => Boolean(o.Key))
+    .map((o) => ({ key: o.Key!, lastModified: o.LastModified ?? null }));
+}
+
 async function deleteByPrefix(prefix: string): Promise<number> {
   let deleted = 0;
   let token: string | undefined;

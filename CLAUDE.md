@@ -747,6 +747,37 @@ Minimum-effort greetings for WhatsApp. **Signed-in only** (Anil's call).
   Stripe cash gifts stay event-only: greeting cash or gift cards need Stripe's
   written OK first (`infra/plans/greeting-gift-cards.md`).
 
+## Animated cards share as MP4 (2026-12-19)
+
+A card with an animated background (`themeOverrides.animatedBg`) is a video
+behind a drawn card; a PNG drops the video and WhatsApp mangles GIFs. So every
+DIGITAL share of such a card sends an MP4 the API makes (`api/src/lib/animatedCard`,
+`routes/animatedCards.ts`, ROUTES.md "Animated card MP4"; web `lib/animatedCard.ts`).
+
+- **Overlay = the preview.** `renderCardOverlay` (`web/src/lib/card/render.ts`)
+  draws the card with `transparentBg` + the preview's `darkInk` (isLightClip)
+  and `heroArt` (greetings' `artChosen`), as a PNG at 1080 wide. The API scales
+  the clip to cover, adds the preview's 15% white wash, overlays the PNG.
+  Change how CardCanvas / GreetingCard compose the backdrop = change both.
+- **No user text in ffmpeg**: it is pixels in the PNG; ffmpeg runs with an
+  argument array in a temp dir (video-invites conventions, `compose.ts` `run`/`probe`).
+- Clips come from R2 (`templates/animated-bg/`), catalog-checked. Cache key =
+  sha256(clip key, overlay bytes, render version); bump `RENDER_VERSION` when
+  the encode changes. One render at a time, in-process, state in memory: the
+  MP4 in R2 is the durable "ready". 6/min + 40/day real renders per host.
+- **Events:** the designer's Save starts the render (`latest.json` records it
+  with the card image key); "Share invitation" polls it ("Preparing your
+  animated invite…"), shares `video/mp4` + "RSVP here" text, offers "Share
+  still picture instead", Download video / picture; desktop fallback = download
+  video + wa.me message + copy link. An own card is never animated.
+- **Greetings / Quick share:** GreetingCard makes the video from what is on
+  screen (saved greetings prefetch after save; Quick share on the tap), Share
+  sends it with the `/g/<id>` link; "Download GIF" stays.
+- Email can't carry video: emailed invitations/greetings keep the still card
+  (or the motion GIF) + link. Video invites (`video-invite.tsx`) are separate.
+- Cleanup: event delete sweeps `events/<id>/animated/`; greeting delete and
+  account deletion sweep their prefixes (+ `quick-cards/<hostId>/`).
+
 ## Not used here
 
 No Temporal, no native mobile app (`android/` is only a TWA shell), no Supabase. The hourly job above is deliberately

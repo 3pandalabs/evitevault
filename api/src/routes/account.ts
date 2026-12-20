@@ -16,7 +16,7 @@ import {
 } from "../db/schema.js";
 import { rateLimiter } from "../lib/rateLimit.js";
 import { addressFieldsSchema, fromBody, normalizeUsAddress } from "../lib/print/address.js";
-import { deleteEventObjects, deleteGreetingObjects, deletePandaVideoObjects } from "../plugins/r2.js";
+import { deleteEventObjects, deleteGreetingObjects, deletePandaVideoObjects, deleteQuickCardObjects } from "../plugins/r2.js";
 
 // Self-serve account deletion (the web's /delete-account page).
 //
@@ -196,6 +196,12 @@ export async function accountRoutes(app: FastifyInstance) {
           objects += await deletePandaVideoObjects(me);
         } catch (err) {
           req.log.warn({ err: String(err) }, "R2 panda video cleanup failed after account deletion");
+        }
+        // Quick share animated card MP4s (no greeting row to hang them on).
+        try {
+          objects += await deleteQuickCardObjects(me);
+        } catch (err) {
+          req.log.warn({ err: String(err) }, "R2 quick card cleanup failed after account deletion");
         }
         req.log.info({ userId: me, objects }, "R2 cleanup after account deletion finished");
       })();
