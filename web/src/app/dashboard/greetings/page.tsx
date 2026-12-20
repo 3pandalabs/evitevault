@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
 import { getPrintSeason, listGreetings, type GreetingSummary, type HolidaySeason } from "@/lib/api/host";
-import { useInAndroidApp } from "@/lib/appPayments";
+import { usePaymentsAllowed } from "@/lib/appPayments";
 import { seasonBannerText } from "@/lib/printOrder";
 import { useMe } from "../me-context";
 import { Button } from "@/components/ui/button";
@@ -25,8 +25,9 @@ export default function GreetingsPage() {
   // Holiday cards: shown only while printing is on for the account (PRINT_US),
   // and never inside the Android app (no purchases there).
   const me = useMe();
-  const inApp = useInAndroidApp();
-  const printCards = Boolean(me?.features?.printCards) && !inApp;
+  // Website only, and never in a free-only market (India).
+  const paymentsOk = usePaymentsAllowed(me);
+  const printCards = Boolean(me?.features?.printCards) && paymentsOk;
   const [season, setSeason] = useState<HolidaySeason | null>(null);
   useEffect(() => {
     if (!printCards) return;

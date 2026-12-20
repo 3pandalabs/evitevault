@@ -29,7 +29,8 @@ import {
   deletePrintDraftRemote,
   savePrintDraftRemote,
 } from "@/lib/api/host";
-import { useInAndroidApp } from "@/lib/appPayments";
+import { useInAndroidApp, usePaymentsAllowed } from "@/lib/appPayments";
+import { useMe } from "../../../me-context";
 import { parsePrintDraft, restoreMailIt, type PrintDraft, type PrintShipTo } from "@/lib/printDraft";
 import { ensureCardFonts, loadImage, rasterizeSvg } from "@/lib/card/assets";
 import { renderPrintPng } from "@/lib/card/print";
@@ -80,6 +81,8 @@ function GreetingPrint() {
   const search = useSearchParams();
   const { greetingId } = useParams<{ greetingId: string }>();
   const inApp = useInAndroidApp();
+  // A free-only market (India) sees nothing to buy, not the app message.
+  const paymentsOk = usePaymentsAllowed(useMe());
   const [greeting, setGreeting] = useState<GreetingSummary | null>(null);
   const [info, setInfo] = useState<GreetingPrintInfo | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
@@ -114,6 +117,7 @@ function GreetingPrint() {
   );
 
   if (error) return <div>{header}<p className="text-sm text-red-700">{error}</p></div>;
+  if (!inApp && !paymentsOk) return <div>{header}</div>;
   if (inApp) {
     return (
       <div>

@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { GreetingCard } from "../greetings/greeting-card";
 import { useMe } from "../me-context";
+import { freeOnlyAccount } from "@/lib/appPayments";
 import { HUES, INK, PRESS, STICKER } from "../palette";
 import { PageHeader } from "../ui";
 import { FestivalPackCard } from "../upgrade-card";
@@ -461,7 +462,8 @@ export default function QuickSharePage() {
         </section>
       </div>
 
-      <SendMoney note={title.trim()} />
+      {/* Venmo / Cash App / PayPal are US money apps: none in a free-only market (India). */}
+      {freeOnlyAccount(me) ? null : <SendMoney note={title.trim()} />}
 
       {/* Quick share is the fast lane; the full tools live on their own tabs. */}
       <section className={cn(STICKER, "mt-5 p-4")}>
