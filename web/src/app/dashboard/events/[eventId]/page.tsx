@@ -33,7 +33,6 @@ import {
   markResponsesSeen,
   presignDownload,
   previewLink,
-  publishEvent,
   sendInvitations,
   uploadCoverImage,
   type Analytics,
@@ -58,7 +57,7 @@ import { useMe } from "../../me-context";
 import { BackLink, EmptyState, PageSpinner, Panel, RsvpChip, Segmented, StatusPill } from "../../ui";
 import { ExtraPanel } from "../../extra-panel";
 import { EXTRA_HUE, HUES, INK, RSVP_HUE, STICKER, STICKER_CHIP, TAB_HUE } from "../../palette";
-import { burstConfetti, CountdownChip, fallbackLook, resolveLook, StatBubbles, templatesById, type Look } from "../../studio";
+import { CountdownChip, fallbackLook, resolveLook, StatBubbles, templatesById, type Look } from "../../studio";
 import { MiniCover } from "../../mini-cover";
 import type { ThemeOverrides } from "@/lib/api/host";
 import type { LucideIcon } from "lucide-react";
@@ -81,6 +80,7 @@ import { PotluckEditor } from "./potluck-editor";
 import { answersSummary, QuestionsEditor } from "./questions-editor";
 import { WaitlistPanel } from "./waitlist-panel";
 import { resolveEventTab, type EventTab } from "@/lib/eventTabs";
+import { stepHref } from "@/lib/newFlow";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
@@ -109,7 +109,6 @@ export default function EventDetailPage() {
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
-  const [publishing, setPublishing] = useState(false);
   const [uploading, setUploading] = useState(false);
   // Held with the key it was minted for, so a stale URL is never shown against
   // a newly replaced cover — see the derived `coverUrl` below.
@@ -216,30 +215,6 @@ export default function EventDetailPage() {
   // flight, and clearing state synchronously inside an effect is what
   // react-hooks/set-state-in-effect exists to prevent.
   const coverUrl = cover && cover.key === coverKey ? cover.url : null;
-
-  async function onPublish() {
-    setPublishing(true);
-    setError(null);
-    setAddResult(null);
-    setFailedGuests([]);
-    try {
-      await publishEvent(eventId);
-      burstConfetti();
-      // Publishing sends nothing — it makes the link work. Saying what happens
-      // next is the point: the guest box only appears now, and a host who
-      // stops here has an event nobody has heard about.
-      setAddResult("Published. Your invitation link is live — add your guests below and they'll be emailed.");
-      await load();
-    } catch (err) {
-      if (err instanceof ApiError && err.code === "incomplete_event") {
-        setError("Add a title and a date before publishing.");
-      } else {
-        setError("Couldn't publish this event.");
-      }
-    } finally {
-      setPublishing(false);
-    }
-  }
 
   async function onPreview() {
     setPreviewing(true);
@@ -437,18 +412,22 @@ export default function EventDetailPage() {
         {previewing ? <Loader2 className="size-4 animate-spin" /> : <Eye className="size-4" />}
         Preview
       </Button>
-      <Button className="rounded-full" onClick={onPublish} disabled={publishing}>
-        {publishing ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
-        Publish
-      </Button>
+      {/* No separate Publish (simple flow R3): the Send step makes the event
+          live on the first share or email. */}
+      <Link href={stepHref("send", eventId)}>
+        <Button className="min-h-11 rounded-full">
+          <Send className="size-4" />
+          Send invite
+        </Button>
+      </Link>
     </div>
   );
 
   // The one thing to do next, said plainly on the Overview.
   const next: { title: string; body: string; action: React.ReactNode } | null = !published
     ? {
-        title: "Publish when it looks right",
-        body: "Your invitation is a draft: the link doesn't work for guests yet. Preview it, then publish. Publishing sends nothing — you add guests after.",
+        title: "Send it when it looks right",
+        body: "Your invitation is a draft: the link doesn't work for guests yet. Preview it, then send it. Sharing it the first time makes it live.",
         action: publishButtons,
       }
     : uninvited.length > 0
@@ -613,7 +592,7 @@ export default function EventDetailPage() {
                usually too late. */
             <p className="flex items-center gap-2 text-sm font-semibold text-red-600">
               <TriangleAlert className="size-4 shrink-0" />
-              This is a draft — the link doesn&apos;t work for guests until you publish it.
+              This is a draft — the link doesn&apos;t work for guests until you send it.
             </p>
           )}
         </div>
@@ -882,10 +861,23 @@ export default function EventDetailPage() {
           {!published ? (
             <div className="space-y-3">
               <p className="text-sm text-zinc-600">
-                Publish the event first. Guests you add after that are emailed their invitation
-                straight away, so the link has to be working before anyone receives it.
+                Add your guests and send it from the invite steps. Nobody is contacted until you
+                press Send.
               </p>
-              {publishButtons}
+              <div className="flex flex-wrap gap-2">
+                <Link href={stepHref("guests", eventId)}>
+                  <Button variant="outline" className="min-h-11 rounded-full">
+                    <UserPlus className="size-4" />
+                    Add guests
+                  </Button>
+                </Link>
+                <Link href={stepHref("send", eventId)}>
+                  <Button className="min-h-11 rounded-full">
+                    <Send className="size-4" />
+                    Send invite
+                  </Button>
+                </Link>
+              </div>
             </div>
           ) : (
             <div className="space-y-3">

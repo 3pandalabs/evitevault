@@ -45,7 +45,7 @@ export const TOPICS: HelpTopic[] = [
   {
     id: "share",
     q: "How do I share the invitation?",
-    a: "Publish the invitation and you get one link. Share it however you like — WhatsApp, text, email — and anyone with the link can view it and RSVP.",
+    a: "Send the invitation and you get one link. Share it however you like — WhatsApp, text, email — and anyone with the link can view it and RSVP.",
     keys: ["share link", "share invitation", "send invite", "invitation link", "whatsapp link", "send link", "copy link"],
     links: [DASH],
   },

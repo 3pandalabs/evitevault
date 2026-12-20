@@ -348,9 +348,8 @@ export const updateEvent = (
 ) =>
   hostFetch<EventSummary>(`/events/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
 
-// Publishing makes the invitation link work. It sends nothing — guests can
-// only be added once an event is published, so there is no list to mail at
-// this point, and sending is the host's own next step.
+// Publishing makes the invitation link work. It sends nothing. The Send step
+// (app/new/send-step.tsx) calls it on the host's first share or email.
 export const publishEvent = (id: string) =>
   hostFetch<EventSummary>(`/events/${id}/publish`, { method: "POST" });
 
@@ -727,10 +726,15 @@ export const sendInvitations = (id: string, includeResponded = false, guestIds?:
     emailConfigured: boolean;
     /** Test mode: invitations held back, not sent. */
     testNotSent?: number;
+    /** The daily allowance ran out; the rest go out when it resets (hourly job). */
+    quotaExhausted?: boolean;
   }>(`/events/${id}/guests/send-invitations`, {
     method: "POST",
     body: JSON.stringify({ includeResponded, ...(guestIds?.length ? { guestIds } : {}) }),
   });
+
+export const deleteGuest = (eventId: string, guestId: string) =>
+  hostFetch<void>(`/events/${eventId}/guests/${guestId}`, { method: "DELETE" });
 
 export const updateGuest = (eventId: string, guestId: string, patch: Partial<GuestRow>) =>
   hostFetch<GuestRow>(`/events/${eventId}/guests/${guestId}`, {

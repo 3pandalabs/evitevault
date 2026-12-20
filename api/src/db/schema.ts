@@ -346,6 +346,10 @@ export const guests = pgTable(
     source: text("source").notNull().default("invited"),
 
     invitedAt: timestamp("invited_at", { withTimezone: true }),
+    // Set when a HOST send included this guest (migration 0033). The pending-
+    // invitations job only finishes queued guests; a guest saved on a draft or
+    // from the Guests step is never emailed until the host presses Send.
+    inviteQueuedAt: timestamp("invite_queued_at", { withTimezone: true }),
     firstViewedAt: timestamp("first_viewed_at", { withTimezone: true }),
     lastViewedAt: timestamp("last_viewed_at", { withTimezone: true }),
     respondedAt: timestamp("responded_at", { withTimezone: true }),

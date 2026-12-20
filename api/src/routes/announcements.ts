@@ -8,6 +8,7 @@ import { env } from "../env.js";
 import { buildPhotoAlbumEmail } from "../lib/emails/photoAlbum.js";
 import { mailerConfigured, type Mail } from "../lib/mailer.js";
 import { sendGuestMail } from "../lib/testMode/index.js";
+import { mayContactGuests } from "../lib/guestContact.js";
 import { loadManagedEvent } from "../lib/eventAccess.js";
 
 const eventParams = z.object({ eventId: z.string().uuid() });
@@ -59,6 +60,8 @@ export async function announcementRoutes(app: FastifyInstance) {
       };
       const event = await loadManagedEvent(eventId, req.userId!, reply);
       if (!event) return;
+      // A draft's guests are never contacted (lib/guestContact.ts).
+      if (!mayContactGuests(event)) return reply.code(409).send({ error: "event_not_published" });
 
       const recipients = await db
         .select({ name: guests.name, email: guests.email, inviteToken: guests.inviteToken })
@@ -137,6 +140,8 @@ export async function announcementRoutes(app: FastifyInstance) {
       };
       const event = await loadManagedEvent(eventId, req.userId!, reply);
       if (!event) return;
+      // A draft's guests are never contacted (lib/guestContact.ts).
+      if (!mayContactGuests(event)) return reply.code(409).send({ error: "event_not_published" });
 
       if (!event.photoAlbumUrl) {
         return reply.code(409).send({ error: "no_photo_album" });

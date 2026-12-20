@@ -208,7 +208,7 @@ export function EventCard({ ev, now, onDeleted }: { ev: EventSummary; now: numbe
             </p>
           ) : null}
           {ev.status === "draft" ? (
-            <p className="text-xs font-medium text-zinc-600">Publish to start inviting guests.</p>
+            <p className="text-xs font-medium text-zinc-600">Send it to start inviting guests.</p>
           ) : (
             <div className="flex flex-wrap items-center gap-2 pt-0.5">
               <AvatarStack names={names} />

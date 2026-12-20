@@ -189,8 +189,16 @@ list sends sixty and rejects forty; the job picks the rest up once the
 allowance resets, instead of the host having to notice and press a button
 again tomorrow.
 
-Three properties worth preserving if you touch it:
+Four properties worth preserving if you touch it:
 
+- **It never starts a send (simple flow R3, migration 0033).** It takes only
+  guests a HOST send queued (`guests.invite_queued_at`, set by add-guests with
+  `sendInvites` on a live event and by send-invitations) on a published
+  event. Guests saved on a draft or from the Guests step wait for "Email N
+  guests"; going live by a WhatsApp share mails nobody. Rules in
+  `lib/guestContact.ts` (`mayContactGuests`, `owedByPendingJob`, tested): every
+  guest send path (invitations, reminders, announcements, photo album) skips
+  drafts.
 - **It cannot double-send.** It selects guests with an address and
   `invitedAt is null`, and `invitedAt` is written from the send result. A
   crash-loop, a restart, or two overlapping runs all converge on the same
@@ -827,9 +835,21 @@ signed-out visitor can use it; `app/new/[step]/page.tsx` decides signed in
 (token) vs out and redirects a step that has nothing to work on to Details.
 
 - **Signed in:** Details creates a DRAFT event and every later step carries
-  `?event=<id>`. Guests can be added to a draft (the API emails nobody until
-  publish). Send = an explicit "Make it live" (confirmation; publishing emails
-  guests with an address), then today's `ShareButtons` + QR.
+  `?event=<id>`. **Guests (R3)**: paste names/phones/emails, CSV/Google
+  Contacts (`GuestImport sendInvites={false}`), "Pick from my contacts" (when
+  the address book exists), list with remove, "Skip, I'll share one link in a
+  group chat". Always `sendInvites: false`, also on a live event: nobody is
+  contacted from this step. **Send (R3), no separate Publish**: one big green
+  "Share on WhatsApp" (`WhatsAppInviteButton` in share.tsx = Share invitation:
+  card picture or animated MP4 + tap-to-RSVP link), then Copy link, "Email N
+  guests" (uninvited with an address, `send-invitations`; "M will go out later
+  today" on `quotaExhausted`), Text (sms:), QR, and each phone guest's own
+  wa.me link (invite_token). The FIRST send action publishes (one shared
+  promise, not awaited by share taps so they keep user activation) and shows
+  "Your invite is live. Anyone with the link can RSVP." once; no confirm.
+  "Preview as a guest" uses the draft preview link. Pure state in
+  `lib/sendFlow.ts` (tested). The event page's Publish buttons became "Send
+  invite" → `/new/send?event=`; its Guests tab still invites on add (until R4).
 - **Signed out:** the local `invite` draft (`lib/tryDraft`), watermarked
   `CardEditor` (`signedOut.onNext` moves on instead of gating), sign-up only
   at Send (or Download/Save).
@@ -858,8 +878,7 @@ signed-out visitor can use it; `app/new/[step]/page.tsx` decides signed in
   text sizes and resets only the design's look (`lib/card/designSwitch.ts`,
   tested). **Edit details (`event-form.tsx` full) is details only**: no
   picker or artwork, sends no templateId/themeOverrides, links to the card.
-- Still to come: Guests and Send (R3: contacts, WhatsApp-first Send where
-  the first share makes it live). R4 event page tabs, R5 top bar and names.
+- Still to come: R4 event page tabs, R5 top bar and names.
 
 ## Not used here
 
