@@ -11,6 +11,8 @@
  * explicitly rather than converted away.
  */
 
+import { timeZoneAbbr } from "./tzAbbr.js";
+
 /**
  * How long an event is assumed to run when the host never gave an end time.
  *
@@ -63,32 +65,15 @@ export function formatEventTime(at: Date, timeZone: string): string {
   }).format(at);
 }
 
-function zoneName(at: Date, timeZone: string, style: "long" | "shortOffset"): string | undefined {
-  try {
-    return new Intl.DateTimeFormat("en-GB", { timeZone, timeZoneName: style })
-      .formatToParts(at)
-      .find((p) => p.type === "timeZoneName")?.value;
-  } catch {
-    return undefined;
-  }
-}
-
 /**
- * "India Standard Time (GMT+5:30)".
- *
- * `timeZoneName: "short"` — what these emails used to carry — only produces a
- * familiar abbreviation for US zones. Everywhere else it degrades to a raw
- * offset, so Asia/Kolkata read as "GMT+5:30" and told the guest nothing.
+ * "IST", "EST" / "EDT", "BST": the abbreviation guests recognise, never a raw
+ * "GMT+5:30" offset. See lib/tzAbbr for the table and fallbacks.
  */
 export function formatTimeZoneLabel(at: Date, timeZone: string): string {
-  const long = zoneName(at, timeZone, "long");
-  const offset = zoneName(at, timeZone, "shortOffset");
-
-  if (long && offset && long !== offset) return `${long} (${offset})`;
-  return long ?? offset ?? timeZone;
+  return timeZoneAbbr(at, timeZone);
 }
 
-/** "Saturday, 15 August 2026 at 7:00 PM India Standard Time (GMT+5:30)" */
+/** "Saturday, 15 August 2026 at 7:00 PM IST" */
 export function formatEventWhen(at: Date, timeZone: string): string {
   return `${formatEventDate(at, timeZone)} at ${formatEventTime(at, timeZone)} ${formatTimeZoneLabel(at, timeZone)}`;
 }
