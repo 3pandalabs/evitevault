@@ -5,6 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { presignDownload } from "@/lib/api/host";
 import { cardFileName, shareFileWithLink, withRsvpLink } from "@/lib/inviteShare";
+import { liveBeforeShare } from "@/lib/sendFlow";
 import { downloadBlob, useEventAnimatedVideo } from "../../animated-share";
 
 // Sharing happens from the HOST's own apps — their WhatsApp, their mail client,
@@ -214,13 +215,15 @@ function ShareCardButton({
   message,
   subject,
   size,
+  big = false,
+  onBeforeShare,
 }: {
   cardImageKey: string;
   url: string;
   message: string;
   subject: string;
   size: "sm" | "default";
-}) {
+} & PrimaryShareProps) {
   const [file, setFile] = useState<File | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -250,13 +253,24 @@ function ShareCardButton({
   }, [cardImageKey]);
 
   async function share() {
-    if (!file) return;
+    if (!file) {
+      // The card couldn't be fetched: still share the message with the link.
+      if (big && loadFailed) {
+        if (!(await liveBeforeShare(onBeforeShare))) return;
+        if (!openWhatsApp(withRsvpLink(message, url))) setNote(TAP_AGAIN);
+      }
+      return;
+    }
     setNote(null);
+    // The Send step publishes a draft here: wait for it (at most ~3 s, inside
+    // the tap's user activation) so a guest who opens the link at once never
+    // meets a 404. A share refused for lost activation asks for one more tap.
+    if (!(await liveBeforeShare(onBeforeShare))) return;
     const result = await shareFileWithLink(navigator, { file, title: subject, message, url });
     if (result === "shared" || result === "cancelled") {
       setNote("RSVP link copied. Paste it with the card if your app drops it.");
     } else if (result === "needs_tap") {
-      setNote("Card ready. Tap Share invitation again.");
+      setNote(big ? TAP_AGAIN : "Card ready. Tap Share invitation again.");
     } else {
       setFallback(true);
     }
@@ -280,11 +294,18 @@ function ShareCardButton({
 
   return (
     <div className="space-y-2">
-      <Button type="button" size={size} onClick={share} disabled={!file} className="font-semibold">
-        <Send className="size-4" />
-        {file ? "Share invitation" : loadFailed ? "Card unavailable" : "Preparing card…"}
-      </Button>
-      <p className="text-xs text-zinc-500">Sends your card picture with the clickable RSVP link.</p>
+      {big ? (
+        <Button type="button" size="lg" onClick={share} disabled={!file && !loadFailed} className={BIG_WHATSAPP}>
+          {file || loadFailed ? <MessageCircle className="size-5" /> : <Loader2 className="size-5 animate-spin" />}
+          {file ? "Share on WhatsApp" : loadFailed ? "Share on WhatsApp" : "Preparing your card…"}
+        </Button>
+      ) : (
+        <Button type="button" size={size} onClick={share} disabled={!file} className="font-semibold">
+          <Send className="size-4" />
+          {file ? "Share invitation" : loadFailed ? "Card unavailable" : "Preparing card…"}
+        </Button>
+      )}
+      <p className="text-xs text-zinc-500">Sends your card picture with the tap-to-RSVP link.</p>
       {note ? (
         <p role="status" className="text-xs text-emerald-700">
           {note}
@@ -333,6 +354,8 @@ function ShareAnimatedCardButton({
   message,
   subject,
   size,
+  big = false,
+  onBeforeShare,
 }: {
   eventId: string;
   cardImageKey: string;
@@ -340,7 +363,7 @@ function ShareAnimatedCardButton({
   message: string;
   subject: string;
   size: "sm" | "default";
-}) {
+} & PrimaryShareProps) {
   // cardImageKey changes on every save: refetch the video for the new card.
   const video = useEventAnimatedVideo(eventId, subject, cardImageKey);
   const [still, setStill] = useState(false);
@@ -358,7 +381,15 @@ function ShareAnimatedCardButton({
             still picture.
           </p>
         ) : null}
-        <ShareCardButton cardImageKey={cardImageKey} url={url} message={message} subject={subject} size={size} />
+        <ShareCardButton
+          cardImageKey={cardImageKey}
+          url={url}
+          message={message}
+          subject={subject}
+          size={size}
+          big={big}
+          onBeforeShare={onBeforeShare}
+        />
         {video.phase === "ready" ? (
           <button type="button" className="text-xs text-zinc-600 underline underline-offset-4" onClick={() => setStill(false)}>
             Share the animated video instead
@@ -373,11 +404,12 @@ function ShareAnimatedCardButton({
   async function share() {
     if (!file) return;
     setNote(null);
+    if (!(await liveBeforeShare(onBeforeShare))) return;
     const result = await shareFileWithLink(navigator, { file, title: subject, message, url });
     if (result === "shared" || result === "cancelled") {
       setNote("RSVP link copied. Paste it with the video if your app drops it.");
     } else if (result === "needs_tap") {
-      setNote("Video ready. Tap Share invitation again.");
+      setNote(big ? TAP_AGAIN : "Video ready. Tap Share invitation again.");
     } else {
       setFallback(true);
     }
@@ -406,21 +438,35 @@ function ShareAnimatedCardButton({
 
   return (
     <div className="space-y-2">
-      <Button type="button" size={size} onClick={share} disabled={!file} className="font-semibold">
-        {file ? <Send className="size-4" /> : <Loader2 className="size-4 animate-spin" />}
-        {file ? "Share invitation" : "Preparing your animated invite…"}
-      </Button>
-      <p className="text-xs text-zinc-500">Sends your animated card as a video with the clickable RSVP link.</p>
+      {big ? (
+        <Button type="button" size="lg" onClick={share} disabled={!file} className={BIG_WHATSAPP}>
+          {file ? <MessageCircle className="size-5" /> : <Loader2 className="size-5 animate-spin" />}
+          {file ? "Share on WhatsApp" : "Preparing your animated invite…"}
+        </Button>
+      ) : (
+        <Button type="button" size={size} onClick={share} disabled={!file} className="font-semibold">
+          {file ? <Send className="size-4" /> : <Loader2 className="size-4 animate-spin" />}
+          {file ? "Share invitation" : "Preparing your animated invite…"}
+        </Button>
+      )}
+      <p className="text-xs text-zinc-500">Sends your animated card as a video with the tap-to-RSVP link.</p>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" size="sm" disabled={!file} onClick={() => file && downloadBlob(file, file.name)}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="min-h-11"
+          disabled={!file}
+          onClick={() => file && downloadBlob(file, file.name)}
+        >
           <Film className="size-4" />
           Download video (MP4)
         </Button>
-        <Button type="button" variant="outline" size="sm" disabled={pictureBusy} onClick={downloadPicture}>
+        <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={pictureBusy} onClick={downloadPicture}>
           {pictureBusy ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
           Download picture
         </Button>
-        <Button type="button" variant="ghost" size="sm" onClick={() => setStill(true)}>
+        <Button type="button" variant="ghost" size="sm" className="min-h-11" onClick={() => setStill(true)}>
           Share still picture instead
         </Button>
       </div>
@@ -452,6 +498,105 @@ function ShareAnimatedCardButton({
             </Button>
           </div>
         </div>
+      ) : null}
+    </div>
+  );
+}
+
+type PrimaryShareProps = {
+  /** The Send step's one big green "Share on WhatsApp" button. */
+  big?: boolean;
+  /** Called on the share tap, before the share sheet opens (the Send step
+   *  publishes a draft here). A returned promise is awaited for at most ~3 s
+   *  (lib/sendFlow liveBeforeShare); resolving false cancels the share. */
+  onBeforeShare?: () => void | Promise<unknown>;
+};
+
+/** Shown when the browser refused a share because the tap expired. */
+const TAP_AGAIN = "Ready. Tap Share on WhatsApp again to share.";
+
+/**
+ * Opens WhatsApp in a new tab; false when the popup blocker refused (the tap
+ * expired). No "noopener" feature: with it window.open always returns null.
+ */
+function openWhatsApp(text: string): boolean {
+  const w = window.open(whatsappUrl(text), "_blank");
+  if (!w) return false;
+  w.opener = null;
+  return true;
+}
+
+const BIG_WHATSAPP =
+  "min-h-14 w-full rounded-full bg-[#25D366] text-lg font-bold text-white shadow-md hover:bg-[#1ebe5a] disabled:opacity-80";
+
+/**
+ * The Send step's first button (simple flow R3): "Share on WhatsApp" with the
+ * same Share invitation as the event page, the card picture or the animated
+ * MP4 plus the tap-to-RSVP link (lib/inviteShare, lib/animatedCard). Without a
+ * saved card it opens WhatsApp with the message and link.
+ */
+export function WhatsAppInviteButton({
+  url,
+  message,
+  subject,
+  cardImageKey,
+  animatedEventId,
+  onBeforeShare,
+}: {
+  url: string;
+  message: string;
+  subject: string;
+  cardImageKey: string | null;
+  animatedEventId: string | null;
+  onBeforeShare?: () => void | Promise<unknown>;
+}) {
+  if (cardImageKey && animatedEventId) {
+    return (
+      <ShareAnimatedCardButton
+        eventId={animatedEventId}
+        cardImageKey={cardImageKey}
+        url={url}
+        message={message}
+        subject={subject}
+        size="default"
+        big
+        onBeforeShare={onBeforeShare}
+      />
+    );
+  }
+  if (cardImageKey) {
+    return (
+      <ShareCardButton
+        cardImageKey={cardImageKey}
+        url={url}
+        message={message}
+        subject={subject}
+        size="default"
+        big
+        onBeforeShare={onBeforeShare}
+      />
+    );
+  }
+  return <WhatsAppTextButton message={message} onBeforeShare={onBeforeShare} />;
+}
+
+/** No saved card: WhatsApp with the message and link, after the publish. */
+function WhatsAppTextButton({ message, onBeforeShare }: { message: string; onBeforeShare?: () => void | Promise<unknown> }) {
+  const [tapAgain, setTapAgain] = useState(false);
+  async function share() {
+    if (!(await liveBeforeShare(onBeforeShare))) return;
+    setTapAgain(!openWhatsApp(message));
+  }
+  return (
+    <div className="space-y-2">
+      <Button type="button" size="lg" onClick={() => void share()} className={BIG_WHATSAPP}>
+        <MessageCircle className="size-5" />
+        {tapAgain ? "Tap again to share" : "Share on WhatsApp"}
+      </Button>
+      {tapAgain ? (
+        <p role="status" className="text-xs text-emerald-700">
+          {TAP_AGAIN}
+        </p>
       ) : null}
     </div>
   );

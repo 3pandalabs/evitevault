@@ -265,7 +265,7 @@ export default function HomePage() {
                   { href: "/new/details", label: "Invitation" },
                   { href: "/try/greeting", label: "Greeting card" },
                   { href: "/try/greeting?holiday=1", label: "Holiday card" },
-                  { href: "/try/quick", label: "Quick share" },
+                  { href: "/try/quick", label: "Quick greeting" },
                 ].map((c) => (
                   <Link
                     key={c.href}
@@ -701,20 +701,20 @@ export default function HomePage() {
             <div aria-hidden className="rv-dash absolute top-6 right-[12%] left-[12%] hidden h-0.5 md:block" />
             {[
               [
-                "Design the invitation",
-                "Start from a template, then change the colours, typography and cover image until it looks like your event rather than like software.",
+                "Add the details",
+                "What, when and where. Plus-ones, a guestbook and the rest can wait until later.",
               ],
               [
-                "Share one link",
-                "Copy it, send it by WhatsApp, SMS or email, or print the QR code for a physical card. Every guest gets the same invitation page.",
+                "Pick a card",
+                "A design for every occasion, an animated one, or upload your own. Change the colours, fonts and photo until it looks like your event.",
               ],
               [
-                "Watch the replies land",
-                "Responses appear as they come in, with plus-ones named and any dietary requirements attached.",
+                "Add guests, or don't",
+                "Paste names, phones or emails, or import a list. Or skip it and share one link in a group chat. Nobody hears from us yet.",
               ],
               [
-                "Send the photos afterwards",
-                "Paste a link to your shared album and send it to everyone you invited, or only to the people who actually came.",
+                "Send it on WhatsApp",
+                "One tap shares your card with a tap-to-RSVP link. Email, text or a QR code work too, and the replies land as they come in.",
               ],
             ].map(([title, body], i) => (
               <li key={title} className="relative">

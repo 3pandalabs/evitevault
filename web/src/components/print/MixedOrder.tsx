@@ -370,7 +370,7 @@ export function PeopleChooser({
       ) : null}
       {onAddPerson && audience === "guests" && editing === "new" ? (
         <p className="text-xs text-zinc-600">
-          Adding a guest here doesn&apos;t email them. You can send them the digital invitation from the Guests tab if you want.
+          Adding a guest here doesn&apos;t email them. You can send them the digital invitation from the Replies tab if you want.
         </p>
       ) : null}
       {added.length ? (

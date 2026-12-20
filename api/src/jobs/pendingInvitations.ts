@@ -14,8 +14,9 @@ import { mailerConfigured } from "../lib/mailer.js";
 // mail queue by hand, and a host who doesn't come back has forty guests who
 // were never invited to a real event.
 //
-// It is not a general retry. It sends to guests who have an address and have
-// never been reached, which is precisely what `invitedAt is null` means now
+// It is not a general retry, and it never STARTS a send: it takes only guests
+// a host send queued (invite_queued_at, lib/guestContact.ts) on a published
+// event. It sends to guests who have an address and have never been reached, which is precisely what `invitedAt is null` means now
 // that the column is written from send results. Nothing is re-sent, so a
 // crash-loop or an overlapping run cannot double-mail anyone: the guests the
 // previous run delivered to no longer match.
@@ -60,6 +61,10 @@ export async function sendPendingInvitations(
         gt(events.startsAt, new Date()),
         isNotNull(guests.email),
         isNull(guests.invitedAt),
+        // Only guests a host send queued (migration 0033). Guests saved on a
+        // draft, or from the Guests step, wait for the host to press Send:
+        // going live by a WhatsApp share must not email the list an hour later.
+        isNotNull(guests.inviteQueuedAt),
       ),
     )
     .groupBy(events.id)
@@ -74,7 +79,12 @@ export async function sendPendingInvitations(
       .select()
       .from(guests)
       .where(
-        and(eq(guests.eventId, eventId), isNotNull(guests.email), isNull(guests.invitedAt)),
+        and(
+          eq(guests.eventId, eventId),
+          isNotNull(guests.email),
+          isNull(guests.invitedAt),
+          isNotNull(guests.inviteQueuedAt),
+        ),
       );
     if (pending.length === 0) continue;
 

@@ -267,7 +267,7 @@ export function GreetingCard({
   const darkInk = isLightClip(findAnimatedBg(backdrop)?.accent);
 
   // --- animated background: share as an MP4 (lib/animatedCard.ts) ----------
-  // A saved greeting renders under its own prefix; Quick share and a new,
+  // A saved greeting renders under its own prefix; Quick greeting and a new,
   // unsaved greeting under the host's (quick-cards/). The video is made from
   // what is on screen; `videoSig` ties a made video to the exact card it shows.
   const videoTarget: AnimatedTarget = greetingId ? { kind: "greeting", id: greetingId } : { kind: "quick" };

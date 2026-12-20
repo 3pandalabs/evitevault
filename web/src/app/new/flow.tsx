@@ -6,8 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { WordmarkName } from "@/components/Wordmark";
 import { ApiError } from "@/lib/api/browser";
-import { getEvent, type EventSummary, type ThemeOverrides } from "@/lib/api/host";
-import type { AnimatedBgChoice } from "@/lib/animatedBg";
+import { getEvent, type EventSummary } from "@/lib/api/host";
 import { FLOW_STEPS, STEP_LABELS, stepNumber, type FlowStep } from "@/lib/newFlow";
 import { parseInviteDraft, readDraftRaw, writeDraft, type InviteDraft } from "@/lib/tryDraft";
 import { cn } from "@/lib/utils";
@@ -106,7 +105,9 @@ export function readInviteDraft(): InviteDraft | null {
  * Merge into the stored draft and write it back. Needs an event (Details has
  * been filled in) unless the patch carries one.
  */
-export function saveInviteDraft(patch: Partial<Omit<InviteDraft, "v" | "savedAt">>): InviteDraft | null {
+export function saveInviteDraft(
+  patch: Partial<Omit<InviteDraft, "v" | "savedAt" | "ownCard">> & { ownCard?: InviteDraft["ownCard"] | null },
+): InviteDraft | null {
   const current = readInviteDraft();
   const event = patch.event ?? current?.event;
   if (!event) return null;
@@ -117,18 +118,14 @@ export function saveInviteDraft(patch: Partial<Omit<InviteDraft, "v" | "savedAt"
     step: patch.step ?? current?.step ?? "details",
     hasPhoto: patch.hasPhoto ?? current?.hasPhoto ?? false,
     ...((patch.guests ?? current?.guests) ? { guests: patch.guests ?? current?.guests } : {}),
+    // null removes it.
+    ...((patch.ownCard !== undefined ? patch.ownCard : current?.ownCard)
+      ? { ownCard: (patch.ownCard !== undefined ? patch.ownCard : current?.ownCard) ?? undefined }
+      : {}),
     savedAt: Date.now(),
   };
   writeDraft("invite", next);
   return next;
-}
-
-/** themeOverrides with the background clip set (object/null) or reset to the
- *  design's own (undefined = the key removed). */
-export function withAnimatedBg(o: ThemeOverrides | null | undefined, next: AnimatedBgChoice | undefined): ThemeOverrides {
-  const rest: ThemeOverrides = { ...(o ?? {}) };
-  delete rest.animatedBg;
-  return next === undefined ? rest : { ...rest, animatedBg: next };
 }
 
 export function Spinner() {

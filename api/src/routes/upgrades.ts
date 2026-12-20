@@ -108,7 +108,7 @@ export async function upgradeRoutes(app: FastifyInstance) {
         .values({ hostId: req.userId!, kind: body.kind, eventId, amountCents: amount, testMode: identity.testMode })
         .returning();
 
-      const fallback = eventId ? `/dashboard/events/${eventId}?tab=guests` : "/dashboard/quick";
+      const fallback = eventId ? `/dashboard/events/${eventId}` : "/dashboard/quick";
       const back = `${env.WEB_ORIGIN}${safeReturnPath(body.returnPath, fallback)}`;
       const sep = back.includes("?") ? "&" : "?";
       try {

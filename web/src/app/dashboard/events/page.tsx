@@ -36,7 +36,7 @@ export default function EventsPage() {
     <Link href="/new/details">
       <Button className={cn("min-h-11 rounded-full font-bold", INK.border, INK.shadowSm, PRESS, HUES[KIND_HUE.invitation].solid)}>
         <Plus className="size-4" />
-        New invitation
+        New invite
       </Button>
     </Link>
   );

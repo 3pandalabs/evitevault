@@ -112,7 +112,7 @@ export function heroLine(
     return { line: `Next up: ${next.title}, ${c.text.toLowerCase()}.${waiting}`, eventId: next.id };
   }
   if (drafts[0]) {
-    return { line: `${drafts[0].title} is still a draft. Publish it and let the RSVPs roll in.`, eventId: drafts[0].id };
+    return { line: `${drafts[0].title} is still a draft. Send it and let the RSVPs roll in.`, eventId: drafts[0].id };
   }
   if (pastCount > 0) return { line: "All quiet on the party front. Planning the next one?" };
   if (greetingsCount > 0) return { line: "Your cards look lovely. Fancy throwing a party next?" };

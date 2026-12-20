@@ -20,7 +20,7 @@ import { HUES, INK, PRESS, STICKER } from "../palette";
 import { PageHeader } from "../ui";
 import { FestivalPackCard } from "../upgrade-card";
 
-// Quick share: the minimum-effort path. Tap an occasion and a wish — a card
+// Quick greeting (was "Quick share"; route and identifiers unchanged): the minimum-effort path. Tap an occasion and a wish — a card
 // and a video greeting are ready with the words already written; Share opens
 // the phone's share sheet (WhatsApp). Nothing to fill in; the name and words
 // are optional to change. Nothing is saved as a greeting: the card is drawn
@@ -56,7 +56,7 @@ const TEXTAREA =
   "w-full rounded-2xl border border-zinc-200 bg-white p-3 text-sm text-zinc-900 shadow-sm focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:outline-none";
 
 /**
- * The Quick share screen. Signed in at /dashboard/quick; signed out at
+ * The Quick greeting screen. Signed in at /dashboard/quick; signed out at
  * /try/quick with `onSignUpGate`, where the card preview is watermarked, the
  * video and every export open the sign-up modal, and the choices are kept as
  * a local draft (lib/tryDraft) that the signed-in screen picks up once after
@@ -252,7 +252,7 @@ export function QuickShare({ onSignUpGate }: { onSignUpGate?: () => void } = {})
   return (
     <div>
       <PageHeader
-        eyebrow="Quick share"
+        eyebrow="Cards & greetings"
         title="Quick greeting"
         description="Tap an occasion — your card and video are ready. Hit Share and send it on WhatsApp."
       />
@@ -491,12 +491,12 @@ export function QuickShare({ onSignUpGate }: { onSignUpGate?: () => void } = {})
       {/* Signed out: no money links at all; the try flow is card-only. */}
       {signedOut ? null : <SendMoney note={title.trim()} />}
 
-      {/* Quick share is the fast lane; the full tools live on their own tabs. */}
+      {/* Quick greeting is the fast lane; the full tools live on Cards & greetings. */}
       <section className={cn(STICKER, "mt-5 p-4")}>
         <h2 className="text-sm font-bold text-zinc-900">Want more?</h2>
         <p className="mt-1 text-sm text-zinc-700">
-          The Greetings tab has every design, your own photo, your own colours, and can email the card to a whole list
-          or send it on a date you choose. The Videos tab lets you pick the clip, voice and music.
+          A greeting card has every design, your own photo, your own colours, and can email the card to a whole list
+          or send it on a date you choose. A video greeting lets you pick the clip, voice and music.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           <Link
@@ -509,7 +509,7 @@ export function QuickShare({ onSignUpGate }: { onSignUpGate?: () => void } = {})
             )}
           >
             <Gift className="size-4" aria-hidden />
-            Open Greetings
+            Make a greeting card
           </Link>
           {signedOut ? null : (
             <Link
@@ -522,7 +522,7 @@ export function QuickShare({ onSignUpGate }: { onSignUpGate?: () => void } = {})
               )}
             >
               <Video className="size-4" aria-hidden />
-              Open Videos
+              Make a video greeting
             </Link>
           )}
         </div>

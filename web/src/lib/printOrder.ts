@@ -267,7 +267,7 @@ export type MailChoice = "mail" | "digital";
 
 /** One line under the per-person list: "Don't mail" means no postcard, nothing else; this page sends nothing digital. */
 export const DONT_MAIL_NOTE: Record<"guests" | "contacts", string> = {
-  guests: "“Don't mail” just means no postcard. This page never sends anything digital: you can still send these guests the digital invitation from the Guests tab if you want, or leave them out completely.",
+  guests: "“Don't mail” just means no postcard. This page never sends anything digital: you can still send these guests the digital invitation from the Replies tab if you want, or leave them out completely.",
   contacts: "“Don't mail” just means no postcard. This page never sends anything digital: you can still send these contacts the greeting by email or a share link if you want, or leave them out completely.",
 };
 
