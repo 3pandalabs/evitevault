@@ -1260,7 +1260,7 @@ export default function EventDetailPage() {
           title="Event details"
           icon={Pencil}
           hue="teal"
-          description="Title, date and time, place, design, RSVP options (plus-ones, capacity, deadline, dietary notes) and the guestbook."
+          description="Title, date and time, place, RSVP options (plus-ones, capacity, deadline, dietary notes) and the guestbook. The card and its design are on the Invitation tab."
           actions={
             <Link href={`/dashboard/events/${eventId}/edit`}>
               <Button size="sm" className="min-h-11 rounded-full">

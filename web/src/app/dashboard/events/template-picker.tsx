@@ -30,6 +30,7 @@ export function TemplatePicker({
   animatedBg,
   onAnimatedBgChange,
   variant = "invitation",
+  narrow = false,
 }: {
   templates: Template[];
   value: string | null;
@@ -49,6 +50,9 @@ export function TemplatePicker({
    *  so that variant drops the date line, the RSVP chip and the Animated
    *  badge the invitation preview shows. */
   variant?: "invitation" | "greeting";
+  /** Two columns at every width: the picker sits in the card editor's
+   *  controls column, which is narrow on desktop too. */
+  narrow?: boolean;
 }) {
   const categories = useMemo(
     () => sortCategories(templates.map((t) => t.category)),
@@ -173,7 +177,7 @@ export function TemplatePicker({
           onClick={() => setFavOnly((v) => !v)}
           aria-pressed={favOnly}
           className={cn(
-            "flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-sm transition",
+            "flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-sm transition",
             favOnly
               ? "border-rose-300 bg-rose-50 text-rose-700"
               : "border-slate-300 text-slate-600 hover:border-slate-400",
@@ -191,7 +195,7 @@ export function TemplatePicker({
           aria-pressed={animatedOnly}
           title="Only designs curated to be shown off animated"
           className={cn(
-            "flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-sm transition",
+            "flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-sm transition",
             animatedOnly
               ? "border-violet-300 bg-violet-50 text-violet-700"
               : "border-slate-300 text-slate-600 hover:border-slate-400",
@@ -248,7 +252,7 @@ export function TemplatePicker({
                 aria-selected={on}
                 onClick={() => setChosen(c)}
                 className={cn(
-                  "shrink-0 border-b-2 px-3 pb-2.5 pt-1 text-sm transition",
+                  "min-h-11 shrink-0 border-b-2 px-3 pb-2.5 pt-1 text-sm transition",
                   on
                     ? "border-slate-900 font-semibold text-slate-900"
                     : "border-transparent text-slate-500 hover:text-slate-800",
@@ -285,7 +289,7 @@ export function TemplatePicker({
               : "No designs match your search."}
         </p>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className={cn("grid gap-3", narrow ? "grid-cols-2" : "sm:grid-cols-3")}>
           {shown.map((t) => {
             const selected = value === t.id;
             const fav = favorites.has(t.id);

@@ -840,11 +840,26 @@ signed-out visitor can use it; `app/new/[step]/page.tsx` decides signed in
   changing the occasion on an existing draft resets them to `{}`.
 - Entry points: dashboard Create menu / home tile, events list "New
   invitation", help topics, landing CTAs. `/dashboard/events/new` redirects.
-- R1 placeholders, replaced by later PRs: Card (R2: preview + Designs / Upload
-  my own / Style tabs; R1 = template picker behind "Change design" + the card
-  designer, own card via `/dashboard/events/<id>/design?own=1`), Guests and
-  Send (R3: contacts, WhatsApp-first Send where the first share makes it
-  live). R4 event page tabs, R5 top bar and names.
+- **Card (R2) = ONE card editor** (`dashboard/events/[eventId]/design/card-editor.tsx`
+  `CardEditor`), used by `/new/card` AND `/dashboard/events/<id>/design`
+  (+ "Back to event"; `?own=1` / `?tab=style` pick the first tab). Live
+  preview (sticky on desktop, first on phones), then tabs: **Designs**
+  (TemplatePicker; animated clips marked, saved as
+  `themeOverrides.animatedBg`), **Upload my own** (`OwnCardEditor`, also
+  signed out: the picture waits in IndexedDB via `tryDraft`
+  `saveDraftOwnCard`, the draft's `ownCard.use` says which card the visitor
+  went on with, `finish-draft` uploads it through the own-card path and the
+  designer's `?finish=1` autoSave renders the composite), **Style**
+  (`card-style-controls.tsx`: photo, words, text size + fonts, colours + art,
+  shape). Template, clip and look are local until the primary button saves
+  what the open tab shows (designed card: templateId + themeOverrides +
+  image + MP4 pre-render; own tab: the own card). Switching designs keeps
+  the host's label text, photo framing, card size, QR/message switches and
+  text sizes and resets only the design's look (`lib/card/designSwitch.ts`,
+  tested). **Edit details (`event-form.tsx` full) is details only**: no
+  picker or artwork, sends no templateId/themeOverrides, links to the card.
+- Still to come: Guests and Send (R3: contacts, WhatsApp-first Send where
+  the first share makes it live). R4 event page tabs, R5 top bar and names.
 
 ## Not used here
 

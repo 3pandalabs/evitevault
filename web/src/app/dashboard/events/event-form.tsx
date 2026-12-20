@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ImageUp, Loader2 } from "lucide-react";
+import { ChevronDown, Loader2, Palette } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { listTemplates, type EventInput, type Template } from "@/lib/api/host";
@@ -8,13 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { browserTimeZone, timeZones, utcToZonedWallTime, zonedWallTimeToUtc } from "@/lib/datetime";
-import { ART_CHOICES, ART_LABELS, CoverArt, type ArtPalette } from "@/lib/coverArt";
 import { categoryLabel, sortCategories } from "@/lib/templateCategories";
 import { timeZoneAbbr } from "@/lib/tzAbbr";
 import { cn } from "@/lib/utils";
 import { HUES } from "../palette";
-import { TemplatePicker } from "./template-picker";
-import type { AnimatedBgChoice } from "@/lib/animatedBg";
 
 // Wall-clock strings, not instants: every date field here is what a
 // `datetime-local` input holds, read in `timezone`. The conversion to absolute
@@ -38,11 +35,6 @@ export type EventFormValues = {
   guestbookEnabled: boolean;
   showGuestList: boolean;
   capacity: string;
-  /** Cover artwork override; null keeps whatever the design ships with. */
-  art: string | null;
-  /** Explicit background clip (themeOverrides.animatedBg): undefined =
-   *  design's own, null = no animation, object = that clip. */
-  animatedBg?: AnimatedBgChoice;
   photoAlbumUrl: string;
 };
 
@@ -74,11 +66,6 @@ export function eventFormValues(ev: Record<string, unknown>): Partial<EventFormV
     showGuestList: (ev.showGuestList as boolean | undefined) ?? false,
     capacity: ev.capacity == null ? "" : String(ev.capacity),
     photoAlbumUrl: (ev.photoAlbumUrl as string | null) ?? "",
-    art: (ev.themeOverrides as { art?: string } | null)?.art ?? null,
-    // Keep undefined (design's own) and null (no animation) apart.
-    animatedBg: (
-      ev.themeOverrides as { animatedBg?: { category: string; slug: string } | null } | null
-    )?.animatedBg,
   };
 }
 
@@ -108,7 +95,7 @@ export function EventForm({
   cancelHref,
   failureMessage,
   onSubmit,
-  offerOwnCard = false,
+  cardHref,
   loadTemplates = listTemplates,
   variant = "full",
 }: {
@@ -116,16 +103,19 @@ export function EventForm({
   submitLabel: string;
   cancelHref: string;
   failureMessage: string;
-  onSubmit: (input: EventInput, extra: { ownCard: boolean }) => Promise<void>;
-  /** Show the "Upload your own card" option (event creation only). */
-  offerOwnCard?: boolean;
+  onSubmit: (input: EventInput) => Promise<void>;
+  /** The edit screen: where the card editor is, linked from a small note.
+   *  The design (template, animated background, artwork, own card) lives
+   *  only in the card editor; this form is details only. */
+  cardHref?: string;
   /** Where the design list comes from. The signed-out /try/invite editor
    *  passes listPublicTemplates (system designs, no token). */
   loadTemplates?: () => Promise<{ templates: Template[] }>;
   /** "steps" = the Details step of the /new flow: occasion chips, name, when
    *  and where up front, everything else under a collapsed "More options",
    *  and no design section (the Card step owns the design, so themeOverrides
-   *  is left out of the submitted input). "full" = the edit screen. */
+   *  is left out of the submitted input). "full" = the edit screen, details
+   *  only: it sends neither templateId nor themeOverrides. */
   variant?: "full" | "steps";
 }) {
   const zones = useMemo(() => timeZones(), []);
@@ -158,22 +148,15 @@ export function EventForm({
   const [showGuestList, setShowGuestList] = useState(initial?.showGuestList ?? false);
   const [capacity, setCapacity] = useState(initial?.capacity ?? "");
   const [photoAlbumUrl, setPhotoAlbumUrl] = useState(initial?.photoAlbumUrl ?? "");
-  const [art, setArt] = useState<string | null>(initial?.art ?? null);
-  // The explicit background clip, picked from the clip cards in the design
-  // browser. undefined = design's own, null = none, object = that clip.
-  const [animatedBg, setAnimatedBg] = useState<AnimatedBgChoice | undefined>(initial?.animatedBg);
 
   const selectedTemplate = templates.find((t) => t.id === templateId) ?? null;
-
-  // "Upload your own card" picked at creation: the parent sends the host
-  // straight to the upload step after saving. The template still styles the
-  // invitation page around the card.
-  const [ownCard, setOwnCard] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Only the steps layout picks a design (its occasion chips).
   useEffect(() => {
+    if (!steps) return;
     loadTemplates()
       .then((d) => {
         setTemplates(d.templates);
@@ -182,7 +165,7 @@ export function EventForm({
         setTemplateId((current) => current ?? d.templates[0]?.id ?? null);
       })
       .catch(() => setError("Couldn't load invitation templates."));
-  }, [loadTemplates]);
+  }, [loadTemplates, steps]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -208,7 +191,9 @@ export function EventForm({
         locationName: locationName.trim() || null,
         locationAddress: locationAddress.trim() || null,
         locationMapUrl: locationMapUrl.trim() || null,
-        templateId,
+        // The steps layout picks the starting design (occasion chips); the
+        // edit screen leaves the design to the card editor.
+        ...(steps ? { templateId } : {}),
         allowPlusOnes,
         maxPlusOnes,
         capacity: capacity ? Number(capacity) : null,
@@ -218,18 +203,8 @@ export function EventForm({
         guestPhotosEnabled: guestbookEnabled,
         showGuestList,
         photoAlbumUrl: photoAlbumUrl.trim() || null,
-        // An empty object rather than null: null would also be the way to clear
-        // every other per-event override, and this form only owns the artwork.
-        // The steps variant shows no design controls, so it sends none.
-        ...(steps
-          ? {}
-          : {
-              themeOverrides: {
-                ...(art ? { art } : {}),
-                ...(animatedBg !== undefined ? { animatedBg } : {}),
-              },
-            }),
-      }, { ownCard: offerOwnCard && ownCard });
+        // No themeOverrides from either layout: the card editor owns them.
+      });
     } catch {
       setError(failureMessage);
     } finally {
@@ -483,7 +458,7 @@ export function EventForm({
       <div className="flex gap-3">
         <Button type="submit" size="lg" disabled={submitting || !title.trim()}>
           {submitting ? <Loader2 className="size-4 animate-spin" /> : null}
-          {offerOwnCard && ownCard ? "Save & upload card" : submitLabel}
+          {submitLabel}
         </Button>
         <Link href={cancelHref}>
           <Button type="button" variant="ghost" size="lg">
@@ -517,7 +492,6 @@ export function EventForm({
                       onClick={() => {
                         if (occasion === c) return;
                         setTemplateId(templates.find((t) => t.category === c)?.id ?? null);
-                        setAnimatedBg(undefined);
                       }}
                       className={cn(
                         "min-h-11 rounded-full border px-4 text-sm font-medium transition-colors",
@@ -654,93 +628,18 @@ export function EventForm({
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Design</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          {offerOwnCard ? (
-            <button
-              type="button"
-              aria-pressed={ownCard}
-              onClick={() => setOwnCard((v) => !v)}
-              className={cn(
-                "flex w-full items-start gap-3 rounded-xl border p-4 text-left transition-colors",
-                ownCard
-                  ? "border-violet-500 bg-violet-50 ring-2 ring-violet-200"
-                  : "border-zinc-200 bg-white hover:bg-zinc-50",
-              )}
-            >
-              <span className="mt-0.5 rounded-lg bg-violet-100 p-2 text-violet-700">
-                <ImageUp className="size-5" aria-hidden />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold text-zinc-900">
-                  Upload your own card {ownCard ? "(selected)" : ""}
-                </span>
-                <span className="mt-0.5 block text-sm text-zinc-600">
-                  Already have a card from Canva, a designer or a printed one? After you save, upload
-                  it and we add the QR code and RSVP link. The design below still styles the
-                  invitation page.
-                </span>
-                {ownCard ? (
-                  <span className="mt-2 block text-sm font-medium text-violet-800">
-                    Next: fill in the details above, then press &ldquo;Save &amp; upload card&rdquo;
-                    at the bottom &mdash; you&apos;ll upload your card on the next screen.
-                  </span>
-                ) : null}
-              </span>
-            </button>
-          ) : null}
-          <TemplatePicker
-            templates={templates}
-            value={templateId}
-            onChange={(id) => {
-              setTemplateId(id);
-              // One background slot: picking a design replaces a chosen clip.
-              setAnimatedBg(undefined);
-            }}
-            sampleTitle={title}
-            animatedBg={animatedBg}
-            onAnimatedBgChange={setAnimatedBg}
-          />
-
-          {/* Artwork is separate from the design so a host can keep the
-              typography and colours they like and still swap the picture — the
-              two used to be one decision, which meant changing the artwork
-              meant changing the whole invitation. */}
-          {selectedTemplate ? (
-            <div className="space-y-2 border-t border-slate-100 pt-5">
-              <div>
-                <Label>Cover artwork</Label>
-                <p className="text-xs text-slate-500">
-                  Drawn in this design&apos;s own colours. Upload a photo on the event page
-                  afterwards and it takes the artwork&apos;s place.
-                </p>
-              </div>
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-                <ArtTile
-                  label="Design's own"
-                  art={selectedTemplate.theme.art ?? "plain"}
-                  palette={selectedTemplate.theme.palette}
-                  selected={art === null}
-                  onClick={() => setArt(null)}
-                />
-                {ART_CHOICES.map((a) => (
-                  <ArtTile
-                    key={a}
-                    label={ART_LABELS[a]}
-                    art={a}
-                    palette={selectedTemplate.theme.palette}
-                    selected={art === a}
-                    onClick={() => setArt(a)}
-                  />
-                ))}
-              </div>
-            </div>
-          ) : null}
-        </CardContent>
-      </Card>
+      {cardHref ? (
+        <Link
+          href={cardHref}
+          className="flex min-h-11 items-center gap-3 rounded-xl border border-violet-200 bg-violet-50 p-4 text-sm text-zinc-800 hover:bg-violet-100/70"
+        >
+          <Palette className="size-5 shrink-0 text-violet-600" aria-hidden />
+          <span className="min-w-0">
+            <span className="block font-semibold text-zinc-900">Looking for the design?</span>
+            Designs, animated backgrounds, your own card, fonts and colours are all in the card editor.
+          </span>
+        </Link>
+      ) : null}
 
       <Card>
         <CardHeader>
@@ -768,38 +667,6 @@ export function EventForm({
 
       {footer}
     </form>
-  );
-}
-
-function ArtTile({
-  label,
-  art,
-  palette,
-  selected,
-  onClick,
-}: {
-  label: string;
-  art: string;
-  palette: ArtPalette;
-  selected: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={selected}
-      title={label}
-      className={cn(
-        "overflow-hidden rounded-lg border-2 text-left transition",
-        selected ? "border-slate-900" : "border-slate-200 hover:border-slate-300",
-      )}
-    >
-      <div className="h-12">
-        <CoverArt art={art} palette={palette} />
-      </div>
-      <p className="truncate px-1.5 py-1 text-[11px] text-slate-600">{label}</p>
-    </button>
   );
 }
 

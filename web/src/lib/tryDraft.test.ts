@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { DRAFT_KEEP_MS, finishPath, isTryKind, parseGreetingDraft, parseInviteDraft, parseQuickDraft, tryPath } from "./tryDraft";
+import {
+  DRAFT_KEEP_MS,
+  finishPath,
+  isTryKind,
+  parseDraftOwnCard,
+  parseGreetingDraft,
+  parseInviteDraft,
+  parseQuickDraft,
+  tryPath,
+} from "./tryDraft";
 
 const NOW = 1_800_000_000_000;
 
@@ -60,6 +69,25 @@ describe("try-before-signup drafts", () => {
     expect(parseInviteDraft(JSON.stringify({ ...details, event: { ...event, startsAt: "soon" } }), NOW)).toBeNull();
     expect(parseInviteDraft(JSON.stringify({ ...details, event: { title: "x" } }), NOW)).toBeNull();
     expect(parseInviteDraft(JSON.stringify({ ...details, event: null }), NOW)).toBeNull();
+  });
+
+  it("keeps an uploaded own card's settings, filling gaps with the defaults", () => {
+    const event = { title: "Diwali party", startsAt: "2026-11-08T19:00:00.000Z", timezone: "America/New_York" };
+    const base = { v: 1, event, design: null, step: "design", hasPhoto: false, savedAt: NOW };
+    const ownCard = { width: 1080, height: 1350, layout: "badge", corner: "top-left", showDate: true, showTime: false, showPlace: true, use: true };
+    expect(parseInviteDraft(JSON.stringify({ ...base, ownCard }), NOW)?.ownCard).toEqual(ownCard);
+    expect(parseInviteDraft(JSON.stringify({ ...base, ownCard: { width: 800, height: 600, layout: "huge" } }), NOW)?.ownCard).toEqual({
+      width: 800,
+      height: 600,
+      layout: "strip",
+      corner: "bottom-right",
+      showDate: true,
+      showTime: true,
+      showPlace: true,
+      use: false,
+    });
+    expect(parseInviteDraft(JSON.stringify({ ...base, ownCard: { width: 0, height: 600 } }), NOW)).not.toHaveProperty("ownCard");
+    expect(parseDraftOwnCard("x")).toBeUndefined();
   });
 
   it("knows its kinds and paths", () => {

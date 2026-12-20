@@ -18,7 +18,7 @@ export const TOPICS: HelpTopic[] = [
   {
     id: "create",
     q: "How do I create an invitation?",
-    a: "Open Create an invitation, pick a design, add your event details and the date, time and place, then publish. You get one link to share with everyone.",
+    a: "Start a new invitation and follow the four steps: the details (date, time and place), then your card (pick a design or an animated one, upload your own, or change the style), then guests, then send. You get one link to share with everyone.",
     keys: ["create invitation", "make invitation", "new event", "create event", "design invite", "start invite", "make invite", "create"],
     links: [NEWEVENT],
   },

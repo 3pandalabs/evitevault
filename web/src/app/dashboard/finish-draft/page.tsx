@@ -4,12 +4,22 @@ import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { addGuests, createEvent, createGreeting, updateEvent, uploadCoverImage, uploadGreetingPhoto } from "@/lib/api/host";
+import {
+  addGuests,
+  createEvent,
+  createGreeting,
+  putEventImage,
+  updateEvent,
+  uploadCoverImage,
+  uploadGreetingPhoto,
+  type ThemeOverrides,
+} from "@/lib/api/host";
 import { parseGuestLines, resumeStep } from "@/lib/newFlow";
 import {
   clearDraft,
   clearPendingTry,
   isTryKind,
+  loadDraftOwnCard,
   loadDraftPhoto,
   parseGreetingDraft,
   parseInviteDraft,
@@ -53,7 +63,9 @@ async function replayDraft(kind: TryKind): Promise<string> {
 
 /**
  * createEvent, then updateEvent with the card design, then the photo, then
- * the pasted guest list (sendInvites off; a draft emails nobody anyway). The
+ * the host's own uploaded card when they went on from "Upload my own"
+ * (uploaded through the normal own-card path; the designer renders the
+ * composite with the real link), then the pasted guest list (sendInvites off; a draft emails nobody anyway). The
  * card image itself is rendered by the designer (design?finish=1), because it
  * prints the invitation's own link and QR code, which only exist now; the
  * designer then hands back to the /new step the visitor signed up from.
@@ -66,6 +78,7 @@ async function replayInvite(): Promise<string> {
   // extras. Those are chosen on the event page after sign-up.
   const created = await createEvent(draft.event);
   const photo = draft.hasPhoto ? await loadDraftPhoto("invite") : null;
+  const ownCard = draft.ownCard?.use ? await loadDraftOwnCard() : null;
   // Cleared as soon as the event exists: a retry must never make a second one.
   clearDraft("invite");
   if (draft.design) {
@@ -83,6 +96,19 @@ async function replayInvite(): Promise<string> {
       await uploadCoverImage(created.id, new File([photo], "photo", { type: photo.type }));
     } catch {
       // The host can add the photo again in the designer.
+    }
+  }
+  if (ownCard && draft.ownCard) {
+    const { width, height, layout, corner, showDate, showTime, showPlace } = draft.ownCard;
+    try {
+      const key = await putEventImage(created.id, "own-card", ownCard, ownCard.type || "image/jpeg");
+      const themeOverrides: ThemeOverrides = {
+        ...(draft.design?.themeOverrides ?? draft.event.themeOverrides ?? {}),
+        ownCard: { key, width, height, layout, corner, showDate, showTime, showPlace },
+      };
+      await updateEvent(created.id, { themeOverrides });
+    } catch {
+      // The event keeps its designed card; the host can upload theirs again.
     }
   }
   const guests = parseGuestLines(draft.guests ?? "").slice(0, 500);

@@ -5,7 +5,7 @@ import { PageHeader } from "../../../ui";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
-import { getEvent, updateEvent, type EventInput, type ThemeOverrides } from "@/lib/api/host";
+import { getEvent, updateEvent, type EventInput } from "@/lib/api/host";
 import { formatEventDate, formatEventTime, formatTimeZoneLabel } from "@/lib/utils";
 import { EventForm, eventFormValues, type EventFormValues } from "../../event-form";
 import { NotifyGuestsDialog, type EventChange } from "./notify-guests-dialog";
@@ -113,17 +113,12 @@ export default function EditEventPage() {
         submitLabel="Save changes"
         cancelHref={`/dashboard/events/${eventId}`}
         failureMessage="Couldn't save the changes. Check the fields and try again."
+        cardHref={`/dashboard/events/${eventId}/design`}
         onSubmit={async (input) => {
           try {
-            // The form owns only the artwork and the animated background of
-            // themeOverrides. Carry the host's own uploaded card across, or
-            // saving the details would drop it (and the API deletes the
-            // original it no longer points at).
-            const ownCard = (original as { themeOverrides?: ThemeOverrides | null } | null)?.themeOverrides?.ownCard;
-            await updateEvent(
-              eventId,
-              ownCard ? { ...input, themeOverrides: { ...(input.themeOverrides ?? {}), ownCard } } : input,
-            );
+            // Details only: the form sends no templateId or themeOverrides,
+            // so the card (design, animated background, own card) is kept.
+            await updateEvent(eventId, input);
 
             // Offered only for a published event: on a draft nobody has been
             // told anything yet, so there is nothing to correct.

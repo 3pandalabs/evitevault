@@ -12,6 +12,12 @@
 // Pure parts (parse*, finishPath) are tested; storage never throws.
 
 import type { EventInput, GreetingInput, ThemeOverrides } from "./api/host";
+import {
+  DEFAULT_OWN_CARD_SETTINGS,
+  OWN_CARD_CORNERS,
+  OWN_CARD_LAYOUTS,
+  type OwnCardSettings,
+} from "./card/ownCard";
 
 export type TryKind = "greeting" | "holiday" | "quick" | "invite";
 
@@ -60,8 +66,37 @@ export type InviteDraft = {
    *  after sign-up without contacting anyone. */
   guests?: string;
   hasPhoto: boolean;
+  /** "Upload my own" on the Card step: the picture waits in IndexedDB
+   *  (saveDraftOwnCard), this is its size and how we add the RSVP details.
+   *  `use` = the visitor went on from the Upload tab, so after sign-up the
+   *  own card (not the designed one) becomes the event's card. */
+  ownCard?: DraftOwnCard;
   savedAt: number;
 };
+
+export type DraftOwnCard = OwnCardSettings & { width: number; height: number; use: boolean };
+
+/** A stored own-card entry, or undefined when missing or malformed. */
+export function parseDraftOwnCard(v: unknown): DraftOwnCard | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const o = v as Record<string, unknown>;
+  const size = (x: unknown) => typeof x === "number" && Number.isInteger(x) && x >= 1 && x <= 20000;
+  if (!size(o.width) || !size(o.height)) return undefined;
+  const pick = <T extends string>(x: unknown, all: readonly T[], d: T): T =>
+    typeof x === "string" && (all as readonly string[]).includes(x) ? (x as T) : d;
+  const flag = (x: unknown, d: boolean) => (typeof x === "boolean" ? x : d);
+  const d = DEFAULT_OWN_CARD_SETTINGS;
+  return {
+    width: o.width as number,
+    height: o.height as number,
+    layout: pick(o.layout, OWN_CARD_LAYOUTS, d.layout),
+    corner: pick(o.corner, OWN_CARD_CORNERS, d.corner),
+    showDate: flag(o.showDate, d.showDate),
+    showTime: flag(o.showTime, d.showTime),
+    showPlace: flag(o.showPlace, d.showPlace),
+    use: o.use === true,
+  };
+}
 
 export function isTryKind(v: unknown): v is TryKind {
   return typeof v === "string" && (KINDS as readonly string[]).includes(v);
@@ -135,6 +170,7 @@ export function parseInviteDraft(raw: string | null, now = Date.now()): InviteDr
     step: v.step === "design" || v.step === "guests" || v.step === "send" ? v.step : "details",
     ...(typeof v.guests === "string" && v.guests.trim() ? { guests: v.guests.slice(0, 50_000) } : {}),
     hasPhoto: v.hasPhoto === true,
+    ...(parseDraftOwnCard(v.ownCard) ? { ownCard: parseDraftOwnCard(v.ownCard) } : {}),
     savedAt: v.savedAt as number,
   };
 }
@@ -177,6 +213,7 @@ export function clearDraft(kind: TryKind): void {
     // nothing to clear
   }
   void deleteDraftPhoto(kind);
+  if (kind === "invite") void deleteDraftOwnCard();
 }
 
 // --- pending replay (sessionStorage) ---------------------------------------
@@ -259,4 +296,20 @@ export async function loadDraftPhoto(kind: TryKind): Promise<Blob | null> {
 
 export async function deleteDraftPhoto(kind: TryKind): Promise<void> {
   await tx("readwrite", (s) => s.delete(kind));
+}
+
+// The invitation's own uploaded card, beside its photo in the same store.
+const OWN_CARD_KEY = "invite:own-card";
+
+export async function saveDraftOwnCard(blob: Blob): Promise<boolean> {
+  return (await tx("readwrite", (s) => s.put(blob, OWN_CARD_KEY))) !== null;
+}
+
+export async function loadDraftOwnCard(): Promise<Blob | null> {
+  const v = await tx<unknown>("readonly", (s) => s.get(OWN_CARD_KEY));
+  return v instanceof Blob ? v : null;
+}
+
+export async function deleteDraftOwnCard(): Promise<void> {
+  await tx("readwrite", (s) => s.delete(OWN_CARD_KEY));
 }
