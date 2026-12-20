@@ -192,7 +192,7 @@ live under its R2 prefix, which a delete sweeps).
 product: only real admins (and an admin's test host, in test mode) see it,
 **whatever `PRINT_US` says**; everyone else gets 404 and no menu entry.
 
-- Web: Create menu → **Business cards** (`features.businessCards` from
+- Web: Cards & greetings → **Business cards** (`features.businessCards` from
   `/auth/me`; never in the Android app) → `/dashboard/print/business-cards`:
   3 designs (Classic, Bold, Minimal) with a live front/back preview, name,
   title, company, email, phone, website, optional address line and logo

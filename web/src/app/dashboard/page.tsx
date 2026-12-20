@@ -1,46 +1,37 @@
 "use client";
 
-import { ArrowRight, BellDot, CalendarDays, ChevronDown, Mail, Pencil, Send, TriangleAlert, Users, Video, Volume2 } from "lucide-react";
+import { ArrowRight, BellDot, CalendarDays, Plus, TriangleAlert, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
-import {
-  listEvents,
-  listGreetings,
-  listPandaVideos,
-  type EventSummary,
-  type GreetingSummary,
-  type PandaVideoSummary,
-} from "@/lib/api/host";
-import { CATEGORY_LABELS } from "@/lib/templateCategories";
+import { listEvents, listGreetings, type EventSummary, type GreetingSummary } from "@/lib/api/host";
 import { useMe } from "./me-context";
-import { CreateChoice } from "./create-menu";
+import { CardsRow } from "./cards-options";
+import { CollapsibleSection } from "./collapsible-section";
 import { EventCard } from "./events/events-section";
-import { GreetingListCard } from "./greetings/greeting-list-card";
 import { PageSpinner, Panel } from "./ui";
 import { eventPhase } from "./events/event-status";
-import { HERO_BG, HUES, INK, KIND_HUE, PRESS, STICKER, STICKER_CHIP, type Hue } from "./palette";
+import { HERO_BG, HUES, INK, KIND_HUE, PRESS, STICKER, STICKER_CHIP } from "./palette";
 import { HeroDecor } from "./studio";
 import { heroLine } from "@/lib/studio";
 import { eventTabHref } from "@/lib/eventTabs";
 import { stepHref } from "@/lib/newFlow";
 import { cn } from "@/lib/utils";
-import type { LucideIcon } from "lucide-react";
 
 export default function DashboardPage() {
   const router = useRouter();
   const me = useMe();
   const [events, setEvents] = useState<EventSummary[] | null>(null);
   const [greetings, setGreetings] = useState<GreetingSummary[] | null>(null);
-  const [pandaVideos, setPandaVideos] = useState<PandaVideoSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Read once per visit: grouping by "past" is a label, not a live clock.
   const [now] = useState(() => Date.now());
 
   useEffect(() => {
-    // Events gate the page; greetings are best-effort (a 404 from an older API
-    // just shows the section empty).
+    // Events gate the page; greetings only feed the hero line and its chips
+    // (their list lives on Cards & greetings), so a 404 from an older API
+    // just counts none.
     listEvents()
       .then((e) => setEvents(e.events))
       .catch((err) => {
@@ -56,12 +47,6 @@ export default function DashboardPage() {
     listGreetings()
       .then((g) => setGreetings(g.greetings))
       .catch(() => setGreetings([]));
-
-    // Best-effort like greetings: an older API without the route just shows
-    // no panda section.
-    listPandaVideos()
-      .then((v) => setPandaVideos(v.videos))
-      .catch(() => setPandaVideos([]));
   }, [router]);
 
   if (error) return <p className="text-sm text-red-600">{error}</p>;
@@ -74,6 +59,9 @@ export default function DashboardPage() {
 
   const nothingYet = events.length === 0 && greetings.length === 0;
 
+  // Simple flow R5 (2026-12-20): hero with the one primary "New invite"
+  // button, needs-attention, your invitations, then a compact Cards &
+  // greetings row. Greeting and video lists live on /dashboard/cards.
   return (
     <div className="space-y-8">
       <Hero
@@ -86,31 +74,13 @@ export default function DashboardPage() {
         now={now}
         nothingYet={nothingYet}
       />
-
-      {/* Both things a host can make, side by side, always at the top. With
-          nothing made yet this IS the page. */}
-      <section aria-label="Make something">
-        {nothingYet ? (
-          <p className="mb-3 text-center text-base font-bold text-zinc-900">What would you like to make?</p>
-        ) : null}
-        <CreateChoice className={nothingYet ? "mx-auto max-w-3xl" : undefined} />
-      </section>
-
-      {nothingYet ? null : (
-        <>
-          <NeedsAttention events={events} now={now} />
-          <InvitationsSection
-            events={events}
-            now={now}
-            onDeleted={(id) => setEvents((cur) => (cur ?? []).filter((e) => e.id !== id))}
-          />
-          <GreetingsSection
-            greetings={greetings}
-            onDeleted={(id) => setGreetings((cur) => (cur ?? []).filter((g) => g.id !== id))}
-          />
-          {pandaVideos?.length ? <PandaVideosSection videos={pandaVideos} /> : null}
-        </>
-      )}
+      <NeedsAttention events={events} now={now} />
+      <InvitationsSection
+        events={events}
+        now={now}
+        onDeleted={(id) => setEvents((cur) => (cur ?? []).filter((e) => e.id !== id))}
+      />
+      <CardsRow />
     </div>
   );
 }
@@ -170,15 +140,25 @@ function Hero({
             ))}
           </ul>
         ) : null}
-        {h.eventId ? (
+        <div className="mt-5 flex flex-wrap items-center gap-2">
+          {/* The one primary action on Home (simple flow R5). */}
           <Link
-            href={`/dashboard/events/${h.eventId}`}
-            className={cn("mt-5 inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-5 text-sm font-bold text-violet-800", INK.border, INK.shadowSm, PRESS)}
+            href="/new/details"
+            className={cn("inline-flex min-h-12 items-center gap-2 rounded-full bg-white px-6 text-base font-bold text-violet-800", INK.border, INK.shadowSm, PRESS)}
           >
-            Open it
-            <ArrowRight className="size-4" />
+            <Plus className="size-5" aria-hidden />
+            New invite
           </Link>
-        ) : null}
+          {h.eventId ? (
+            <Link
+              href={`/dashboard/events/${h.eventId}`}
+              className="inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-bold text-white ring-1 ring-white/60 hover:bg-white/15"
+            >
+              Open it
+              <ArrowRight className="size-4" aria-hidden />
+            </Link>
+          ) : null}
+        </div>
       </div>
     </section>
   );
@@ -278,7 +258,7 @@ function InvitationsSection({
     >
       {events.length === 0 ? (
         <p className={cn(STICKER, "mt-4 border-dashed px-4 py-8 text-center text-sm font-medium text-zinc-700")}>
-          No parties yet. Tap &ldquo;New invitation&rdquo; above to throw your first one.
+          No parties yet. Tap &ldquo;New invite&rdquo; above to throw your first one.
         </p>
       ) : (
         <ul className="mt-4 grid gap-4 md:grid-cols-2">
@@ -293,213 +273,3 @@ function InvitationsSection({
   );
 }
 
-// --- collapsible section ------------------------------------------------------
-
-// Subscribers for same-tab writes: localStorage's own "storage" event only
-// fires in *other* tabs, so a toggle notifies these by hand.
-const storedFlagSubs = new Set<() => void>();
-
-/**
- * A boolean kept in localStorage, read through useSyncExternalStore so the
- * server renders `fallback` and the client swaps to the saved value with no
- * hydration mismatch (and no setState-in-effect). Writing updates every live
- * instance in this tab and, via the native event, other tabs.
- */
-function useStoredFlag(key: string, fallback: boolean): [boolean, (v: boolean) => void] {
-  const raw = useSyncExternalStore(
-    (cb) => {
-      window.addEventListener("storage", cb);
-      storedFlagSubs.add(cb);
-      return () => {
-        window.removeEventListener("storage", cb);
-        storedFlagSubs.delete(cb);
-      };
-    },
-    () => window.localStorage.getItem(key),
-    () => null,
-  );
-  const value = raw === "0" || raw === "1" ? raw === "1" : fallback;
-  const set = (v: boolean) => {
-    try {
-      window.localStorage.setItem(key, v ? "1" : "0");
-    } catch {
-      // private mode / storage full — fall through and still notify.
-    }
-    storedFlagSubs.forEach((cb) => cb());
-  };
-  return [value, set];
-}
-
-/**
- * A home list section whose heading (the kind's coloured sticker label) is a
- * toggle: tap to fold the cards away, leaving just the title, a count and a
- * chevron. The open/closed choice is remembered per section in localStorage,
- * read after mount so SSR and the first client render agree. The "See all" /
- * action link sits beside it and only shows while open.
- */
-function CollapsibleSection({
-  icon: Icon,
-  hue,
-  title,
-  count,
-  action,
-  storageKey,
-  defaultOpen,
-  children,
-}: {
-  icon: LucideIcon;
-  hue: Hue;
-  title: string;
-  count?: number;
-  action?: React.ReactNode;
-  storageKey: string;
-  defaultOpen: boolean;
-  children: React.ReactNode;
-}) {
-  const [open, setStored] = useStoredFlag(storageKey, defaultOpen);
-  function toggle() {
-    setStored(!open);
-  }
-  const panelId = `sec-${storageKey.replace(/[^a-z0-9]/gi, "-")}`;
-  return (
-    <section>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={toggle}
-          aria-expanded={open}
-          aria-controls={panelId}
-          className={cn(
-            "inline-flex min-h-11 items-center gap-2.5 rounded-full bg-white py-1 pr-3 pl-1.5 text-lg font-bold text-zinc-900",
-            INK.border,
-            INK.shadowSm,
-            PRESS,
-          )}
-        >
-          <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full border border-zinc-200", HUES[hue].tile)}>
-            <Icon className="size-4" aria-hidden />
-          </span>
-          {title}
-          {count ? (
-            <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-bold text-zinc-600">{count}</span>
-          ) : null}
-          <ChevronDown className={cn("size-4 text-zinc-500 transition-transform", !open && "-rotate-90")} aria-hidden />
-        </button>
-        {open ? action : null}
-      </div>
-      {open ? <div id={panelId}>{children}</div> : null}
-    </section>
-  );
-}
-
-// --- greetings --------------------------------------------------------------
-
-const GREETINGS_ON_HOME = 4;
-
-function GreetingsSection({ greetings, onDeleted }: { greetings: GreetingSummary[]; onDeleted: (id: string) => void }) {
-  // Most recently edited first: the card you were just working on.
-  const recent = [...greetings]
-    .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
-    .slice(0, GREETINGS_ON_HOME);
-  return (
-    <CollapsibleSection
-      icon={Mail}
-      hue={KIND_HUE.greeting}
-      title="Your greetings"
-      count={greetings.length}
-      storageKey="dash.greetings"
-      defaultOpen={greetings.length === 0}
-      action={
-        greetings.length > GREETINGS_ON_HOME ? (
-          <Link
-            href="/dashboard/greetings"
-            className={cn("inline-flex min-h-11 items-center gap-1 rounded-full bg-white px-4 text-sm font-bold text-rose-700", INK.border, INK.shadowSm, PRESS)}
-          >
-            See all {greetings.length}
-            <ArrowRight className="size-4" />
-          </Link>
-        ) : null
-      }
-    >
-      {greetings.length === 0 ? (
-        <p className={cn(STICKER, "mt-4 border-dashed px-4 py-8 text-center text-sm font-medium text-zinc-700")}>
-          No cards yet. A thank-you or a season&apos;s greeting is one tap away.
-        </p>
-      ) : (
-        <ul className="mt-4 grid gap-4 md:grid-cols-2">
-          {recent.map((g) => (
-            <li key={g.id} className="min-w-0">
-              <GreetingListCard g={g} onDeleted={() => onDeleted(g.id)} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </CollapsibleSection>
-  );
-}
-
-// --- panda videos -----------------------------------------------------------
-
-const PANDA_VIDEOS_ON_HOME = 4;
-
-/** The host's saved panda video exports — rendered only when there are any. */
-function PandaVideosSection({ videos }: { videos: PandaVideoSummary[] }) {
-  const recent = videos.slice(0, PANDA_VIDEOS_ON_HOME);
-  return (
-    <CollapsibleSection
-      icon={Video}
-      hue="amber"
-      title="Your video greetings"
-      count={videos.length}
-      storageKey="dash.videos"
-      defaultOpen={false}
-      action={
-        <Link
-          href="/dashboard/panda-video"
-          className={cn("inline-flex min-h-11 items-center gap-1 rounded-full bg-white px-4 text-sm font-bold text-amber-700", INK.border, INK.shadowSm, PRESS)}
-        >
-          {videos.length > PANDA_VIDEOS_ON_HOME ? `See all ${videos.length}` : "Make another"}
-          <ArrowRight className="size-4" />
-        </Link>
-      }
-    >
-      <ul className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-4">
-        {recent.map((v) => {
-          const sent = !!v.sentRecipients?.length;
-          return (
-            <li key={v.id} className="min-w-0">
-              <div className={cn("overflow-hidden rounded-2xl bg-white", INK.border, INK.shadowSm)}>
-                <a href={`/p/${v.id}`} target="_blank" rel="noreferrer" className={cn("block", PRESS)}>
-                  <div className="relative">
-                    <video src={v.videoUrl} muted playsInline preload="metadata" className="aspect-[9/16] w-full bg-zinc-100 object-cover" />
-                    <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-semibold text-white">
-                      <Volume2 className="size-3" /> Sound on
-                    </span>
-                  </div>
-                  <div className="px-3 pt-2">
-                    <p className="truncate text-sm font-semibold text-zinc-900">
-                      {v.cardText || CATEGORY_LABELS[v.category] || v.category}
-                    </p>
-                    <p className="text-xs text-zinc-500">
-                      {new Date(v.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
-                      {sent ? ` · sent to ${v.sentRecipients!.length}` : ""}
-                    </p>
-                  </div>
-                </a>
-                {/* Already sent → Resend (pick new recipients); a draft → Edit
-                    (change it and re-make). Both reopen it in the maker. */}
-                <Link
-                  href={`/dashboard/panda-video?video=${v.id}&mode=${sent ? "resend" : "edit"}`}
-                  className="mt-2 flex min-h-9 items-center justify-center gap-1.5 border-t border-zinc-100 text-xs font-bold text-amber-700 hover:bg-amber-50"
-                >
-                  {sent ? <Send className="size-3.5" /> : <Pencil className="size-3.5" />}
-                  {sent ? "Resend" : "Edit"}
-                </Link>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-    </CollapsibleSection>
-  );
-}

@@ -125,7 +125,7 @@ export function parseGreetingDraft(raw: string | null, now = Date.now()): Greeti
   return { v: 1, input: input as unknown as GreetingInput, hasPhoto: v.hasPhoto === true, savedAt: v.savedAt as number };
 }
 
-/** A stored Quick share draft, or null when missing, malformed or stale. */
+/** A stored Quick greeting draft, or null when missing, malformed or stale. */
 export function parseQuickDraft(raw: string | null, now = Date.now()): QuickDraft | null {
   const v = parseJson(raw);
   if (!v || !fresh(v, now)) return null;
