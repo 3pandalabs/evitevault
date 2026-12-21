@@ -51,7 +51,7 @@ const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "WhatsApp has events now. Why use RsvpVault?",
-    a: "Keep using WhatsApp — RsvpVault is built to be shared there. What WhatsApp events don't do is the rest: an invitation designed like a real card, video greetings and greeting cards made in seconds, your own RSVP questions (meal choice, plus-one names), a waitlist, co-hosts, a what-to-bring list, a shared photo album, and your registry or Venmo, Cash App and PayPal on the invitation.",
+    a: "Keep using WhatsApp — RsvpVault is built to be shared there. What WhatsApp events don't do is the rest: an invitation designed like a real card, video greetings and greeting cards made in seconds, your own RSVP questions (meal choice, plus-one names), a waitlist, co-hosts, a what-to-bring list, a shared photo album, and your registry or Venmo, Cash App and PayPal (US only) on the invitation.",
   },
   {
     q: "What can I ask guests when they RSVP?",
@@ -523,7 +523,7 @@ export default function HomePage() {
         <section className="mx-auto w-full max-w-6xl px-6 py-24">
           <SectionHead kicker="One place, start to finish" title="Everything," accent="handled by us." />
           <p className="mt-5 max-w-2xl text-zinc-600">
-            Design it, send it, track the replies, and when you want paper, we print it and put it in the mail. No
+            Design it, send it, track the replies, and when you want paper, we print it and put it in the mail (US only). No
             printers, stamps or spreadsheets on your side.
           </p>
           <ul className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -657,7 +657,7 @@ export default function HomePage() {
             <Tile
               icon={Gift}
               title="Registry, playlist, chip in"
-              body="Link your registry or wishlist and a playlist, and share your own Venmo, Cash App or PayPal."
+              body="Link your registry or wishlist and a playlist, and share your own Venmo, Cash App or PayPal (US only)."
             />
           </ul>
         </section>
@@ -798,20 +798,20 @@ const SERVICES = [
   },
   {
     icon: Mailbox,
-    title: "Holiday cards",
+    title: "Holiday cards (US only)",
     body: "Design one card and we mail a printed copy to everyone in your address book.",
     tone: "bg-sky-100 text-sky-700",
   },
   {
     icon: HandCoins,
-    title: "Cash gifts",
+    title: "Cash gifts (US only)",
     body: "Guests send a gift right from the invitation, paid out securely to your bank.",
     tone: "bg-violet-100 text-violet-700",
     soon: true,
   },
   {
     icon: Printer,
-    title: "Print and mail",
+    title: "Print and mail (US only)",
     body: "Printed invitations posted to each guest, or a box of cards shipped to you. We handle printing and postage.",
     tone: "bg-teal-100 text-teal-700",
   },
