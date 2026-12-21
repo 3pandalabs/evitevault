@@ -31,7 +31,7 @@ import {
 import { usePaymentsAllowed } from "@/lib/appPayments";
 import { useMe } from "../../me-context";
 import { parsePrintDraft, restoreMailIt, type PrintDraft, type PrintShipTo } from "@/lib/printDraft";
-import { ensureCardFonts, loadImage, loadQrCode, rasterizeSvg } from "@/lib/card/assets";
+import { cardHasHindi, ensureCardFonts, loadImage, loadQrCode, rasterizeSvg } from "@/lib/card/assets";
 import { renderPrintPng } from "@/lib/card/print";
 import { artRasterSize, type CardInput } from "@/lib/card/render";
 import { qrInkFor } from "@/lib/card/spec";
@@ -564,7 +564,7 @@ function usePrintCard(event: EventRow, product: PrintProductId, artHost: React.R
   useEffect(() => {
     let live = true;
     (async () => {
-      await ensureCardFonts([parts.fonts.heading, parts.fonts.body]);
+      await ensureCardFonts([parts.fonts.heading, parts.fonts.body], cardHasHindi(parts.content, parts.design.eyebrow));
       const coverKey = event.coverImageKey;
       const photoUrl = coverKey ? await presignDownload(coverKey).then((r) => r.url).catch(() => null) : null;
       // Wait a frame so the hidden CoverArt has rendered for the current art.

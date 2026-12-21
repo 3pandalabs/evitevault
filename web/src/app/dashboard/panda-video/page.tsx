@@ -10,6 +10,8 @@ import { CATEGORY_LABELS, sortCategoriesFor } from "@/lib/templateCategories";
 import { useMarket } from "@/lib/visitorMarket";
 import { ideaSpeech, pickIdea, wishIdeas } from "@/lib/videoWishes";
 import { Button } from "@/components/ui/button";
+import { romaniseText } from "@/lib/hindi/romanise";
+import { hasDevanagari } from "@/lib/hindi/script";
 import { cn } from "@/lib/utils";
 import { HUES, INK, PRESS, STICKER } from "../palette";
 import { PageHeader } from "../ui";
@@ -191,9 +193,11 @@ function PandaVideoMaker() {
           minute: "2-digit",
           timeZone: e.timezone || undefined,
         }).format(new Date(e.startsAt));
-        const parts = [`Dear friends, you're warmly invited to ${e.title} on ${when}`];
-        if (e.locationName) parts.push(`at ${e.locationName}`);
-        setCardText(e.title);
+        // English letters: the video's font and the English voice have no Hindi.
+        const title = romaniseText(e.title);
+        const parts = [`Dear friends, you're warmly invited to ${title} on ${when}`];
+        if (e.locationName) parts.push(`at ${romaniseText(e.locationName)}`);
+        setCardText(title);
         setSpeakText(`${parts.join(" ")}. We'd love to celebrate with you!`.slice(0, 300));
         setCustom(true);
         setIdeaId(null);
@@ -468,6 +472,12 @@ function PandaVideoMaker() {
                 className={cn(TEXTAREA, "mt-1")}
               />
             </label>
+            {hasDevanagari(cardText) ? (
+              <p role="status" className="mt-1 text-xs font-semibold text-amber-800">
+                Videos can only show English letters for now, so Hindi letters here would be left out. Write it like
+                “Shubh Vivah”. The text to read aloud can be in Hindi.
+              </p>
+            ) : null}
             <p className={cn("mt-1 text-xs", cardText.length > cardMax ? "font-semibold text-red-600" : "text-zinc-600")}>
               {cardText.length}/{cardMax} characters
             </p>

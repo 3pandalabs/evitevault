@@ -3,7 +3,10 @@
 import { ImageUp, Loader2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FontSizeControl } from "@/components/FontSizeControl";
-import { Input, Label, Textarea } from "@/components/ui/input";
+import { Input, Label } from "@/components/ui/input";
+import { HindiField } from "@/components/hindi/HindiField";
+import { HindiSwitch } from "@/components/hindi/HindiSwitch";
+import { HindiWordings } from "@/components/hindi/HindiWordings";
 import type { CardFonts } from "@/lib/card/render";
 import {
   FRAME_LABELS,
@@ -206,15 +209,24 @@ export function TextControls({
   const hasMessage = Boolean(description.trim());
   return (
     <Section title="Words">
+      <HindiSwitch />
+      <HindiWordings
+        kind="invite"
+        current={{ eyebrow: design.eyebrow, message: description }}
+        onPick={(w) => {
+          patch({ eyebrow: w.eyebrow ?? "" });
+          onDescription(w.message ?? "");
+        }}
+      />
       <div className="space-y-1.5">
         <Label htmlFor="card-eyebrow">Label above the title</Label>
-        <Input
+        <HindiField
           id="card-eyebrow"
           className="min-h-11"
           value={design.eyebrow}
           maxLength={40}
           placeholder="You're invited"
-          onChange={(e) => patch({ eyebrow: e.target.value })}
+          onValue={(eyebrow) => patch({ eyebrow })}
         />
         <p className="text-xs text-zinc-500">
           The title, date and place come from the event&apos;s details; the card follows them.
@@ -225,13 +237,13 @@ export function TextControls({
           hosts most often write for the card. Saved to the event itself. */}
       <div className="space-y-2">
         <Label htmlFor="card-message">Message</Label>
-        <Textarea
+        <HindiField
           id="card-message"
           value={description}
           maxLength={5000}
           rows={3}
           placeholder="Join us for an evening of…"
-          onChange={(e) => onDescription(e.target.value)}
+          onValue={onDescription}
         />
         <CheckRow
           label="Show the message on the card"

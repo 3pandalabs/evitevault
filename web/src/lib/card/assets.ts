@@ -5,7 +5,8 @@
 // loaded before the first stroke of text.
 
 import QRCode from "qrcode";
-import { FONT_STACKS, googleFontsHrefFor } from "../fontStacks";
+import { FONT_STACKS, googleFontsHrefFor, hindiFamily, hindiFontsHref } from "../fontStacks";
+import { hasDevanagari, HINDI_SAMPLE } from "../hindi/script";
 
 /**
  * Decodes an image for the canvas.
@@ -86,15 +87,52 @@ function familyName(key: string): string {
 
 const STYLESHEET_ID = "rsvpvault-card-fonts";
 
+// Stylesheets for cards with Hindi, one per set of families and kept once
+// added (the shared <link> above swaps its address as fonts change). The
+// promise settles when the browser has read it, can't, or takes too long.
+const sheets = new Map<string, Promise<void>>();
+
+function loadSheet(href: string): Promise<void> {
+  let ready = sheets.get(href);
+  if (!ready) {
+    ready = new Promise<void>((resolve) => {
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = href;
+      link.onload = () => resolve();
+      link.onerror = () => {
+        link.remove();
+        sheets.delete(href); // offline: a later draw may try again
+        resolve();
+      };
+      setTimeout(resolve, 6000);
+      document.head.appendChild(link);
+    });
+    sheets.set(href, ready);
+  }
+  return ready;
+}
+
+/** Whether any of the words a card draws are Hindi (ensureCardFonts' `hindi`). */
+export function cardHasHindi(
+  content: { title: string; hostName?: string | null; locationName?: string | null; message?: string | null },
+  eyebrow = "",
+): boolean {
+  return [eyebrow, content.title, content.hostName, content.locationName, content.message].some(hasDevanagari);
+}
+
 /**
  * Guarantees the chosen fonts are ready before drawing.
+ *
+ * `hindi` = the card has Hindi words (cardHasHindi): the matching Devanagari
+ * fonts load too. Without it nothing extra is requested.
  *
  * Canvas takes fonts from `document.fonts`, and an unloaded family silently
  * falls back — so a card drawn a beat too early renders in Times, looks wrong,
  * and looks right after any change forces a redraw. Await this before the first
  * draw and after every font switch.
  */
-export async function ensureCardFonts(families: string[]): Promise<void> {
+export async function ensureCardFonts(families: string[], hindi = false): Promise<void> {
   if (typeof document === "undefined") return;
 
   const href = googleFontsHrefFor(families);
@@ -117,5 +155,20 @@ export async function ensureCardFonts(families: string[]): Promise<void> {
       ),
     ),
   );
+  const hindiHref = hindiFontsHref(families, hindi ? HINDI_SAMPLE : null);
+  if (hindiHref) {
+    // fonts.load knows only faces whose stylesheet has arrived, and fetches a
+    // face only if the sample text falls in its unicode-range. The Latin fonts
+    // go through the same wait: a Hindi card has English lines too (the date).
+    await Promise.all([loadSheet(hindiHref), loadSheet(href)]);
+    await Promise.all(
+      families.flatMap((f) =>
+        [400, 500, 600].flatMap((w) => [
+          document.fonts.load(`${w} 64px "${hindiFamily(f)}"`, HINDI_SAMPLE).catch(() => []),
+          document.fonts.load(`${w} 64px "${familyName(f)}"`).catch(() => []),
+        ]),
+      ),
+    );
+  }
   await document.fonts.ready;
 }

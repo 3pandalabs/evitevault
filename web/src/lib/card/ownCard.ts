@@ -20,7 +20,7 @@
 // event's ordinary card image, so the link preview, share and download paths
 // downstream are the same as for a designed card.
 
-import { fontStack } from "../fontStacks";
+import { fontStack, fontStackFor } from "../fontStacks";
 import { CARD_BRAND, CARD_BRAND_BY } from "./render";
 
 export const OWN_CARD_LAYOUTS = ["strip", "badge", "none"] as const;
@@ -300,8 +300,8 @@ export function drawOwnCard(canvas: HTMLCanvasElement, input: OwnCardInput, scal
     ctx.font = `600 ${t.heading}px ${body}`;
     ctx.fillText("Scan or tap to RSVP", t.x, y + t.heading * 0.95, t.maxWidth);
     y += t.heading * 1.3;
-    ctx.font = `400 ${t.detail}px ${body}`;
     for (const line of lines) {
+      ctx.font = `400 ${t.detail}px ${fontStackFor("inter", line)}`;
       ctx.fillText(line, t.x, y + t.detail * 1.0, t.maxWidth);
       y += t.detail * 1.4;
     }

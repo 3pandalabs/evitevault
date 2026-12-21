@@ -960,6 +960,35 @@ Plan: India PRs I1-I6 (Anil, "all yes"). India launches with NOTHING paid.
   (`narrateFree`: hi-IN-Swara for Devanagari text, else en-IN-Neerja), never
   Google/fal; no edge-tts = no voice. `voice_provider` = `edge`.
 
+## Hindi typing (2026-12-20, `web/src/lib/hindi`, `web/src/components/hindi`)
+
+Hosts type "Shubh Vivah" on an English keyboard and get "शुभ विवाह". All in the
+browser: no network call, no server model, no package (names must not leave
+the site). Off by default, one switch for the site (localStorage
+`rsvpvault-hindi-typing`), prominent when `useMarket()` is IN, works signed out.
+
+- **`<HindiField value onValue>`** replaces `Input`/`Textarea` (add `rows`) for
+  words that go on a card; `<HindiSwitch/>` goes above the first one,
+  `<HindiWordings/>` offers ready-made words (`wording.ts`). Never use it for
+  addresses, links, emails, guest names or anything drawn onto a video.
+- It works from the text before/after a change (`convertText.ts`, pure,
+  tested), never key codes: Android reports 229. Nothing is changed while a
+  keyboard is composing. Replacements go through `execCommand("insertText")`
+  so Ctrl+Z works; undo, delete and paste are never converted.
+- **Engine** (`engine.ts`, lazy via `load.ts`): dictionary by sound first, then
+  rules ranked by a letter model built from the dictionary. To improve it, add
+  words to `dictionary.ts`; do NOT tune on `heldout.fixture.ts`.
+  `engine.heldout.test.ts` prints the accuracy (`--silent=false
+  --reporter=verbose`) and fails if it drops.
+- **Fonts:** `fontStackFor(key, text)` adds the Devanagari partner
+  (`HINDI_FONTS` in `fontStacks.ts`) only when the text has Hindi; English
+  stacks and requests are unchanged. A new font key needs a partner (tested).
+  Canvas callers pass `cardHasHindi(content, eyebrow)` to `ensureCardFonts`.
+  `render.ts` gives Hindi lines no letter spacing and 1.5 line height, and cuts
+  only between `graphemes()`.
+- **Videos can't draw Hindi** (`stripUnsupportedGlyphs`): video text is
+  prefilled with `romaniseText()` and the forms say so.
+
 ## Not used here
 
 No Temporal, no native mobile app (`android/` is only a TWA shell), no Supabase. The hourly job above is deliberately

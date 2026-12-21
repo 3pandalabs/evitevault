@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CoverArt } from "@/lib/coverArt";
 import { AnimatedBackdrop } from "../../../animated-backdrop";
 import { animatedBgSeed, findAnimatedBg, isLightClip } from "@/lib/animatedBg";
-import { ensureCardFonts, loadImage, loadQrCode, rasterizeSvg } from "@/lib/card/assets";
+import { cardHasHindi, ensureCardFonts, loadImage, loadQrCode, rasterizeSvg } from "@/lib/card/assets";
 import { artRasterSize, drawCardToCanvas, photoOverflow, type CardAssets, type CardFonts } from "@/lib/card/render";
 import {
   CARD_SIZES,
@@ -81,7 +81,8 @@ export function CardCanvas({
   const [readyFonts, setReadyFonts] = useState<string | null>(null);
 
   const artKey = `${art}|${design.ratio}|${design.frame}|${design.artPlacement}|${palette.bg}|${palette.accent}|${palette.muted}|${palette.text}`;
-  const fontKey = `${fonts.heading}|${fonts.body}`;
+  const hindi = cardHasHindi(content, design.eyebrow);
+  const fontKey = `${fonts.heading}|${fonts.body}|${hindi}`;
   const qrInk = qrInkFor(palette);
   const qrKey = `${qrUrl}|${qrInk}`;
 
@@ -151,13 +152,13 @@ export function CardCanvas({
 
   useEffect(() => {
     let cancelled = false;
-    ensureCardFonts([fonts.heading, fonts.body]).finally(() => {
+    ensureCardFonts([fonts.heading, fonts.body], hindi).finally(() => {
       if (!cancelled) setReadyFonts(fontKey);
     });
     return () => {
       cancelled = true;
     };
-  }, [fonts.heading, fonts.body, fontKey]);
+  }, [fonts.heading, fonts.body, hindi, fontKey]);
 
   // A backdrop plays ONLY when the host explicitly picked a clip — designs
   // themselves are static. Same rule as the greeting preview.

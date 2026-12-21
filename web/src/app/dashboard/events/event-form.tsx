@@ -6,7 +6,10 @@ import { useEffect, useMemo, useState } from "react";
 import { listTemplates, type EventInput, type Template } from "@/lib/api/host";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input, Label, Textarea } from "@/components/ui/input";
+import { Input, Label } from "@/components/ui/input";
+import { HindiField } from "@/components/hindi/HindiField";
+import { HindiSwitch } from "@/components/hindi/HindiSwitch";
+import { HindiWordings } from "@/components/hindi/HindiWordings";
 import { browserTimeZone, timeZones, utcToZonedWallTime, zonedWallTimeToUtc } from "@/lib/datetime";
 import { categoryLabel, sortCategoriesFor } from "@/lib/templateCategories";
 import { useMarket } from "@/lib/visitorMarket";
@@ -217,28 +220,37 @@ export function EventForm({
   // Field blocks, shared by both layouts so a field can't drift between them.
   const titleField = (
     <>
+          <HindiSwitch />
           <div className="space-y-1.5">
             <Label htmlFor="title">Event title</Label>
-            <Input
+            <HindiField
               id="title"
               required
               maxLength={200}
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onValue={setTitle}
               placeholder="Thanksgiving at ours"
             />
           </div>
+          <HindiWordings
+            kind="invite"
+            current={{ title, message: description }}
+            onPick={(w) => {
+              setTitle(w.title ?? "");
+              setDescription(w.message ?? "");
+            }}
+          />
     </>
   );
   const hostField = (
     <>
           <div className="space-y-1.5">
             <Label htmlFor="host">Hosted by</Label>
-            <Input
+            <HindiField
               id="host"
               maxLength={120}
               value={hostDisplayName}
-              onChange={(e) => setHostDisplayName(e.target.value)}
+              onValue={setHostDisplayName}
               placeholder="Marie and Liam"
             />
             <p className="text-xs text-slate-500">
@@ -251,12 +263,12 @@ export function EventForm({
     <>
           <div className="space-y-1.5">
             <Label htmlFor="description">Description</Label>
-            <Textarea
+            <HindiField
               id="description"
               rows={5}
               maxLength={5000}
               value={description}
-              onChange={(e) => setDescription(e.target.value)}
+              onValue={setDescription}
               placeholder="Come for the turkey, stay for the pie…"
             />
           </div>
@@ -317,11 +329,11 @@ export function EventForm({
     <>
           <div className="space-y-1.5">
             <Label htmlFor="loc-name">Place name</Label>
-            <Input
+            <HindiField
               id="loc-name"
               maxLength={200}
               value={locationName}
-              onChange={(e) => setLocationName(e.target.value)}
+              onValue={setLocationName}
               placeholder="The house"
             />
           </div>
@@ -555,6 +567,7 @@ export function EventForm({
             <ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden />
           </summary>
           <div className="space-y-4 border-t border-zinc-100 px-4 py-4">
+            <HindiSwitch compact />
             {hostField}
             {descriptionField}
             {endsField}

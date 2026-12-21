@@ -1,7 +1,8 @@
 "use client";
 
 import { CoverArt } from "@/lib/coverArt";
-import { fontStack, googleFontsHrefFor } from "@/lib/fontStacks";
+import { fontStackFor, googleFontsHrefFor, hindiFontsHref } from "@/lib/fontStacks";
+import { hasDevanagari } from "@/lib/hindi/script";
 import { cn } from "@/lib/utils";
 import type { Look } from "./studio";
 
@@ -31,11 +32,14 @@ export function MiniCover({
   children?: React.ReactNode;
 }) {
   const p = look.palette;
-  const font = look.headingFont ? fontStack(look.headingFont) : undefined;
+  const font = look.headingFont ? fontStackFor(look.headingFont, title) : undefined;
+  const hindi = hasDevanagari(title);
+  const hindiFonts = look.headingFont ? hindiFontsHref([look.headingFont], title) : null;
   return (
     <div className={cn("relative overflow-hidden", className)} style={{ backgroundColor: p.bg }}>
       {/* The font allowlist makes this URL safe; React dedupes and hoists it. */}
       {look.headingFont ? <link rel="stylesheet" href={googleFontsHrefFor([look.headingFont])} precedence="default" /> : null}
+      {hindiFonts ? <link rel="stylesheet" href={hindiFonts} precedence="default" /> : null}
       <div className="absolute inset-0">
         {coverUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -53,11 +57,14 @@ export function MiniCover({
           style={{ backgroundColor: p.surface, color: p.text }}
         >
           {size === "lg" ? (
-            <h1 className="text-2xl leading-tight font-bold tracking-tight break-words sm:text-4xl" style={{ fontFamily: font }}>
+            <h1
+              className={cn("text-2xl font-bold break-words sm:text-4xl", hindi ? "leading-normal sm:leading-normal" : "leading-tight tracking-tight")}
+              style={{ fontFamily: font }}
+            >
               {title}
             </h1>
           ) : (
-            <p className="line-clamp-2 text-lg leading-tight font-bold break-words" style={{ fontFamily: font }}>
+            <p className={cn("line-clamp-2 text-lg font-bold break-words", hindi ? "leading-normal" : "leading-tight")} style={{ fontFamily: font }}>
               {title}
             </p>
           )}

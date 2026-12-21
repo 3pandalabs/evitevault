@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@/lib/api/browser";
 import { presignDownload, putEventImage, updateEvent, type EventSummary, type ThemeOverrides } from "@/lib/api/host";
 import { ensureCardFonts, loadImage, loadQrCode } from "@/lib/card/assets";
+import { hasDevanagari } from "@/lib/hindi/script";
 import {
   DEFAULT_OWN_CARD_SETTINGS,
   OWN_CARD_CORNERS,
@@ -159,6 +160,19 @@ export function OwnCardEditor({
     };
   }, [original]);
 
+  // The strip prints the place name, which may be Hindi.
+  const hindi = hasDevanagari(details.place);
+  const [hindiReady, setHindiReady] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    void ensureCardFonts(["inter"], hindi).then(() => {
+      if (!cancelled) setHindiReady(hindi);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [hindi]);
+
   // QR: plain black on the white strip / badge backing.
   useEffect(() => {
     let cancelled = false;
@@ -167,7 +181,6 @@ export function OwnCardEditor({
         if (!cancelled) setQr(img);
       })
       .catch(() => {});
-    void ensureCardFonts(["inter"]);
     return () => {
       cancelled = true;
     };
@@ -197,7 +210,7 @@ export function OwnCardEditor({
     const dpr = typeof window !== "undefined" ? Math.min(window.devicePixelRatio || 1, 2) : 1;
     const compositeWidth = Math.min(2160, Math.max(1080, Math.round(input.artWidth)));
     drawOwnCard(canvas, input, (cssWidth * dpr) / compositeWidth);
-  }, [input, active]);
+  }, [input, active, hindiReady]);
 
   async function onPick(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -246,7 +259,7 @@ export function OwnCardEditor({
     setBusy("save");
     setError(null);
     try {
-      await ensureCardFonts(["inter"]);
+      await ensureCardFonts(["inter"], hindi);
       const key =
         original.key ??
         (await putEventImage(event.id, "own-card", original.pending!.blob, original.pending!.contentType));
@@ -291,7 +304,7 @@ export function OwnCardEditor({
     setBusy("export");
     setError(null);
     try {
-      await ensureCardFonts(["inter"]);
+      await ensureCardFonts(["inter"], hindi);
       const { blob } = await renderOwnCardToBlob(input);
       const href = URL.createObjectURL(blob);
       const a = document.createElement("a");
