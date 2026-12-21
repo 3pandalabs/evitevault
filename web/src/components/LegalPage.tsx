@@ -12,7 +12,7 @@ export const SUPPORT_EMAIL = "support@3pandalabs.com";
 export const PRIVACY_EMAIL = "privacy@3pandalabs.com";
 export const LAST_UPDATED = "2026-12-19";
 /** The Grievance Officer contact for India (DPDP Act 2023), on /privacy. */
-export const GRIEVANCE_OFFICER = { title: "Grievance Officer, 3PandaLabs LLC", email: "3pandas@3pandalabs.com" };
+export const GRIEVANCE_OFFICER = { title: "3PandaLabs LLC", email: "3pandas@3pandalabs.com" };
 
 export type TocEntry = { id: string; title: string };
 
