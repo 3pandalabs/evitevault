@@ -44,7 +44,7 @@ test("the 3PandaLabs defaults are a valid card", () => {
   const r = normalizeBusinessCard(BUSINESS_CARD_DEFAULTS);
   assert.ok(r.ok);
   assert.equal(r.card.company, "3PandaLabs");
-  assert.equal(r.card.name, "Prachi Bhatnagar");
+  assert.equal(r.card.name, "Your Name");
   assert.equal(r.card.email, "3pandas@3pandalabs.com");
   assert.equal(r.card.phone, "+1 (332) 316-8453");
   assert.equal(r.card.website, "3pandalabs.com");
@@ -87,7 +87,7 @@ test("businessCardLines: the person on the front, the brand on the back, blanks 
   assert.ok(r.ok);
   assert.deepEqual(businessCardLines(r.card), {
     front: {
-      name: "Prachi Bhatnagar",
+      name: "Your Name",
       title: "Co-founder",
       company: "3PandaLabs",
       contacts: ["3pandas@3pandalabs.com", "3pandalabs.com", "New York, NY"],

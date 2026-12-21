@@ -216,7 +216,7 @@ test("two-sided without crop keeps both pages at full size; refuses multi-page i
 // --- Business cards (admin only) --------------------------------------------
 
 const CARD = {
-  name: "Prachi Bhatnagar",
+  name: "Sam Rivera",
   title: "Co-founder",
   company: "3PandaLabs",
   email: "3pandas@3pandalabs.com",

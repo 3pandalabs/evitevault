@@ -37,7 +37,7 @@ export const BUSINESS_CARD_MARKUP_ENV = "PRINT_BUSINESS_CARD_MARKUP_BPS";
 
 /** The 3PandaLabs defaults the form starts from (all editable). */
 export const BUSINESS_CARD_DEFAULTS = {
-  name: "Prachi Bhatnagar",
+  name: "Your Name",
   title: "Co-founder",
   company: "3PandaLabs",
   email: "3pandas@3pandalabs.com",

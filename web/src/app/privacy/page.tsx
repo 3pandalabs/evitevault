@@ -340,7 +340,7 @@ export default function PrivacyPage() {
           Board of India.
         </p>
         <p>
-          <strong>Grievance Officer.</strong> {GRIEVANCE_OFFICER.name}, 3PandaLabs LLC. Email{" "}
+          <strong>Grievance Officer.</strong> {GRIEVANCE_OFFICER.title}. Email{" "}
           <Mail to={GRIEVANCE_OFFICER.email} />. We will acknowledge your request and respond within 30 days, or within
           any shorter time the law requires.
         </p>
