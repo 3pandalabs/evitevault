@@ -7,7 +7,7 @@ import { ApiError } from "@/lib/api/browser";
 import { deletePandaVideo, getEvent, hostFetchBlob, hostFetch, presignDownload, type PandaVideoSummary } from "@/lib/api/host";
 import { animatedBgKey, PANDA_BG_SLUGS } from "@/lib/animatedBg";
 import { CATEGORY_LABELS, sortCategoriesFor } from "@/lib/templateCategories";
-import { useMe } from "../me-context";
+import { useMarket } from "@/lib/visitorMarket";
 import { ideaSpeech, pickIdea, wishIdeas } from "@/lib/videoWishes";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -54,7 +54,7 @@ export default function PandaVideoPage() {
 function PandaVideoMaker() {
   const router = useRouter();
   // India accounts see the Indian occasions first, US-only holidays last.
-  const market = useMe()?.features?.market;
+  const market = useMarket();
   const search = useSearchParams();
   const [category, setCategory] = useState("wedding");
   const [clip, setClip] = useState(PANDA_BG_SLUGS[0]);
