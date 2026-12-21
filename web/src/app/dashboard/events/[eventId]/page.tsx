@@ -836,7 +836,7 @@ export default function EventDetailPage() {
                         {g.plusOneNames?.length ? ` (+ ${g.plusOneNames.join(", ")})` : ""}
                       </p>
                       {notes ? <p className="mt-1 text-xs break-words text-zinc-600">{notes}</p> : null}
-                      <GuestAddress eventId={eventId} guest={g} onSaved={onGuestSaved} />
+                      {freeOnly ? null : <GuestAddress eventId={eventId} guest={g} onSaved={onGuestSaved} />}
                       <div className="mt-2">{shareFor(g)}</div>
                     </li>
                   );
@@ -865,7 +865,7 @@ export default function EventDetailPage() {
                               <span className="font-medium text-zinc-900">{g.name}</span>
                             </div>
                             {g.email ? <div className="text-xs text-zinc-500">{g.email}</div> : null}
-                            <GuestAddress eventId={eventId} guest={g} onSaved={onGuestSaved} />
+                            {freeOnly ? null : <GuestAddress eventId={eventId} guest={g} onSaved={onGuestSaved} />}
                           </td>
                           <td className="py-3 pr-4 text-xs whitespace-nowrap">
                             <span className={inv.cls}>{inv.text}</span>
