@@ -19,6 +19,8 @@ import { Button } from "@/components/ui/button";
 import { ExtraPanel } from "../../extra-panel";
 import { EXTRA_HUE } from "../../palette";
 import { Input, Label, Textarea } from "@/components/ui/input";
+import { romaniseText } from "@/lib/hindi/romanise";
+import { hasDevanagari } from "@/lib/hindi/script";
 
 const ERRORS: Record<string, string> = {
   script_too_short: "Write a little more: at least a short sentence.",
@@ -129,7 +131,7 @@ function SimplePreview({ occasion, variant, lines }: { occasion: string; variant
 export function VideoInviteCard({
   eventId,
   title,
-  defaults,
+  defaults: written,
   rsvpUrl,
 }: {
   eventId: string;
@@ -140,6 +142,9 @@ export function VideoInviteCard({
   defaults: { headline: string; when: string; where: string };
 }) {
   const [info, setInfo] = useState<VideoInviteInfo | null>(null);
+  // The video's font has no Hindi letters (the API would drop them), so Hindi
+  // from the invitation starts out spelt in English letters: "Shubh Vivah".
+  const defaults = { ...written, headline: romaniseText(written.headline), where: romaniseText(written.where) };
   const inApp = useInAndroidApp();
   // False in the app (unchanged) and in a free-only market (India): only free tiers.
   const me = useMe();
@@ -418,6 +423,12 @@ export function VideoInviteCard({
                       />
                     </div>
                   ))}
+                  {hasDevanagari(`${written.headline} ${written.where} ${Object.values(lines).join(" ")}`) ? (
+                    <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                      Videos can only show English letters for now. Hindi letters in these four lines would be left out, so
+                      write them like “Shubh Vivah”. The message read out can be in Hindi.
+                    </p>
+                  ) : null}
                   <div className="space-y-1.5">
                     <Label htmlFor="video-narration">Message to read out</Label>
                     <Textarea

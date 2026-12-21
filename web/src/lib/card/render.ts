@@ -18,7 +18,8 @@
 // Nothing here touches the DOM or reads element sizes, so the same call
 // produces a 380px preview and a 2160px export with identical layout.
 
-import { fontStack } from "../fontStacks";
+import { fontStack, fontStackFor } from "../fontStacks";
+import { graphemes, hasDevanagari } from "../hindi/script";
 import {
   CARD_SIZES,
   clampFontScale,
@@ -597,9 +598,6 @@ export function buildBlocks(
   const inkMuted = onPhoto ? "rgba(255,255,255,0.82)" : glow ? palette.text : palette.muted;
   const accent = onPhoto ? "#ffffff" : palette.accent;
 
-  const heading = fontStack(fonts.heading);
-  const body = fontStack(fonts.body);
-
   // Type sizes and the gaps between blocks shrink together, so a tight card
   // reads as a smaller version of the same design rather than the same type
   // crammed into less room. `fit` is the shrink-to-fit factor (1 = no
@@ -620,7 +618,7 @@ export function buildBlocks(
       textBlock(ctx, design.eyebrow.toUpperCase(), {
         size: sb(0.021),
         weight: 500,
-        family: body,
+        font: fonts.body,
         color: accent,
         maxWidth: contentW,
         maxLines: 1,
@@ -639,7 +637,7 @@ export function buildBlocks(
       startSize: sh(design.ratio === "1:1" ? 0.058 : 0.064),
       minSize: sh(0.03),
       weight: 600,
-      family: heading,
+      font: fonts.heading,
       // An explicit per-line colour (design.inks, host-picked on the greeting
       // form) wins over everything, including the forced white used on a
       // photo/video — the host picks it while looking at that exact preview.
@@ -658,7 +656,7 @@ export function buildBlocks(
     textBlock(ctx, content.dateLine, {
       size: sb(0.025),
       weight: 500,
-      family: body,
+      font: fonts.body,
       color: ink,
       maxWidth: contentW,
       maxLines: moreLines(2, bs),
@@ -673,7 +671,7 @@ export function buildBlocks(
       textBlock(ctx, content.timeLine, {
         size: sb(0.022),
         weight: 400,
-        family: body,
+        font: fonts.body,
         color: inkMuted,
         maxWidth: contentW,
         maxLines: moreLines(1, bs),
@@ -689,7 +687,7 @@ export function buildBlocks(
       textBlock(ctx, content.locationName, {
         size: sb(0.022),
         weight: 400,
-        family: body,
+        font: fonts.body,
         color: inkMuted,
         maxWidth: contentW,
         maxLines: moreLines(2, bs),
@@ -705,7 +703,7 @@ export function buildBlocks(
       textBlock(ctx, `${content.hostPrefix ?? "Hosted by"} ${content.hostName}`, {
         size: sb(0.019),
         weight: 400,
-        family: body,
+        font: fonts.body,
         color: design.inks?.host ?? inkMuted,
         maxWidth: contentW,
         maxLines: moreLines(1, bs),
@@ -721,7 +719,7 @@ export function buildBlocks(
       textBlock(ctx, content.message.trim(), {
         size: sb(0.019),
         weight: 400,
-        family: body,
+        font: fonts.body,
         color: design.inks?.message ?? inkMuted,
         maxWidth: contentW * 0.92,
         maxLines: moreLines(4, bs),
@@ -999,7 +997,8 @@ function setTracking(ctx: CanvasRenderingContext2D, px: number) {
 type TextOptions = {
   size: number;
   weight: number;
-  family: string;
+  /** A fontStacks key; the stack depends on the text (Hindi gets its own font). */
+  font: string;
   color: string;
   maxWidth: number;
   maxLines: number;
@@ -1008,11 +1007,22 @@ type TextOptions = {
   tracking: number;
 };
 
+/**
+ * Hindi letters are joined and carry marks above and below the line: letter
+ * spacing pulls the joins apart, and a tight line height runs one line's lower
+ * marks into the next line's upper ones. English lines are untouched.
+ */
+const HINDI_LINE_HEIGHT = 1.5;
+export function lineMetrics(text: string, tracking: number, lineHeight: number): { tracking: number; lineHeight: number } {
+  return hasDevanagari(text) ? { tracking: 0, lineHeight: Math.max(lineHeight, HINDI_LINE_HEIGHT) } : { tracking, lineHeight };
+}
+
 function textBlock(ctx: CanvasRenderingContext2D, text: string, o: TextOptions): Block {
-  const font = `${o.weight} ${o.size}px ${o.family}`;
+  const font = `${o.weight} ${o.size}px ${fontStackFor(o.font, text)}`;
+  const { tracking, lineHeight } = lineMetrics(text, o.tracking, o.lineHeight);
   ctx.save();
   ctx.font = font;
-  setTracking(ctx, o.tracking * o.size);
+  setTracking(ctx, tracking * o.size);
   const lines = wrapText(ctx, text, o.maxWidth, o.maxLines);
   setTracking(ctx, 0);
   ctx.restore();
@@ -1021,11 +1031,11 @@ function textBlock(ctx: CanvasRenderingContext2D, text: string, o: TextOptions):
     kind: "text",
     lines,
     size: o.size,
-    lineHeight: o.lineHeight,
+    lineHeight,
     font,
     color: o.color,
     gap: o.gap,
-    tracking: o.tracking,
+    tracking,
   };
 }
 
@@ -1048,12 +1058,19 @@ function blockHeight(b: Block): number {
   return b.kind === "rule" ? 2 : b.lines.length * b.size * b.lineHeight;
 }
 
+/** As many whole letters as `fits` allows, at least one. Never cuts a letter from its marks. */
+function cutLetters(letters: string[], fits: (text: string) => boolean): number {
+  let cut = letters.length;
+  while (cut > 1 && !fits(letters.slice(0, cut).join(""))) cut--;
+  return cut;
+}
+
 /**
  * Greedy word wrap, ellipsising once `maxLines` is reached. Long unbroken
  * strings (a URL someone pasted into the message) are broken mid-word rather
  * than allowed to overflow the card.
  */
-function wrapText(
+export function wrapText(
   ctx: CanvasRenderingContext2D,
   text: string,
   maxWidth: number,
@@ -1076,14 +1093,16 @@ function wrapText(
       if (current) lines.push(current);
       // A single word wider than the card — a pasted URL, usually — still has
       // to go somewhere, so break it mid-word rather than overflow the frame.
-      let rest = word;
-      while (ctx.measureText(rest).width > maxWidth && rest.length > 1) {
-        let cut = rest.length;
-        while (cut > 1 && ctx.measureText(rest.slice(0, cut)).width > maxWidth) cut--;
-        lines.push(rest.slice(0, cut));
-        rest = rest.slice(cut);
+      current = word;
+      if (ctx.measureText(word).width > maxWidth) {
+        let rest = graphemes(word);
+        while (rest.length > 1 && ctx.measureText(rest.join("")).width > maxWidth) {
+          const cut = cutLetters(rest, (t) => ctx.measureText(t).width <= maxWidth);
+          lines.push(rest.slice(0, cut).join(""));
+          rest = rest.slice(cut);
+        }
+        current = rest.join("");
       }
-      current = rest;
     }
     if (current) lines.push(current);
   }
@@ -1091,9 +1110,9 @@ function wrapText(
   if (lines.length <= maxLines) return lines.length ? lines : [""];
 
   const kept = lines.slice(0, maxLines);
-  let last = kept[maxLines - 1];
-  while (last.length > 1 && ctx.measureText(`${last}…`).width > maxWidth) last = last.slice(0, -1);
-  kept[maxLines - 1] = `${last.trimEnd()}…`;
+  const last = graphemes(kept[maxLines - 1]);
+  const cut = cutLetters(last, (t) => ctx.measureText(`${t}…`).width <= maxWidth);
+  kept[maxLines - 1] = `${last.slice(0, cut).join("").trimEnd()}…`;
   return kept;
 }
 

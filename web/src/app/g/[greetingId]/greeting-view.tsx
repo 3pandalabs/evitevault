@@ -9,7 +9,7 @@
 import { findAnimatedBg, isLightClip } from "@/lib/animatedBg";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Template, ThemeOverrides } from "@/lib/api/host";
-import { ensureCardFonts, loadImage, rasterizeSvg } from "@/lib/card/assets";
+import { cardHasHindi, ensureCardFonts, loadImage, rasterizeSvg } from "@/lib/card/assets";
 import { artRasterSize, drawCardToCanvas, type CardFonts } from "@/lib/card/render";
 import {
   CARD_SIZES,
@@ -104,16 +104,17 @@ export function GreetingView({
     message,
     url: "",
   };
+  const hindi = cardHasHindi(content);
 
   useEffect(() => {
     let cancelled = false;
-    ensureCardFonts([fonts.heading, fonts.body]).finally(() => {
+    ensureCardFonts([fonts.heading, fonts.body], hindi).finally(() => {
       if (!cancelled) setFontsReady(true);
     });
     return () => {
       cancelled = true;
     };
-  }, [fonts.heading, fonts.body]);
+  }, [fonts.heading, fonts.body, hindi]);
 
   useEffect(() => {
     if (!photoUrl) return;

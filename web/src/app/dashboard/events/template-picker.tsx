@@ -5,7 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import type { Template } from "@/lib/api/host";
 import { Input } from "@/components/ui/input";
 import { CoverArt } from "@/lib/coverArt";
-import { ALL_FONTS, fontStack, googleFontsHrefFor } from "@/lib/fontStacks";
+import { ALL_FONTS, fontStack, fontStackFor, googleFontsHrefFor, hindiFontsHref } from "@/lib/fontStacks";
+import { hasDevanagari } from "@/lib/hindi/script";
 import { ANIMATED_BACKGROUNDS, animatedBgPoster } from "@/lib/animatedBg";
 import { categoryLabel, sortCategoriesFor } from "@/lib/templateCategories";
 import { useMarket } from "@/lib/visitorMarket";
@@ -150,6 +151,8 @@ export function TemplatePicker({
   const animatedCount = showBgs ? bgsInView.length : animatedInView;
 
   const headline = sampleTitle.trim() || (variant === "greeting" ? "Your greeting" : "Your event");
+  const hindiHeadline = hasDevanagari(headline);
+  const hindiFonts = hindiFontsHref(ALL_FONTS, headline);
   const selectedName = templates.find((t) => t.id === value)?.name;
   const selectedElsewhere =
     !filtering && value !== null && selectedCategory !== active;
@@ -161,6 +164,7 @@ export function TemplatePicker({
   return (
     <div className="space-y-4">
       <link rel="stylesheet" href={googleFontsHrefFor(ALL_FONTS)} />
+      {hindiFonts ? <link rel="stylesheet" href={hindiFonts} /> : null}
 
       {/* Search + favourites, above the occasion tabs. */}
       <div className="flex flex-wrap items-center gap-2">
@@ -322,8 +326,8 @@ export function TemplatePicker({
                         style={{ backgroundColor: palette.surface, color: palette.text }}
                       >
                         <p
-                          className="truncate text-[13px] font-semibold leading-tight"
-                          style={{ fontFamily: fontStack(fonts.heading) }}
+                          className={cn("truncate text-[13px] font-semibold", hindiHeadline ? "leading-normal" : "leading-tight")}
+                          style={{ fontFamily: fontStackFor(fonts.heading, headline) }}
                         >
                           {headline}
                         </p>

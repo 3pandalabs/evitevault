@@ -1,3 +1,5 @@
+import { hasDevanagari } from "./hindi/script";
+
 // The font allowlist, shared by the guest invitation (lib/theme.ts) and the
 // host's template picker. It lives in its own module because lib/theme.ts is
 // server-only by association — it types against the public API client — while
@@ -71,6 +73,65 @@ const GOOGLE_FAMILIES: Record<string, string> = {
 
 export function fontStack(name: string): string {
   return FONT_STACKS[name] ?? FONT_STACKS.inter;
+}
+
+// The Devanagari family that suits each font, used ONLY for text that has
+// Hindi in it: English text keeps the exact stack above, and a page without
+// Hindi never asks for these. Not part of the API's allowlist (a host picks a
+// key above; this follows from it). Poppins draws Devanagari itself.
+const SERIF_HI = ["Noto Serif Devanagari", "wght@400;500;600"] as const;
+const SANS_HI = ["Noto Sans Devanagari", "wght@400;500;600"] as const;
+const MUKTA = ["Mukta", "wght@400;500;600"] as const;
+const BALOO = ["Baloo 2", "wght@400;500;600"] as const;
+const AMITA = ["Amita", "wght@400;700"] as const;
+export const HINDI_FONTS: Record<string, readonly [family: string, axis?: string]> = {
+  inter: SANS_HI,
+  "dm-sans": SANS_HI,
+  "space-grotesk": SANS_HI,
+  poppins: ["Poppins", "wght@400;500;600"],
+  montserrat: MUKTA,
+  raleway: MUKTA,
+  "work-sans": SANS_HI,
+  nunito: BALOO,
+  "josefin-sans": MUKTA,
+  quicksand: BALOO,
+  outfit: MUKTA,
+  playfair: SERIF_HI,
+  lora: SERIF_HI,
+  cormorant: SERIF_HI,
+  merriweather: SERIF_HI,
+  "eb-garamond": SERIF_HI,
+  "crimson-text": SERIF_HI,
+  "abril-fatface": ["Rozha One"],
+  "dancing-script": AMITA,
+  caveat: ["Kalam", "wght@400;700"],
+  pacifico: BALOO,
+  "great-vibes": AMITA,
+  lobster: ["Yatra One"],
+  "bebas-neue": ["Khand", "wght@400;500;600"],
+};
+
+/** The Devanagari family for a font key. */
+export function hindiFamily(name: string): string {
+  return (HINDI_FONTS[name] ?? HINDI_FONTS.inter)[0];
+}
+
+/** The stack for this text: the plain one, or with the Devanagari family next
+ *  in line when the text has Hindi (English letters in it keep their font). */
+export function fontStackFor(name: string, text: string | null | undefined): string {
+  const stack = fontStack(name);
+  const hindi = hindiFamily(name);
+  if (!hasDevanagari(text) || stack.startsWith(`'${hindi}'`)) return stack;
+  const [first, ...rest] = stack.split(", ");
+  return [first, `'${hindi}'`, ...rest].join(", ");
+}
+
+/** Stylesheet for the Devanagari families of these fonts, or null when `text`
+ *  has no Hindi (then nothing extra is loaded). */
+export function hindiFontsHref(families: Iterable<string>, text: string | null | undefined): string | null {
+  if (!hasDevanagari(text)) return null;
+  const params = new Set([...families].map((f) => HINDI_FONTS[f] ?? HINDI_FONTS.inter).map(([family, axis]) => `family=${family.replace(/ /g, "+")}${axis ? `:${axis}` : ""}`));
+  return `https://fonts.googleapis.com/css2?${[...params].join("&")}&display=swap`;
 }
 
 /** A Google Fonts stylesheet URL for exactly the families asked for. */

@@ -14,7 +14,7 @@ import {
   type ScheduledSend,
   type SentRecipient,
 } from "@/lib/api/host";
-import { ensureCardFonts, loadImage, rasterizeSvg } from "@/lib/card/assets";
+import { cardHasHindi, ensureCardFonts, loadImage, rasterizeSvg } from "@/lib/card/assets";
 import { artRasterSize, drawCardToCanvas, photoOverflow, renderCardOverlay, renderCardToBlob, type CardFonts } from "@/lib/card/render";
 import { videoFileName, type AnimatedTarget } from "@/lib/animatedCard";
 import { SITE_URL } from "@/lib/site";
@@ -200,7 +200,8 @@ export function GreetingCard({
   const artBg = design.shapeFill ?? palette.bg;
   const artPalette = design.shapeFill ? { ...palette, bg: artBg } : palette;
   const artKey = `${art}|${design.ratio}|${design.frame}|${design.artPlacement}|${artBg}|${palette.accent}|${palette.muted}|${palette.text}`;
-  const fontKey = `${fonts.heading}|${fonts.body}`;
+  const hindi = cardHasHindi(content);
+  const fontKey = `${fonts.heading}|${fonts.body}|${hindi}`;
   const readyArt = artImg?.key === artKey ? artImg.img : null;
   const photoImg = loadedPhoto && loadedPhoto.src === photoSrc ? loadedPhoto.img : null;
 
@@ -245,13 +246,13 @@ export function GreetingCard({
 
   useEffect(() => {
     let cancelled = false;
-    ensureCardFonts([fonts.heading, fonts.body]).finally(() => {
+    ensureCardFonts([fonts.heading, fonts.body], hindi).finally(() => {
       if (!cancelled) setFontsReadyKey(fontKey);
     });
     return () => {
       cancelled = true;
     };
-  }, [fonts.heading, fonts.body, fontKey]);
+  }, [fonts.heading, fonts.body, hindi, fontKey]);
 
   const assets = useMemo(
     () => ({ photo: photoImg as CanvasImageSource | null, art: readyArt, qr: null }),
@@ -354,7 +355,7 @@ export function GreetingCard({
   async function buildBlob() {
     // Fonts must be in before the export draws, or the flattened image falls
     // back to a system face while the preview is correct.
-    await ensureCardFonts([fonts.heading, fonts.body]);
+    await ensureCardFonts([fonts.heading, fonts.body], hindi);
     let exportArt: CanvasImageSource | null = readyArt;
     if (!exportArt) {
       const svg = artHostRef.current?.querySelector("svg");
@@ -407,7 +408,7 @@ export function GreetingCard({
   // GIF download and the email send, so a greeting animates the same way
   // whichever way it leaves the app. Caller guarantees motion !== "none".
   async function buildGifBlob(): Promise<Blob> {
-    await ensureCardFonts([fonts.heading, fonts.body]);
+    await ensureCardFonts([fonts.heading, fonts.body], hindi);
     const exportArt = await resolveExportArt();
     const exportPhoto = await resolvePhoto();
     const { width: cardW } = CARD_SIZES[design.ratio];
@@ -484,7 +485,7 @@ export function GreetingCard({
   // The card exactly as the preview draws it over its video (transparentBg +
   // heroArt + darkInk), the overlay the API lays over the clip.
   async function buildOverlay(): Promise<Blob> {
-    await ensureCardFonts([fonts.heading, fonts.body]);
+    await ensureCardFonts([fonts.heading, fonts.body], hindi);
     return renderCardOverlay(
       { design, palette, fonts, content, assets: { photo: await resolvePhoto(), art: await resolveExportArt(), qr: null } },
       { darkInk, heroArt: artChosen },

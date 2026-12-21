@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBlocks, layoutTextStack, minTextFit, textMultipliers, type CardFonts, type CardInput } from "./render";
+import { buildBlocks, layoutTextStack, lineMetrics, minTextFit, textMultipliers, wrapText, type CardFonts, type CardInput } from "./render";
 import { DEFAULT_CARD, type CardContent } from "./spec";
 
 // A stand-in 2D context: every glyph is 0.55em wide. Real fonts differ, but
@@ -133,5 +133,49 @@ describe("layoutTextStack with text sizes", () => {
     // against the design's own minimum title size (0.03 of H) at the floor.
     expect(titleOf(r).size).toBeGreaterThanOrEqual(H * 0.03 * 0.7 - 1e-9);
     expect(lastBodyOf(r).size).toBeGreaterThanOrEqual(lastBodyOf(base).size * 0.7 - 1e-9);
+  });
+});
+
+describe("Hindi on the card", () => {
+  const HINDI: CardContent = { ...CONTENT, title: "शुभ विवाह", hostName: "शर्मा परिवार", locationName: "Rose Garden", message: "आप सादर आमंत्रित हैं" };
+
+  it("draws English lines exactly as before and Hindi ones with room, no spacing and a Hindi font", () => {
+    type B = TextBlock & { font: string; tracking: number };
+    const blocks = (c: CardContent) => buildBlocks(fakeCtx(), input({}, c), { W, H }, 1, true, false).filter((b) => b.kind === "text") as unknown as B[];
+    const english = blocks(CONTENT);
+    const hindi = blocks(HINDI);
+    expect(english.every((b) => !b.font.includes("Devanagari"))).toBe(true);
+    expect(english[1].lineHeight).toBe(1.15);
+    const title = hindi.find((b) => b.lines[0].includes("विवाह"))!;
+    expect(title.font).toContain("'Playfair Display', 'Noto Serif Devanagari'");
+    expect(title.lineHeight).toBe(1.5);
+    expect(title.tracking).toBe(0);
+    // The place and date are still English: same font, height and spacing as ever.
+    const place = hindi.find((b) => b.lines[0] === "Rose Garden")!;
+    expect(place.font).toBe(english.find((b) => b.lines[0].startsWith("Riverside"))!.font);
+    expect(place.lineHeight).toBe(1.35);
+    expect(lineMetrics("सादर आमंत्रण", 0.22, 1.2)).toEqual({ tracking: 0, lineHeight: 1.5 });
+    expect(lineMetrics("You're invited", 0.22, 1.2)).toEqual({ tracking: 0.22, lineHeight: 1.2 });
+  });
+
+  // The fake context makes every code unit 5.5 wide.
+  const starts = /^[\u093a-\u094f\u0900-\u0903\u200d]/;
+  it("never breaks a long word or cuts a line inside a letter", () => {
+    for (let width = 12; width < 90; width += 5) {
+      const broken = wrapText(fakeCtx(), "श्रीमतीक्षत्रियकुंभ", width, 50);
+      expect(broken.join("")).toBe("श्रीमतीक्षत्रियकुंभ");
+      for (const line of broken) {
+        expect(line).not.toMatch(starts);
+        expect(line.endsWith("\u094d"), line).toBe(false);
+      }
+      const [cut] = wrapText(fakeCtx(), "क्षत्रिय श्रीमती विवाह", width, 1);
+      expect(cut.endsWith("…")).toBe(true);
+      expect(cut.at(-2)).not.toBe("\u094d");
+    }
+  });
+  it("cuts an emoji family whole, and English as it always did", () => {
+    expect(wrapText(fakeCtx(), "abcdefghij", 22, 5)).toEqual(["abcd", "efgh", "ij"]);
+    expect(wrapText(fakeCtx(), "hello world again", 44, 1)).toEqual(["hello…"]);
+    expect(wrapText(fakeCtx(), "👨‍👩‍👧👨‍👩‍👧", 50, 5)).toEqual(["👨‍👩‍👧", "👨‍👩‍👧"]);
   });
 });

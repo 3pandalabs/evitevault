@@ -13,6 +13,11 @@ import { MONEY_AMOUNTS, MONEY_APPS, normaliseHandle, parseAmount, parseContact, 
 import { ideaSpeech, pickIdea, wishIdeas } from "@/lib/videoWishes";
 import { clearDraft, parseQuickDraft, readDraftRaw, writeDraft } from "@/lib/tryDraft";
 import { Button } from "@/components/ui/button";
+import { HindiField } from "@/components/hindi/HindiField";
+import { HindiSwitch } from "@/components/hindi/HindiSwitch";
+import { useHindiTyping } from "@/lib/hindi/load";
+import { romaniseText } from "@/lib/hindi/romanise";
+import { hasDevanagari } from "@/lib/hindi/script";
 import { cn } from "@/lib/utils";
 import { GreetingCard } from "../greetings/greeting-card";
 import { useMarket } from "@/lib/visitorMarket";
@@ -83,10 +88,36 @@ export function QuickShare({ onSignUpGate }: { onSignUpGate?: () => void } = {})
   );
   const [hindi, setHindi] = useState(() => restored?.hindi ?? false);
   const [custom, setCustom] = useState(() => restored?.custom ?? false);
-  const [title, setTitle] = useState(() => (restored ? restored.title : (pickIdea("festival")?.card ?? "")));
-  const [message, setMessage] = useState(() => (restored ? restored.message : (pickIdea("festival")?.speak ?? "")));
+  // The host's own words, once `custom`; until then the occasion's (below).
+  const [ownTitle, setTitle] = useState(() => (restored ? restored.title : (pickIdea("festival")?.card ?? "")));
+  const [ownMessage, setMessage] = useState(() => (restored ? restored.message : (pickIdea("festival")?.speak ?? "")));
   const [fromName, setFromName] = useState(() => restored?.fromName ?? "");
   const nameTouched = useRef(Boolean(restored?.fromName));
+
+  // With Hindi typing on, the ready-made wishes are in Hindi too. Fetched
+  // then, not before; the English words show until they arrive.
+  const hindiWords = useHindiTyping();
+  const [hindiIdea, setHindiIdea] = useState<((id: string) => { title: string; message: string } | null) | null>(null);
+  useEffect(() => {
+    if (!hindiWords) return;
+    let live = true;
+    import("@/lib/hindi/wording").then((m) => live && setHindiIdea(() => m.hindiIdea), () => {});
+    return () => {
+      live = false;
+    };
+  }, [hindiWords]);
+  const inHindi = !custom && hindiWords && ideaId ? (hindiIdea?.(ideaId) ?? null) : null;
+  // Not from ownTitle when the occasion has words: a restored draft may hold
+  // Hindi ones from before the switch was turned off.
+  const ready = !custom && ideaId ? pickIdea(category, ideaId) : null;
+  const title = inHindi?.title ?? ready?.card ?? ownTitle;
+  const message = inHindi?.message ?? ready?.speak ?? ownMessage;
+  /** First change to the words: both boxes become the host's own. */
+  function ownWords(next: { title?: string; message?: string }) {
+    setTitle(next.title ?? title);
+    setMessage(next.message ?? message);
+    setCustom(true);
+  }
 
   // Signed out: keep the choices as the /try draft. Signed in: a draft left
   // by sign-up was just restored above, so it has done its job.
@@ -191,6 +222,10 @@ export function QuickShare({ onSignUpGate }: { onSignUpGate?: () => void } = {})
   // (until the host writes their own), otherwise the message on the card.
   const idea = pickIdea(category, ideaId);
   const spoken = !custom && idea ? ideaSpeech(idea, hindi ? "hi" : "en") : message.trim() || title.trim();
+  // The video's font has English letters only (the API drops the rest), so it
+  // gets the English heading, or the Hindi one spelt in English letters.
+  const hindiTitle = hasDevanagari(title);
+  const videoTitle = !hindiTitle ? title.trim() : !custom && idea ? idea.card : romaniseText(title.trim());
 
   async function makeVideo() {
     // Video greetings stay signed-in only (they cost a render and count
@@ -204,14 +239,14 @@ export function QuickShare({ onSignUpGate }: { onSignUpGate?: () => void } = {})
         method: "POST",
         body: JSON.stringify({
           text: spoken.slice(0, 300),
-          voice: hindi ? "female_hi" : "female_en",
+          voice: hindi || hasDevanagari(spoken) ? "female_hi" : "female_en",
           rate: "normal",
           category,
           video: PANDA_BG_SLUGS[clipIndex % PANDA_BG_SLUGS.length],
           // Festivals with their own panda clips (Holi, Eid...); the API
           // falls back to the occasion's shared set when there are none yet.
           occasion: ideaId ?? undefined,
-          card_text: title.trim().slice(0, 80) || undefined,
+          card_text: videoTitle.slice(0, 80) || undefined,
           from_name: fromName.trim() || undefined,
         }),
       });
@@ -308,48 +343,52 @@ export function QuickShare({ onSignUpGate }: { onSignUpGate?: () => void } = {})
           </div>
         ) : null}
 
+        <HindiSwitch className="mt-3" />
+
         <details className="mt-3 rounded-2xl border border-zinc-200 bg-white/70 p-3">
           <summary className="cursor-pointer text-sm font-semibold text-zinc-800">
             Change the words or your name (optional)
           </summary>
-          <label className="mt-3 block text-sm font-medium text-zinc-800">
+          {/* Labels stand apart from their boxes: a box may have spelling
+              buttons under it, which a wrapping label would swallow. */}
+          <label htmlFor="quick-title" className="mt-3 block text-sm font-medium text-zinc-800">
             Heading
-            <input
-              value={title}
-              onChange={(e) => {
-                setTitle(e.target.value);
-                setCustom(true);
-              }}
-              maxLength={80}
-              className={cn(TEXTAREA, "mt-1")}
-            />
           </label>
-          <label className="mt-3 block text-sm font-medium text-zinc-800">
+          <HindiField
+            bare
+            id="quick-title"
+            value={title}
+            onValue={(v) => ownWords({ title: v })}
+            maxLength={80}
+            className={cn(TEXTAREA, "mt-1")}
+          />
+          <label htmlFor="quick-message" className="mt-3 block text-sm font-medium text-zinc-800">
             Message
-            <textarea
-              value={message}
-              onChange={(e) => {
-                setMessage(e.target.value);
-                setCustom(true);
-              }}
-              rows={3}
-              maxLength={300}
-              className={cn(TEXTAREA, "mt-1")}
-            />
           </label>
-          <label className="mt-3 block text-sm font-medium text-zinc-800">
+          <HindiField
+            bare
+            id="quick-message"
+            value={message}
+            onValue={(v) => ownWords({ message: v })}
+            rows={3}
+            maxLength={300}
+            className={cn(TEXTAREA, "mt-1")}
+          />
+          <label htmlFor="quick-from" className="mt-3 block text-sm font-medium text-zinc-800">
             From
-            <input
-              value={fromName}
-              onChange={(e) => {
-                nameTouched.current = true;
-                setFromName(e.target.value);
-              }}
-              maxLength={120}
-              placeholder="e.g. The Rao family"
-              className={cn(TEXTAREA, "mt-1")}
-            />
           </label>
+          <HindiField
+            bare
+            id="quick-from"
+            value={fromName}
+            onValue={(v) => {
+              nameTouched.current = true;
+              setFromName(v);
+            }}
+            maxLength={120}
+            placeholder="e.g. The Rao family"
+            className={cn(TEXTAREA, "mt-1")}
+          />
         </details>
       </section>
 
@@ -488,6 +527,11 @@ export function QuickShare({ onSignUpGate }: { onSignUpGate?: () => void } = {})
               </Button>
             </div>
           )}
+          {hindiTitle ? (
+            <p className="mt-2 text-xs text-zinc-600">
+              Videos can only show English letters for now, so this one will say “{videoTitle}”. The voice can read Hindi.
+            </p>
+          ) : null}
           {videoError ? <p className="mt-2 text-sm font-medium text-red-600">{videoError}</p> : null}
           {dailyCapHit ? (
             <div className="mt-3">

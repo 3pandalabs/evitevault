@@ -12,8 +12,10 @@ import { RsvpForm } from "./rsvp-form";
 import { SendGift } from "./send-gift";
 import { fetchGuestbook, fetchPublicEvent } from "@/lib/api/public";
 import { CoverArt } from "@/lib/coverArt";
+import { hindiFontsHref } from "@/lib/fontStacks";
+import { hasDevanagari } from "@/lib/hindi/script";
 import { googleFontsHref, themeStyle } from "@/lib/theme";
-import { formatEventDate, formatEventTime, formatTimeZoneLabel } from "@/lib/utils";
+import { cn, formatEventDate, formatEventTime, formatTimeZoneLabel } from "@/lib/utils";
 
 // Next 15+ passes params and searchParams as promises.
 type PageProps = {
@@ -85,18 +87,24 @@ export default async function InvitationPage({ params, searchParams }: PageProps
   if (!event) notFound();
 
   const posts = event.guestbook.enabled ? await fetchGuestbook(slug) : [];
-  const style = themeStyle(event.theme);
   // The photo hero (title over the cover) gives way to the host's own card when there is one.
   const isPhotoLayout = event.theme.layout === "photo" && event.coverImageUrl && !event.ownCardImageUrl;
   // Free host features (migration 0017). Optional so an older API still renders.
   const extras = event.extras;
   const cohosts = extras?.cohostNames ?? [];
   const hostLine = event.hostName && cohosts.length ? `${event.hostName} & ${cohosts.join(" & ")}` : event.hostName;
+  const words = [event.title, hostLine, event.location.name, event.description].filter(Boolean).join(" ");
+  const style = themeStyle(event.theme, words);
+  // Only when the host wrote Hindi; an English invitation asks for no more fonts than before.
+  const hindiFonts = hindiFontsHref([event.theme.fonts.heading, event.theme.fonts.body], words);
+  // Marks above and below Hindi letters need more line than "tight" gives.
+  const titleLines = hasDevanagari(event.title) ? "leading-normal sm:leading-normal" : null;
 
   return (
     <>
       {/* Only the two families this event actually uses are requested. */}
       <link rel="stylesheet" href={googleFontsHref(event.theme)} />
+      {hindiFonts ? <link rel="stylesheet" href={hindiFonts} /> : null}
 
       {/* Sits above the invitation rather than inside it: the page below has to
           look exactly like what a guest gets, and a banner woven into the
@@ -160,7 +168,7 @@ export default async function InvitationPage({ params, searchParams }: PageProps
             {isPhotoLayout ? (
               <div className="absolute inset-0 flex items-end bg-gradient-to-t from-black/70 to-transparent p-6 sm:p-10">
                 <div className="text-white">
-                  <h1 className="ev-heading text-3xl font-semibold sm:text-5xl">{event.title}</h1>
+                  <h1 className={cn("ev-heading text-3xl font-semibold sm:text-5xl", titleLines)}>{event.title}</h1>
                   {hostLine ? (
                     <p className="mt-2 text-sm opacity-90">Hosted by {hostLine}</p>
                   ) : null}
@@ -198,11 +206,11 @@ export default async function InvitationPage({ params, searchParams }: PageProps
           {!isPhotoLayout ? (
             <header className="text-center">
               {hostLine ? (
-                <p className="ev-muted text-xs uppercase tracking-[0.2em]">
+                <p className={cn("ev-muted text-xs uppercase", hasDevanagari(hostLine) ? "leading-normal" : "tracking-[0.2em]")}>
                   {hostLine} {cohosts.length ? "invite" : "invites"} you
                 </p>
               ) : null}
-              <h1 className="ev-heading mt-3 text-3xl font-semibold leading-tight sm:text-5xl">
+              <h1 className={cn("ev-heading mt-3 text-3xl font-semibold leading-tight sm:text-5xl", titleLines)}>
                 {event.title}
               </h1>
             </header>

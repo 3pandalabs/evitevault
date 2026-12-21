@@ -14,7 +14,7 @@ import {
   type Template,
   type ThemeOverrides,
 } from "@/lib/api/host";
-import { ensureCardFonts, loadImage, loadQrCode, rasterizeSvg } from "@/lib/card/assets";
+import { cardHasHindi, ensureCardFonts, loadImage, loadQrCode, rasterizeSvg } from "@/lib/card/assets";
 import { artRasterSize, renderCardOverlay, renderCardToBlob, type CardFonts } from "@/lib/card/render";
 import { findAnimatedBg, isLightClip, type AnimatedBgChoice } from "@/lib/animatedBg";
 import { videoFileName } from "@/lib/animatedCard";
@@ -300,7 +300,7 @@ export function CardEditor({
 
   /** The card off-screen at export scale (the full 1080-wide grid at 2x). */
   const exportInput = useCallback(async () => {
-    await ensureCardFonts([fonts.heading, fonts.body]);
+    await ensureCardFonts([fonts.heading, fonts.body], cardHasHindi(content, design.eyebrow));
 
     const { width, height } = artRasterSize(design);
     const artSvg = document.getElementById("card-export-art")?.querySelector("svg");

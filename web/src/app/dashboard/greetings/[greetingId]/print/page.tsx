@@ -32,7 +32,7 @@ import {
 import { useInAndroidApp, usePaymentsAllowed } from "@/lib/appPayments";
 import { useMe } from "../../../me-context";
 import { parsePrintDraft, restoreMailIt, type PrintDraft, type PrintShipTo } from "@/lib/printDraft";
-import { ensureCardFonts, loadImage, rasterizeSvg } from "@/lib/card/assets";
+import { cardHasHindi, ensureCardFonts, loadImage, rasterizeSvg } from "@/lib/card/assets";
 import { renderPrintPng } from "@/lib/card/print";
 import { artRasterSize, type CardInput } from "@/lib/card/render";
 import { CoverArt } from "@/lib/coverArt";
@@ -576,7 +576,7 @@ function useGreetingPrintCard(g: GreetingSummary, product: PrintProductId, artHo
   useEffect(() => {
     let live = true;
     (async () => {
-      await ensureCardFonts([parts.fonts.heading, parts.fonts.body]);
+      await ensureCardFonts([parts.fonts.heading, parts.fonts.body], cardHasHindi(parts.content));
       await new Promise((r) => requestAnimationFrame(() => r(null)));
       const svg = artHost.current?.querySelector("svg");
       const size = printArtSize(artRasterSize(parts.design), parts.design, product);

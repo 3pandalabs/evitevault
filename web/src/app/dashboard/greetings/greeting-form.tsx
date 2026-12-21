@@ -13,7 +13,10 @@ import {
 } from "@/lib/api/host";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input, Label, Textarea } from "@/components/ui/input";
+import { Label } from "@/components/ui/input";
+import { HindiField } from "@/components/hindi/HindiField";
+import { HindiSwitch } from "@/components/hindi/HindiSwitch";
+import { HindiWordings } from "@/components/hindi/HindiWordings";
 import { FontSizeControl } from "@/components/FontSizeControl";
 import {
   clampFontScale,
@@ -593,6 +596,15 @@ export function GreetingForm({
               <CardTitle>1. Words</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
+              <HindiSwitch />
+              <HindiWordings
+                kind="greeting"
+                current={{ title, message }}
+                onPick={(w) => {
+                  setTitle(w.title ?? "");
+                  setMessage(w.message ?? "");
+                }}
+              />
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-3">
                   <Label htmlFor="title">Greeting title</Label>
@@ -602,12 +614,12 @@ export function GreetingForm({
                     onChange={setTitleColor}
                   />
                 </div>
-                <Input
+                <HindiField
                   id="title"
                   required
                   maxLength={200}
                   value={title}
-                  onChange={(e) => setTitle(e.target.value)}
+                  onValue={setTitle}
                   placeholder="Happy Thanksgiving from all of us!"
                 />
               </div>
@@ -638,11 +650,11 @@ export function GreetingForm({
                     onChange={setFromColor}
                   />
                 </div>
-                <Input
+                <HindiField
                   id="host"
                   maxLength={120}
                   value={hostDisplayName}
-                  onChange={(e) => setHostDisplayName(e.target.value)}
+                  onValue={setHostDisplayName}
                   placeholder="Marie and Liam"
                 />
                 <p className="text-xs text-slate-500">
@@ -659,12 +671,12 @@ export function GreetingForm({
                     onChange={setMessageColor}
                   />
                 </div>
-                <Textarea
+                <HindiField
                   id="message"
                   rows={5}
                   maxLength={5000}
                   value={message}
-                  onChange={(e) => setMessage(e.target.value)}
+                  onValue={setMessage}
                   placeholder="Wishing you a warm and happy holiday…"
                 />
               </div>
