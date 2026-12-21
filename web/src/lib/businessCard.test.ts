@@ -13,7 +13,7 @@ import {
 } from "./businessCard";
 
 const card = {
-  name: " Prachi  Bhatnagar ",
+  name: " Sam  Rivera ",
   title: "Co-founder",
   company: "3PandaLabs",
   email: "3Pandas@3pandalabs.com",
@@ -26,7 +26,7 @@ const card = {
 describe("business card preview", () => {
   it("lays out the same lines as the API: blanks off, website cleaned", () => {
     expect(businessCardLines(card)).toEqual({
-      front: { name: "Prachi Bhatnagar", title: "Co-founder", company: "3PandaLabs", contacts: ["3pandas@3pandalabs.com", "3pandalabs.com"] },
+      front: { name: "Sam Rivera", title: "Co-founder", company: "3PandaLabs", contacts: ["3pandas@3pandalabs.com", "3pandalabs.com"] },
       back: { company: "3PandaLabs", website: "3pandalabs.com" },
     });
   });
@@ -41,7 +41,7 @@ describe("business card preview", () => {
   it("shipping days and address completeness", () => {
     expect(shippingDaysText(6, 7)).toBe("6 to 7 business days");
     expect(shippingDaysText(1, 1)).toBe("1 business day");
-    const a = { name: "Prachi", addressLine1: "1 Main St", city: "New York", region: "NY", postalCode: "10001" };
+    const a = { name: "Sam", addressLine1: "1 Main St", city: "New York", region: "NY", postalCode: "10001" };
     expect(shipToComplete(a)).toBe(true);
     expect(shipToComplete({ ...a, region: "New York" })).toBe(false);
     expect(shipToComplete({ ...a, postalCode: "1000" })).toBe(false);
