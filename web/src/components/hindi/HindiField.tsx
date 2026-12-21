@@ -25,6 +25,17 @@ type Props = Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChan
   bare?: boolean;
 };
 
+// Is a mouse button (or a tap, which browsers replay as mouse events) down?
+let pressing = false;
+let watching = false;
+function watchPress() {
+  if (watching) return;
+  watching = true;
+  window.addEventListener("mousedown", () => (pressing = true), true);
+  window.addEventListener("mouseup", () => (pressing = false), true);
+  window.addEventListener("dragend", () => (pressing = false), true);
+}
+
 /**
  * A text box where "Shubh Vivah" becomes "शुभ विवाह" while the Hindi switch
  * (HindiSwitch) is on; with it off, an ordinary Input or Textarea.
@@ -40,6 +51,7 @@ export function HindiField({ value, onValue, rows, bare, className, maxLength, .
   const seen = useRef(value); // the text before the change being handled
   const beforeCompose = useRef<string | null>(null);
   const applying = useRef(false);
+  const under = useRef<HTMLDivElement | null>(null); // the row under the box
   const typing = useRef(false); // letters typed since the last conversion
   const [tools, setTools] = useState<HindiTools | null>(hindiToolsNow);
   const [active, setActive] = useState<Word | null>(null);
@@ -58,6 +70,25 @@ export function HindiField({ value, onValue, rows, bare, className, maxLength, .
       live = false;
     };
   }, [on, tools]);
+
+  useEffect(watchPress, []);
+
+  /** The row under the box empties on blur. If a press caused the blur, that
+   *  would move the page mid-press and the button being pressed would never
+   *  get its click, so hold the row's height until the press is over. */
+  function holdHeight() {
+    const row = under.current;
+    if (!row || !pressing) return;
+    row.style.minHeight = `${row.offsetHeight}px`;
+    const release = () => {
+      window.removeEventListener("mouseup", release);
+      window.removeEventListener("dragend", release);
+      // After the click that follows mouseup.
+      setTimeout(() => (row.style.minHeight = ""), 50);
+    };
+    window.addEventListener("mouseup", release);
+    window.addEventListener("dragend", release);
+  }
 
   const toHindi = (t: HindiTools, word: string) => chosen.get(word.toLowerCase()) ?? t.engine.convert(word);
 
@@ -227,6 +258,7 @@ export function HindiField({ value, onValue, rows, bare, className, maxLength, .
     onSelect,
     onFocus: () => setFocused(true),
     onBlur: () => {
+      holdHeight();
       finishLastWord();
       setFocused(false);
       setActive(null);
@@ -253,7 +285,7 @@ export function HindiField({ value, onValue, rows, bare, className, maxLength, .
     <div className="min-w-0">
       {field}
       {/* preventDefault: tapping a choice must not close the phone's keyboard. */}
-      <div onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}>
+      <div ref={under} onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}>
         {options.length ? (
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5" role="group" aria-label={`Other spellings for ${english}`}>
             {options.map((o) => (

@@ -9,13 +9,12 @@
 // `relative overflow-hidden rounded-*` wrapper (not a wider ambient
 // container around the whole component) — the card's own corners and
 // clipping then shape the backdrop too, and nothing outside the card (a
-// toolbar below it, say) ever sits inside the glow. Does nothing if the
-// category has no uploaded clip — a 404 on the presigned URL just means no
-// backdrop.
+// toolbar below it, say) ever sits inside the glow. Shows the clip's still
+// until the video loads, and instead of it when it can't (signed out).
 
 import { useEffect, useState } from "react";
 import { presignDownload } from "@/lib/api/host";
-import { animatedBgKey, pickAnimatedBgVariant } from "@/lib/animatedBg";
+import { animatedBgKey, animatedBgPoster, pickAnimatedBgVariant } from "@/lib/animatedBg";
 
 export function AnimatedBackdrop({
   category,
@@ -32,34 +31,33 @@ export function AnimatedBackdrop({
   slug?: string;
 }) {
   const [url, setUrl] = useState<string | null>(null);
+  const variant = slug ?? pickAnimatedBgVariant(category, seed);
 
   useEffect(() => {
     let cancelled = false;
-    const variant = slug ?? pickAnimatedBgVariant(category, seed);
     presignDownload(animatedBgKey(category, variant))
       .then((d) => {
         if (!cancelled) setUrl(d.url);
       })
       .catch(() => {
-        /* no clip for this category yet — no backdrop, not an error */
+        /* signed out (/try pages), or no clip: the still picture stays */
       });
     return () => {
       cancelled = true;
     };
-  }, [category, seed, slug]);
-
-  if (!url) return null;
+  }, [category, variant]);
 
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
-      <video
-        src={url}
-        autoPlay
-        muted
-        loop
-        playsInline
-        className="h-full w-full object-cover"
+      {/* The clip's still, under the video: signed out the clip can't be
+          fetched, and the card's light text needs something behind it. */}
+      <div
+        className="absolute inset-0 bg-cover bg-center"
+        style={{ backgroundImage: `url("${animatedBgPoster(category, variant)}")` }}
       />
+      {url ? (
+        <video src={url} autoPlay muted loop playsInline className="relative h-full w-full object-cover" />
+      ) : null}
       {/* A light wash, not heavy dimming — drawCard's own text panel (see
           render.ts, the transparentBg + text-panel fill) is what actually
           protects legibility now, so this is purely a tone adjustment. */}
