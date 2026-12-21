@@ -55,7 +55,7 @@ const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "What can I ask guests when they RSVP?",
-    a: "Going, maybe or can't make it, their name and email, the names of any plus-ones they bring, and a note for you. Dietary requirements are an optional extra field you can switch on per event.",
+    a: "Going, maybe or can't make it, their name, an optional email, the names of any plus-ones they bring, and a note for you. Dietary requirements are an optional extra field you can switch on per event.",
   },
   {
     q: "Can I cap numbers or close replies?",

@@ -44,7 +44,6 @@ const ERROR_COPY: Record<string, string> = {
   email_already_used: "Another guest is already using that email address.",
   invitation_required: "This event is invitation only — please use the link you were sent.",
   name_required: "Please tell us your name.",
-  email_required: "Please give an email address so the host can reach you.",
   request_declined: "The host wasn't able to confirm a place for you this time.",
   answer_required: "Please answer the required questions.",
   invalid_answer: "One of your answers isn't one of the options — please pick again.",
@@ -91,6 +90,7 @@ export function RsvpForm({
   );
   const [name, setName] = useState(you?.name ?? "");
   const [email, setEmail] = useState(you?.email ?? "");
+  const [phone, setPhone] = useState("");
   const [plusOnes, setPlusOnes] = useState(you?.plusOnes ?? 0);
   const [plusOneNames, setPlusOneNames] = useState<string[]>(you?.plusOneNames ?? []);
   const [dietaryNotes, setDietaryNotes] = useState(you?.dietaryNotes ?? "");
@@ -186,6 +186,10 @@ export function RsvpForm({
     const finalNames = confirmed?.plusOneNames ?? you?.plusOneNames ?? [];
     const finalName = confirmed?.name ?? you!.name;
     const going = finalStatus === "attending";
+    // Email is optional, so only promise one to a guest who left an address.
+    const hearBack = (confirmed ? confirmed.email : you?.email)
+      ? "We'll email you when they do."
+      : "Check back on this page for their answer.";
 
     return (
       <div className="ev-surface rounded-2xl p-6 shadow-sm sm:p-8">
@@ -216,8 +220,8 @@ export function RsvpForm({
             <p className="ev-muted mt-1 text-sm">
               {waitlisted
                 ? waitReason === "approval"
-                  ? "The host confirms each reply. If they say yes, we'll email you."
-                  : "The event is full right now. If a place opens and the host confirms you, we'll email you."
+                  ? `The host confirms each reply. ${hearBack}`
+                  : `The event is full right now, so the host will confirm you if a place opens. ${hearBack}`
                 : confirmed
                   ? "Thanks — your response has been saved."
                   : "Your response is recorded."}
@@ -350,6 +354,7 @@ export function RsvpForm({
         token,
         name: name.trim() || undefined,
         email: email.trim() || null,
+        ...(isPublic && phone.trim() ? { phone: phone.trim() } : {}),
         status,
         plusOnes: status === "attending" ? plusOnes : 0,
         plusOneNames: status === "attending" ? plusOneNames : undefined,
@@ -431,7 +436,7 @@ export function RsvpForm({
         <p className="ev-muted mt-2 text-xs">
           {waitlistOpen
             ? "This event is full — say you're going to join the waitlist, and the host can confirm you if a place opens."
-            : "The host confirms each \u201cgoing\u201d. You'll get an email once they do."}
+            : "The host confirms each \u201cgoing\u201d. Add your email to hear by email, or check back here."}
         </p>
       ) : null}
 
@@ -448,26 +453,37 @@ export function RsvpForm({
             />
           </div>
 
-          {/* Required of everyone, not only anonymous responders — an invited
-              guest often has no address on file, and without one there is no
-              way to send them a confirmation or tell them the event moved.
-              Enforced server-side too; `required` here only buys the better
-              message. */}
+          {/* Optional: a guest without an email can still reply. */}
           <div className="space-y-1.5">
-            <Label htmlFor="rsvp-email">Email</Label>
+            <Label htmlFor="rsvp-email">Email (optional)</Label>
             <Input
               id="rsvp-email"
               type="email"
-              required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               autoComplete="email"
               placeholder="you@example.com"
             />
             <p className="ev-muted text-xs">
-              So the host can send your confirmation and reach you if anything changes.
+              Add it to get your confirmation and any updates by email.
             </p>
           </div>
+
+          {/* Only on the open link: the host already knows who they invited. */}
+          {isPublic ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="rsvp-phone">Phone (optional)</Label>
+              <Input
+                id="rsvp-phone"
+                type="tel"
+                maxLength={40}
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                autoComplete="tel"
+              />
+              <p className="ev-muted text-xs">Only the host sees this, in case they need to reach you.</p>
+            </div>
+          ) : null}
 
           {status === "attending" && rsvp.allowPlusOnes && rsvp.maxPlusOnes > 0 ? (
             <div className="space-y-1.5">
