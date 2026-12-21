@@ -39,6 +39,8 @@ export type RsvpInput = {
   token?: string;
   name?: string;
   email?: string | null;
+  /** Open link only: the API ignores it for an invited guest. */
+  phone?: string | null;
   status: "attending" | "declined" | "maybe";
   plusOnes: number;
   plusOneNames?: string[];

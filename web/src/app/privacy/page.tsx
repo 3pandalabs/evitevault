@@ -106,7 +106,7 @@ export default function PrivacyPage() {
             <strong>Entered by the guest when they respond:</strong> their answer (going, maybe, not going), how many
             people they are bringing and those people&apos;s names, dietary notes if the host asked, and an optional
             message to the host. If the host allows open RSVPs, a guest who responds through the event link gives their
-            name and optionally an email, and that creates their guest record. Each change of answer is kept in a short
+            name and optionally an email and phone number, and that creates their guest record. Each change of answer is kept in a short
             history so the host can see it.
           </li>
           <li>

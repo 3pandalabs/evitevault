@@ -410,10 +410,12 @@ export async function publicEventRoutes(app: FastifyInstance) {
           // Required only on the open-RSVP path, checked below rather than in
           // the schema so the error is specific.
           name: z.string().min(1).max(200).optional(),
-          // Likewise for email: required to respond, but an invited guest who
-          // already has one on file needn't resend it, so the rule can't live
-          // in the schema. Still nullish here — the check is below.
+          // Optional: guests who come from WhatsApp often have no email to
+          // give, and a reply matters more than a way to email them.
           email: z.string().email().max(320).nullish(),
+          // Optional, and read only on the open-RSVP path: a way for the host
+          // to reach someone they didn't add themselves.
+          phone: z.string().max(40).nullish(),
           status: z.enum(["attending", "declined", "maybe"]),
           plusOnes: z.number().int().min(0).max(20).default(0),
           // Names of the people they're bringing. Trimmed and blank-filtered
@@ -439,6 +441,7 @@ export async function publicEventRoutes(app: FastifyInstance) {
         token?: string;
         name?: string;
         email?: string | null;
+        phone?: string | null;
         status: "attending" | "declined" | "maybe";
         plusOnes: number;
         plusOneNames?: string[];
@@ -493,15 +496,6 @@ export async function publicEventRoutes(app: FastifyInstance) {
         if (!(await verifyTurnstile(body["cf-turnstile-response"], clientIp(req), "rsvp"))) {
           return reply.code(403).send({ error: "turnstile_failed" });
         }
-      }
-
-      // Every response must leave an address on the row. Without one there is
-      // no confirmation to send and no way to tell that guest the event moved
-      // — the host would have a headcount and no means of reaching half of it.
-      // An invited guest whose row already carries an address doesn't have to
-      // resend it, so this can't be a schema rule.
-      if (!body.email?.trim() && !guest?.email) {
-        return reply.code(400).send({ error: "email_required" });
       }
 
       // Capacity is checked before the write and again by nothing else — two
@@ -616,7 +610,7 @@ export async function publicEventRoutes(app: FastifyInstance) {
         return reply.code(400).send({ error: "name_required" });
       }
 
-      const email = body.email?.toLowerCase() ?? null;
+      const email = body.email?.trim().toLowerCase() || null;
 
       // If the address already exists on this event, the caller is someone who
       // was invited but is using the generic link. Do NOT overwrite that row —
@@ -653,6 +647,7 @@ export async function publicEventRoutes(app: FastifyInstance) {
           eventId: event.id,
           name: body.name.trim(),
           email,
+          phone: body.phone?.trim() || null,
           ...extra,
           plusOnes,
           plusOneNames,
