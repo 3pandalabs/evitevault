@@ -15,6 +15,7 @@ import { clearDraft, parseQuickDraft, readDraftRaw, writeDraft } from "@/lib/try
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { GreetingCard } from "../greetings/greeting-card";
+import { useMarket } from "@/lib/visitorMarket";
 import { useMe } from "../me-context";
 import { freeOnlyAccount } from "@/lib/appPayments";
 import { HUES, INK, PRESS, STICKER } from "../palette";
@@ -73,6 +74,7 @@ const TEXTAREA =
 export function QuickShare({ onSignUpGate }: { onSignUpGate?: () => void } = {}) {
   const router = useRouter();
   const me = useMe();
+  const market = useMarket();
   const signedOut = Boolean(onSignUpGate);
   const [restored] = useState(() => parseQuickDraft(readDraftRaw("quick")));
   const [category, setCategory] = useState(() => restored?.category ?? "festival");
@@ -267,7 +269,7 @@ export function QuickShare({ onSignUpGate }: { onSignUpGate?: () => void } = {})
       {/* 1. Occasion + wish */}
       <section className={cn(STICKER, "p-4")}>
         <div className="flex flex-wrap gap-2">
-          {sortCategoriesFor(CATEGORIES, me?.features?.market).map((c) => (
+          {sortCategoriesFor(CATEGORIES, market).map((c) => (
             <button
               key={c}
               type="button"

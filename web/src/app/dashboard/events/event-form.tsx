@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { browserTimeZone, timeZones, utcToZonedWallTime, zonedWallTimeToUtc } from "@/lib/datetime";
-import { categoryLabel, sortCategories } from "@/lib/templateCategories";
+import { categoryLabel, sortCategoriesFor } from "@/lib/templateCategories";
+import { useMarket } from "@/lib/visitorMarket";
 import { timeZoneAbbr } from "@/lib/tzAbbr";
 import { cn } from "@/lib/utils";
 import { HUES } from "../palette";
@@ -119,6 +120,7 @@ export function EventForm({
   variant?: "full" | "steps";
 }) {
   const zones = useMemo(() => timeZones(), []);
+  const market = useMarket();
   const steps = variant === "steps";
   // "Asia/Kolkata (IST)", "America/New York (EST)": the abbreviation guests
   // see on the invitation (lib/tzAbbr), computed once.
@@ -473,7 +475,7 @@ export function EventForm({
   // occasion picks a starting design (the first of that category); the Card
   // step is where the design itself is chosen.
   function renderSteps() {
-    const categories = sortCategories(templates.map((t) => t.category));
+    const categories = sortCategoriesFor(templates.map((t) => t.category), market);
     const occasion = selectedTemplate?.category ?? null;
     const [date, time] = [startsAt.slice(0, 10), startsAt.slice(11, 16)];
     return (
