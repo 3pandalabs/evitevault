@@ -1,7 +1,7 @@
 "use client";
 
 import { QuickShare } from "../../dashboard/quick/quick-share";
-import { SignedOutOnly, TryHeader, useSignUpGate } from "../try-shell";
+import { SavedDraftNotice, SignedOutOnly, TryHeader, useSignUpGate } from "../try-shell";
 
 // Quick greeting (route /try/quick), signed out: the same screen as /dashboard/quick with a
 // watermarked card; Share, Download and "Make the video" open the sign-up
@@ -21,6 +21,7 @@ function TryQuick() {
   const gate = useSignUpGate("quick");
   return (
     <>
+      <SavedDraftNotice kind="quick" className="mb-4" />
       <QuickShare onSignUpGate={gate.show} />
       {gate.modal}
     </>

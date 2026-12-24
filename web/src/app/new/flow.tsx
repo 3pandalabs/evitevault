@@ -8,10 +8,17 @@ import { WordmarkName } from "@/components/Wordmark";
 import { ApiError } from "@/lib/api/browser";
 import { getEvent, type EventSummary } from "@/lib/api/host";
 import { FLOW_STEPS, STEP_LABELS, stepNumber, type FlowStep } from "@/lib/newFlow";
-import { parseInviteDraft, readDraftRaw, writeDraft, type InviteDraft } from "@/lib/tryDraft";
+import {
+  mergeInviteDraft,
+  parseInviteDraft,
+  readDraftRaw,
+  writeDraft,
+  type InviteDraft,
+  type InviteDraftPatch,
+} from "@/lib/tryDraft";
 import { cn } from "@/lib/utils";
 import { HEADER_BG, HUES } from "../dashboard/palette";
-import { TryHeader } from "../try/try-shell";
+import { SavedDraftNotice, TryHeader } from "../try/try-shell";
 
 // The shell every /new step shares: a header, the progress bar with
 // "Step N of 4", the step's heading, then the step itself. Each step owns its
@@ -40,6 +47,8 @@ export function FlowShell({
       {signedIn ? <SignedInHeader /> : <TryHeader kind="invite" />}
       <main className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-4 py-5 sm:py-8">
         <div className="mx-auto max-w-2xl">
+          {/* Signed out: a draft from an earlier visit says so, with Start over. */}
+          {signedIn ? null : <SavedDraftNotice kind="invite" resetHref="/new/details" className="mb-4" />}
           <div className="flex gap-1.5" aria-hidden>
             {FLOW_STEPS.map((s, i) => (
               <span
@@ -105,26 +114,9 @@ export function readInviteDraft(): InviteDraft | null {
  * Merge into the stored draft and write it back. Needs an event (Details has
  * been filled in) unless the patch carries one.
  */
-export function saveInviteDraft(
-  patch: Partial<Omit<InviteDraft, "v" | "savedAt" | "ownCard">> & { ownCard?: InviteDraft["ownCard"] | null },
-): InviteDraft | null {
-  const current = readInviteDraft();
-  const event = patch.event ?? current?.event;
-  if (!event) return null;
-  const next: InviteDraft = {
-    v: 1,
-    event,
-    design: patch.design !== undefined ? patch.design : (current?.design ?? null),
-    step: patch.step ?? current?.step ?? "details",
-    hasPhoto: patch.hasPhoto ?? current?.hasPhoto ?? false,
-    ...((patch.guests ?? current?.guests) ? { guests: patch.guests ?? current?.guests } : {}),
-    // null removes it.
-    ...((patch.ownCard !== undefined ? patch.ownCard : current?.ownCard)
-      ? { ownCard: (patch.ownCard !== undefined ? patch.ownCard : current?.ownCard) ?? undefined }
-      : {}),
-    savedAt: Date.now(),
-  };
-  writeDraft("invite", next);
+export function saveInviteDraft(patch: InviteDraftPatch): InviteDraft | null {
+  const next = mergeInviteDraft(readInviteDraft(), patch);
+  if (next) writeDraft("invite", next);
   return next;
 }
 

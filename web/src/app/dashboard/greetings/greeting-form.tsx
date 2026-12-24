@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/input";
 import { HindiField } from "@/components/hindi/HindiField";
 import { HindiSwitch } from "@/components/hindi/HindiSwitch";
 import { HindiWordings } from "@/components/hindi/HindiWordings";
+import { greetingOccasionCategory } from "@/lib/hindi/occasions";
 import { FontSizeControl } from "@/components/FontSizeControl";
 import {
   clampFontScale,
@@ -45,6 +46,19 @@ const OCCASIONS = [
   "Get well soon",
   "Just because",
 ];
+
+// Example words in the boxes, following the Occasion dropdown.
+const GREETING_PLACEHOLDERS: Record<string, { title: string; message: string }> = {
+  Thanksgiving: { title: "Happy Thanksgiving from all of us!", message: "Wishing you a warm and happy holiday…" },
+  Christmas: { title: "Merry Christmas!", message: "Wishing you joy, peace and lots of cocoa…" },
+  "New Year": { title: "Happy New Year!", message: "Here's to a bright year ahead…" },
+  Birthday: { title: "Happy birthday!", message: "Wishing you a wonderful year ahead…" },
+  Anniversary: { title: "Happy anniversary!", message: "Here's to many more years together…" },
+  "Thank you": { title: "Thank you!", message: "We really appreciate everything you did…" },
+  Congratulations: { title: "Congratulations!", message: "So proud of you, well deserved…" },
+  "Get well soon": { title: "Get well soon!", message: "Thinking of you and wishing you a speedy recovery…" },
+};
+const DEFAULT_GREETING_PLACEHOLDERS = { title: "Warm wishes from all of us!", message: "Thinking of you and sending our best…" };
 
 export type GreetingFormValues = {
   title: string;
@@ -599,6 +613,7 @@ export function GreetingForm({
               <HindiSwitch />
               <HindiWordings
                 kind="greeting"
+                occasion={greetingOccasionCategory(occasion)}
                 current={{ title, message }}
                 onPick={(w) => {
                   setTitle(w.title ?? "");
@@ -620,7 +635,7 @@ export function GreetingForm({
                   maxLength={200}
                   value={title}
                   onValue={setTitle}
-                  placeholder="Happy Thanksgiving from all of us!"
+                  placeholder={(GREETING_PLACEHOLDERS[occasion] ?? DEFAULT_GREETING_PLACEHOLDERS).title}
                 />
               </div>
 
@@ -677,7 +692,7 @@ export function GreetingForm({
                   maxLength={5000}
                   value={message}
                   onValue={setMessage}
-                  placeholder="Wishing you a warm and happy holiday…"
+                  placeholder={(GREETING_PLACEHOLDERS[occasion] ?? DEFAULT_GREETING_PLACEHOLDERS).message}
                 />
               </div>
             </CardContent>

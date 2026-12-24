@@ -7,7 +7,7 @@ const LATIN = /[A-Za-z]/;
 describe("ready-made Hindi words", () => {
   it("covers the occasions Indian hosts asked for", () => {
     expect(HINDI_INVITES.map((w) => w.id).sort()).toEqual(
-      ["annaprashan", "birthday", "diwali", "eid", "griha-pravesh", "haldi", "holi", "lohri", "mundan", "navratri", "rakhi", "roka", "wedding"],
+      ["annaprashan", "birthday", "diwali", "eid", "godh-bharai", "griha-pravesh", "haldi", "holi", "lohri", "mundan", "navratri", "rakhi", "roka", "wedding"],
     );
   });
   it("is all Hindi, and fits the boxes and the card", () => {

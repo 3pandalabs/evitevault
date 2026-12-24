@@ -29,18 +29,23 @@ function NewDetails({ signedOut }: { signedOut: boolean }) {
     <div className="mx-auto max-w-2xl">
       <EventForm
         variant="steps"
-        initial={signedOut && draft ? eventFormValues(draft.event as unknown as Record<string, unknown>) : undefined}
+        initial={
+          signedOut && draft
+            ? { ...eventFormValues(draft.event as unknown as Record<string, unknown>), occasion: draft.occasion ?? null }
+            : undefined
+        }
         submitLabel={NEXT_LABELS.details}
         cancelHref={signedOut ? "/" : "/dashboard"}
         failureMessage="Couldn't save the details. Check the fields and try again."
         loadTemplates={signedOut ? listPublicTemplates : listTemplates}
-        onSubmit={async (input) => {
+        onSubmit={async (input, { occasion }) => {
           if (signedOut) {
             // A different occasion's design starts the card over.
             const sameDesign = draft?.event.templateId === input.templateId;
             saveInviteDraft({
               event: { ...input, themeOverrides: sameDesign ? (draft?.event.themeOverrides ?? {}) : {} },
               ...(sameDesign ? {} : { design: null }),
+              ...(occasion ? { occasion } : {}),
               step: "design",
             });
             router.push(stepHref("card"));

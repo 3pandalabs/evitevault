@@ -73,3 +73,51 @@ export function sortVideoOccasionsFor<T extends { id: string }>(occasions: T[], 
     .sort((a, b) => rank(a.o.id) - rank(b.o.id) || a.i - b.i)
     .map(({ o }) => o);
 }
+
+// Example words in the event form's boxes, following the occasion chosen at
+// the top (Details step). No occasion (the edit screen, templates loading)
+// keeps the long-standing default.
+export type OccasionPlaceholders = { title: string; description: string };
+
+const DEFAULT_PLACEHOLDERS: OccasionPlaceholders = {
+  title: "Dinner at ours",
+  description: "Come hungry, leave happy…",
+};
+
+export const OCCASION_PLACEHOLDERS: Record<string, OccasionPlaceholders> = {
+  wedding: { title: "Our wedding celebration", description: "Join us as we tie the knot…" },
+  baby: { title: "Baby shower for our little one", description: "Help us welcome the little one on the way…" },
+  birthday: { title: "A 5th birthday party", description: "Cake, games and lots of fun…" },
+  festival: { title: "Diwali at ours", description: "Lights, sweets and good company…" },
+  housewarming: { title: "Housewarming at our new place", description: "Come see the new home…" },
+  party: { title: "Saturday get-together", description: "Good food, good music, good friends…" },
+  business: { title: "Product launch evening", description: "Drinks, a short demo and time to chat…" },
+  thanksgiving: { title: "Thanksgiving at ours", description: "Come for the turkey, stay for the pie…" },
+  christmas: { title: "Christmas at ours", description: "Carols, cocoa and a cosy evening…" },
+  newyear: { title: "New Year's Eve party", description: "Ring in the new year with us…" },
+  general: DEFAULT_PLACEHOLDERS,
+};
+
+export function occasionPlaceholders(category: string | null | undefined): OccasionPlaceholders {
+  return (category && OCCASION_PLACEHOLDERS[category]) || DEFAULT_PLACEHOLDERS;
+}
+
+/**
+ * The design the Details step starts on:
+ * 1. the remembered design, if it still exists (editing, a restored draft);
+ * 2. else the first design of the remembered occasion (a draft whose design
+ *    was retired; drafts from before the occasion was saved have none);
+ * 3. else the first design of the FIRST chip on screen, so the selected chip
+ *    is the leftmost one, not whatever the API happened to list first.
+ */
+export function pickStartTemplate<T extends { id: string; category: string }>(
+  templates: readonly T[],
+  remembered: { templateId?: string | null; occasion?: string | null },
+  market?: string | null,
+): string | null {
+  if (remembered.templateId && templates.some((t) => t.id === remembered.templateId)) return remembered.templateId;
+  const byOccasion = remembered.occasion ? templates.find((t) => t.category === remembered.occasion) : undefined;
+  if (byOccasion) return byOccasion.id;
+  const first = sortCategoriesFor(templates.map((t) => t.category), market)[0];
+  return templates.find((t) => t.category === first)?.id ?? null;
+}

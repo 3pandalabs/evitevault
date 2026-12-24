@@ -576,6 +576,7 @@ export function CardEditor({
                       description={description}
                       onDescription={setDescription}
                       descriptionDirty={descriptionDirty}
+                      occasion={template?.category ?? null}
                     />
                     <FontControls fonts={fonts} onFonts={setFonts} />
                     <ColourArtControls
