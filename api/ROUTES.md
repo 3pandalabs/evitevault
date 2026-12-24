@@ -8,7 +8,7 @@ credentials. See `CLAUDE.md` for the rules those routes must follow.
 
 | | Method | Path | Notes |
 |---|---|---|---|
-| P | POST | `/auth/register` | 409 on an existing address, deliberately indistinguishable from other failures. Sets `users.market` from `CF-IPCountry` (only `IN` → IN, else US) |
+| P | POST | `/auth/register` | 409 on an existing address, deliberately indistinguishable from other failures. Sets `users.market` from `CF-IPCountry` (only `IN` → IN, else US). Optional `ref` (referral code, checked with the counter's `/ref/check`, tagged anyway if it fails) and `deviceId` (stored as a salted hash); see "Referrals and nudges" |
 | P | POST | `/auth/login` | → `accessToken` (15m) + `refreshToken` (30d) |
 | P | POST | `/auth/refresh` | Rotates: the presented token is destroyed |
 | P | POST | `/auth/logout` | Always 204 |
@@ -315,3 +315,17 @@ if ticked) with an email and `reminder_sent_at` null; marked from the send resul
 ## India free-only market (migration 0032, `lib/market`)
 
 `users.market` (ISO-2, default US). For an event OWNER whose market is IN (`freeOnlyMarket`), every paid check answers "off": video invites show and accept only a free tier (a paid tier is `false` in `tiers` and checkout answers 404; no free tier = the whole feature 404s), cash gifts / paid upgrades / printed + holiday cards / contacts / business cards 404, no guest cap (no 402 `guest_cap`, no 409 `guest_list_full`), and the public invitation gets `gifts: null`, `extras.moneyLinks: false` with `extras.chipIn: []`, and `rsvp.askMailingAddress: false` (the RSVP route ignores address fields).
+
+## Referrals and nudges (migration 0034, `lib/referrals`)
+
+| | Method | Path | Notes |
+|---|---|---|---|
+| H | GET | `/me/nudge` | `{show}`: true when the account is 14+ days old, has no event created in 30 days and hasn't dismissed the nudge in 30 days. A show stamps `users.nudged_at` (once per 30 days) |
+| H | POST | `/me/nudge/dismiss` | 204. Hides the banner for 30 days |
+
+- `POST /auth/register` stores `ref_code` + `ref_tagged_at` once (never later), `device_hash` and `signup_net_hash` (salted hash of the IPv4 /24 or IPv6 /48), then flags `same_device` / `ip_burst`.
+- `POST /events` sets `activated_at` (`activated_via = event`) once and `nudge_converted_at` when it follows a nudge within 14 days.
+- `POST /public/events/:slug/rsvp` accepts an optional `deviceId`; the answer's device hash and signed-in account go to `guest_responders` (never returned by any route), and a signed-in guest (or an account with the reply's email) is activated (`activated_via = rsvp`), never for their own event.
+- Every authenticated request writes `last_seen_at` at most once a UTC day (and `ref_returned_at` on day 23-37 for a referred user).
+- `jobs/referralFlags.ts` (every 6 h) flags `no_real_guests`.
+- `GET /metrics` adds `referrals: [{code, signups, activated, qualified, flagged}]` and `nudges: {due, nudged, converted}` (real customers only, aggregate).

@@ -10,7 +10,7 @@ import { geistSans } from "@/lib/fonts";
 /** The one public mailbox, same as the other 3PandaLabs apps publish. Also the API's SUPPORT_EMAIL default. */
 export const SUPPORT_EMAIL = "support@3pandalabs.com";
 export const PRIVACY_EMAIL = "privacy@3pandalabs.com";
-export const LAST_UPDATED = "2026-12-19";
+export const LAST_UPDATED = "2026-12-23";
 /** The Grievance Officer contact for India (DPDP Act 2023), on /privacy. */
 export const GRIEVANCE_OFFICER = { title: "3PandaLabs LLC", email: "3pandas@3pandalabs.com" };
 

@@ -11,6 +11,9 @@ import { startRemindersJob } from "./jobs/reminders.js";
 import { startScheduledSendsJob } from "./jobs/scheduledSends.js";
 import { startVideoInvitesJob } from "./jobs/videoInvites.js";
 import { startPrintOrdersJob } from "./jobs/printOrders.js";
+import { startReferralFlagsJob } from "./jobs/referralFlags.js";
+import { touchLastSeen } from "./lib/referrals/index.js";
+import { nudgeRoutes } from "./routes/nudges.js";
 import { recordRequest, startCpuSampler } from "./metrics/collector.js";
 import { accountRoutes } from "./routes/account.js";
 import { animatedCardRoutes } from "./routes/animatedCards.js";
@@ -98,6 +101,9 @@ app.get("/health", async () => ({ ok: true, commit: env.GIT_COMMIT, startedAt })
 startCpuSampler();
 app.addHook("onResponse", async (req) => {
   if (req.url !== "/metrics" && req.url !== "/health") recordRequest();
+  // last_seen_at (lib/referrals): at most one write per user per UTC day,
+  // skipped in memory after that; fire-and-forget, never slows a response.
+  if (req.userId && !req.testOwnerClaim) touchLastSeen(req.userId);
 });
 
 app.setErrorHandler(async (err: FastifyError & { code?: string }, req, reply) => {
@@ -195,6 +201,7 @@ await app.register(publicPandaVideoRoutes);
 await app.register(publicTemplateRoutes);
 await app.register(contactRoutes);
 await app.register(metricsRoutes);
+await app.register(nudgeRoutes);
 
 // Finishes guest lists the day's mail allowance could not. A hundred-guest
 // list sends sixty and rejects forty; this picks the forty up once the
@@ -217,6 +224,9 @@ startPrintOrdersJob((msg) => app.log.info(msg));
 // Sends "send later" greetings whose time has come (jobs/scheduledSends.ts).
 // Claims each row with a conditional UPDATE, so it is safe with two API copies.
 startScheduledSendsJob((msg) => app.log.info(msg));
+
+// Referral fraud check "no_real_guests" (jobs/referralFlags.ts), every 6 h.
+startReferralFlagsJob((msg) => app.log.info(msg));
 
 app.listen({ port: env.PORT, host: "0.0.0.0" }).catch((err) => {
   app.log.error(err);

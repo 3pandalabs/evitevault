@@ -274,6 +274,15 @@ export default function PrivacyPage() {
           keeps the sign-in tokens in the browser&apos;s local storage so the host stays signed in; signing out removes
           them. Guests don&apos;t need anything stored to view or respond to an invitation.
         </p>
+        <p>
+          <strong>Referral links.</strong> If you arrive through a link that carries a referral code (for example
+          <code> ?ref=ABC123</code>), the code is stored on your device (a first-party cookie and local storage, for 30
+          days) and, if you then create an account, on your account, so we can credit the person who shared the link.
+          When such a link is opened, the site sends an anonymous click count for that code to our own counter; no IP
+          address is stored with it. To spot misuse we also keep a random identifier for this browser in local storage
+          and store only a one-way hash of it, and of your network, with the account. You get no reward for using a
+          referral link, and nothing about RsvpVault changes for you.
+        </p>
       </Section>
 
       <Section id="children" title="10. Children">

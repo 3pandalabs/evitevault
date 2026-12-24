@@ -989,6 +989,47 @@ the site). Off by default, one switch for the site (localStorage
 - **Videos can't draw Hindi** (`stripUnsupportedGlyphs`): video text is
   prefilled with `romaniseText()` and the forms say so.
 
+## Referrals and nudges (2026-12-23, migration 0034, `api/src/lib/referrals`)
+
+Ambassadors (event helpers in India) are paid by 3PandaLabs for each
+QUALIFIED user who signed up with their code. **The user never gets any
+reward** (Google Play bans incentivised installs; RsvpVault stays free).
+Codes are made in the admin site; the counter Worker
+(`https://counts.3pandalabs.com`, `REF_COUNTER_URL`) answers `/ref/check`
+and counts `/ref/click`.
+
+- **Capture (web `lib/referral.ts`, tested):** `?ref=CODE` on any page
+  (uppercased, `/^[A-Z0-9]{3,16}$/`) is kept in a first-party cookie
+  (`rv_ref`) + localStorage (`rv-ref`) for 30 days; the FIRST code wins.
+  One anonymous `/ref/click` beacon per visit. The TWA shares Chrome's
+  storage, and `?ref=` on its start URL works the same way. Play links go
+  through `components/PlayStoreLink.tsx` (`&referrer=ref%3DCODE`).
+- **Sign-up:** `ref` + a random `deviceId` (localStorage `rv-device`) go with
+  `POST /auth/register`. The check fails open (timeout 1.5 s = tag anyway; only
+  `{active:false}` drops it). `users.ref_code` / `ref_tagged_at` are set
+  ONLY there, never later.
+- **Qualified** (`isQualified`, the same SQL in `lib/referrals/metrics.ts`) =
+  code + `activated_at` within 7 days (first event created, or first RSVP to
+  someone else's invite) + `ref_returned_at` (first authenticated request on
+  day 23-37) + not `ref_flag`. `last_seen_at` is written at most once a UTC
+  day from an `onResponse` hook (in-memory skip + conditional UPDATE).
+- **Flags** (`ref_flag` + `ref_flag_reason`): `same_device` (an earlier
+  account has the same device hash; accounts have no phone numbers),
+  `ip_burst` (more than 3 referred sign-ups for one code from one salted
+  /24 or /48 hash in 24 h: the extras), `no_real_guests` (activated by an
+  event and, by day 37, no reply on their events from anyone but themselves
+  by user, email or device; `guest_responders` + `jobs/referralFlags.ts`).
+  Thresholds are constants in `policy.ts`.
+- **Nudge** (in-app only; no email, which would need CAN-SPAM unsubscribe +
+  a postal address, and no push, which the app doesn't have):
+  `dashboard/nudge-banner.tsx` asks `GET /me/nudge` (14+ days old, no event
+  in 30 days, not dismissed in 30), Hindi copy with the Hindi switch
+  (`lib/nudge.ts`). `nudged_at`, `nudge_converted_at` (event within 14 days).
+- `/metrics` adds top-level `referrals` and `nudges` (aggregate, real
+  customers only) next to the shared envelope.
+- Phase 2 (not built): native Play Install Referrer in the Android wrapper
+  (needs a Play release).
+
 ## Not used here
 
 No Temporal, no native mobile app (`android/` is only a TWA shell), no Supabase. The hourly job above is deliberately

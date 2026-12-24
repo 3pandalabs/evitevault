@@ -9,6 +9,7 @@ import { listEvents, listGreetings, type EventSummary, type GreetingSummary } fr
 import { useMe } from "./me-context";
 import { CardsRow } from "./cards-options";
 import { CollapsibleSection } from "./collapsible-section";
+import { NudgeBanner } from "./nudge-banner";
 import { EventCard } from "./events/events-section";
 import { PageSpinner, Panel } from "./ui";
 import { eventPhase } from "./events/event-status";
@@ -74,6 +75,8 @@ export default function DashboardPage() {
         now={now}
         nothingYet={nothingYet}
       />
+      {/* Re-engagement nudge (in-app only); the API decides when. */}
+      <NudgeBanner />
       <NeedsAttention events={events} now={now} />
       <InvitationsSection
         events={events}
