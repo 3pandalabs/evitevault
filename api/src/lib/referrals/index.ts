@@ -54,7 +54,7 @@ export function hashNetwork(ip: string): string | null {
  */
 export async function checkRefCode(code: string, fetchImpl: typeof fetch = fetch): Promise<{ active: boolean } | "error"> {
   try {
-    const url = `${env.REF_COUNTER_URL}/ref/check?app=rsvpvault&code=${encodeURIComponent(code)}`;
+    const url = `${env.REF_COUNTER_URL}/ref/check?app=evitevault&code=${encodeURIComponent(code)}`;
     const res = await fetchImpl(url, { signal: AbortSignal.timeout(REF_CHECK_TIMEOUT_MS) });
     if (!res.ok) return "error";
     const body = (await res.json()) as { active?: unknown };

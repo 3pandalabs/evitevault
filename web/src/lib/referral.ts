@@ -127,7 +127,7 @@ function countClick(code: string): void {
   }
   try {
     // text/plain beacon: no preflight, fire-and-forget.
-    const body = JSON.stringify({ app: "rsvpvault", code });
+    const body = JSON.stringify({ app: "evitevault", code });
     if (!navigator.sendBeacon?.(CLICK_URL, body)) {
       void fetch(CLICK_URL, { method: "POST", body, mode: "no-cors", keepalive: true }).catch(() => {});
     }
