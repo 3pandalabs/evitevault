@@ -69,6 +69,29 @@ export const users = pgTable(
     // every paid access check answers "off" for an IN event owner.
     market: text("market").notNull().default("US"),
 
+    // --- Referrals + nudges (migration 0034, lib/referrals) ---
+    // Ambassador code the sign-up came with: set once at POST /auth/register,
+    // never changed or set later. Users never get a reward for it.
+    refCode: text("ref_code"),
+    refTaggedAt: timestamp("ref_tagged_at", { withTimezone: true }),
+    // Fraud flag (same_device | ip_burst | no_real_guests); flagged = never qualified.
+    refFlag: boolean("ref_flag").notNull().default(false),
+    refFlagReason: text("ref_flag_reason"),
+    // Salted hashes only (lib/referrals hashDevice / hashNetwork).
+    deviceHash: text("device_hash"),
+    signupNetHash: text("signup_net_hash"),
+    // First event created or first RSVP to someone else's invite; set once.
+    activatedAt: timestamp("activated_at", { withTimezone: true }),
+    activatedVia: text("activated_via"),
+    // Last authenticated request (at most one write per UTC day), and the
+    // first one on day 23..37 after a referred sign-up.
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+    refReturnedAt: timestamp("ref_returned_at", { withTimezone: true }),
+    // In-app "make a new invite" nudge.
+    nudgedAt: timestamp("nudged_at", { withTimezone: true }),
+    nudgeDismissedAt: timestamp("nudge_dismissed_at", { withTimezone: true }),
+    nudgeConvertedAt: timestamp("nudge_converted_at", { withTimezone: true }),
+
     // --- Cash gifts (migration 0012, lib/gifts) ---
     // The host's Stripe Express connected account, one per Stripe mode: live
     // for real hosts, test for an admin in test mode / a test host (test-mode
@@ -1214,4 +1237,24 @@ export const printDrafts = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("uq_print_drafts_host_target").on(t.hostId, t.target)],
+);
+
+// Who answered an RSVP (migration 0034, lib/referrals "no_real_guests"): the
+// salted device-id hash the guest page sent and the signed-in account, if the
+// browser had one. A side table so the host guest routes, which return whole
+// guest rows, can never show it. Read only by the referral flag sweep.
+export const guestResponders = pgTable(
+  "guest_responders",
+  {
+    guestId: uuid("guest_id")
+      .primaryKey()
+      .references(() => guests.id, { onDelete: "cascade" }),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    deviceHash: text("device_hash"),
+    responderUserId: uuid("responder_user_id").references(() => users.id, { onDelete: "set null" }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("idx_guest_responders_event").on(t.eventId)],
 );

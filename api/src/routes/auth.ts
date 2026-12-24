@@ -24,6 +24,7 @@ import { paidUpgradesOn } from "../lib/upgrades/access.js";
 import { clientIp } from "../lib/analytics.js";
 import { verifyTurnstile } from "../lib/turnstile.js";
 import { signupAttribution } from "../lib/attribution.js";
+import { flagSignup, signupReferral } from "../lib/referrals/index.js";
 
 const credentials = z.object({
   email: z.string().email().max(320),
@@ -73,6 +74,11 @@ export async function authRoutes(app: FastifyInstance) {
           utm_source: z.string().max(200).optional(),
           utm_medium: z.string().max(200).optional(),
           utm_campaign: z.string().max(200).optional(),
+          // Ambassador referral code from a ?ref= link (lib/referrals) and the
+          // browser's random device id (stored only as a salted hash). Bad
+          // values are dropped, never an error. The user gets no reward.
+          ref: z.string().max(64).optional(),
+          deviceId: z.string().max(128).optional(),
         }),
       },
     },
@@ -88,6 +94,9 @@ export async function authRoutes(app: FastifyInstance) {
       }
 
       const normalised = email.toLowerCase();
+      // Code checked with the counter (fails open), hashes made. Set only
+      // here, at sign-up: the tag is never added or changed later.
+      const referral = await signupReferral(req.body as Record<string, unknown>, clientIp(req));
 
       const [user] = await db
         .insert(users)
@@ -99,6 +108,7 @@ export async function authRoutes(app: FastifyInstance) {
           // The sign-up country (Cloudflare's CF-IPCountry): only IN maps to
           // IN today, everything else is US. The host can change it later.
           market: marketFromCountry(req.headers["cf-ipcountry"]),
+          ...referral,
         })
         .onConflictDoNothing({ target: users.email })
         .returning({ id: users.id, role: users.role });
@@ -110,6 +120,10 @@ export async function authRoutes(app: FastifyInstance) {
       if (!user) {
         return reply.code(409).send({ error: "registration_failed" });
       }
+
+      // Fraud flags (same device, IP burst) for a referred sign-up. A failure
+      // only logs: the account is made either way.
+      await flagSignup(user.id, referral).catch((err) => req.log.warn({ err: String(err) }, "referral flag check failed"));
 
       // Only a row this insert actually created reaches here, so an existing
       // email never alerts. Fire-and-forget: not awaited, cannot fail the sign-up.

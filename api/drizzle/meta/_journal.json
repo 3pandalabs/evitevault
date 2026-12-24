@@ -239,6 +239,13 @@
       "when": 1796697403496,
       "tag": "0033_guest_invite_queued",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796783803496,
+      "tag": "0034_referrals",
+      "breakpoints": true
     }
   ]
 }

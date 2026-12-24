@@ -42,6 +42,7 @@ import { buildRsvpConfirmationEmail } from "../lib/emails/rsvpConfirmation.js";
 import { mailerConfigured, sendMail } from "../lib/mailer.js";
 import { resolveTheme } from "../lib/theme.js";
 import { env } from "../env.js";
+import { recordRsvp } from "../lib/referrals/index.js";
 import {
   animatedBgSeed,
   eventIdForKey,
@@ -164,6 +165,26 @@ async function publicGifts(event: Event) {
 // A guest has no account, so gift checkouts are limited per IP: a burst of
 // sessions against a card is how card testing looks.
 const giftPerIp = rateLimiter(10, 60 * 60_000);
+
+// Who answered (lib/referrals): the device hash for the "no_real_guests"
+// check, and activation for the responder's own account (a signed-in browser,
+// or an account with the reply's email), never for a reply to their own event.
+// Fire-and-forget: the guest's answer is already saved.
+function noteResponder(
+  req: FastifyRequest,
+  event: { id: string; hostId: string },
+  guest: { id: string; email: string | null },
+  deviceId: string | undefined,
+) {
+  recordRsvp({
+    guestId: guest.id,
+    eventId: event.id,
+    hostId: event.hostId,
+    signedInUserId: req.userId,
+    email: guest.email,
+    deviceId,
+  }).catch((err) => req.log.warn({ err: String(err) }, "rsvp responder not recorded"));
+}
 
 async function toPublicEvent(row: EventWithTemplate, guest: Guest | null) {
   const { event } = row;
@@ -431,6 +452,9 @@ export async function publicEventRoutes(app: FastifyInstance) {
           ...addressFieldsSchema,
           // Turnstile token — required only on the open-public path, checked below.
           "cf-turnstile-response": z.string().max(2048).optional(),
+          // The browser's random device id (lib/referrals), stored only as a
+          // salted hash so the host's own test replies don't count as guests.
+          deviceId: z.string().max(128).optional(),
         }),
       },
     },
@@ -448,6 +472,7 @@ export async function publicEventRoutes(app: FastifyInstance) {
         dietaryNotes?: string | null;
         message?: string | null;
         "cf-turnstile-response"?: string;
+        deviceId?: string;
       } & AddressBody;
 
       const row = await loadPublishedEvent(slug);
@@ -594,6 +619,7 @@ export async function publicEventRoutes(app: FastifyInstance) {
 
         await db.insert(rsvpLog).values(rsvpLogValues(updated.id, event.id, guest.rsvpStatus, updated));
         sendRsvpConfirmation(req, event, updated, guest.rsvpStatus);
+        noteResponder(req, event, updated, body.deviceId);
         return {
           ok: true,
           status: updated.rsvpStatus,
@@ -660,6 +686,7 @@ export async function publicEventRoutes(app: FastifyInstance) {
 
       await db.insert(rsvpLog).values(rsvpLogValues(created.id, event.id, null, created));
       sendRsvpConfirmation(req, event, created, null);
+      noteResponder(req, event, created, body.deviceId);
 
       // The new guest gets their own token back so they can return and amend
       // their answer — it is the only way an open-RSVP responder can edit.

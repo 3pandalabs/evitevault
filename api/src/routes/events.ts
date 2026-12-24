@@ -10,6 +10,7 @@ import { cardSourceHash as hashCardSource } from "../lib/cardSource.js";
 import { toCsv } from "../lib/csv.js";
 import { loadOwnedEvent } from "../lib/ownership.js";
 import { loadManagedEvent } from "../lib/eventAccess.js";
+import { afterEventCreated } from "../lib/referrals/index.js";
 import { chipInSchema, playlistUrlSchema, registryLinksSchema } from "../lib/features/links.js";
 import { answerColumns, parseQuestions } from "../lib/features/questions.js";
 import { themeOverridesSchema } from "../lib/theme.js";
@@ -190,6 +191,11 @@ export async function eventRoutes(app: FastifyInstance) {
       .insert(events)
       .values({ ...body, coverImageKey: null, hostId: req.userId! })
       .returning();
+
+    // Activation (set once) and nudge conversion (lib/referrals). Never fails the create.
+    await afterEventCreated(req.userId!, created.createdAt).catch((err) =>
+      req.log.warn({ err: String(err) }, "activation update failed"),
+    );
 
     return reply.code(201).send(created);
   });

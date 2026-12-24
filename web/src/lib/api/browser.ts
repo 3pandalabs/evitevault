@@ -4,6 +4,8 @@
 // orange-to-orange restriction that forces server-side code onto
 // INTERNAL_API_URL does not apply here — a real browser is not a same-account
 // Worker.
+import { deviceId } from "../referral";
+
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
 
 export class ApiError extends Error {
@@ -74,9 +76,21 @@ export type RsvpResult = {
 };
 
 export function submitRsvp(slug: string, input: RsvpInput) {
+  // The random device id (lib/referral.ts, a salted hash on the server) and
+  // the browser's sign-in, if any, tell the API who answered: a host's own
+  // test reply isn't a real guest, and a signed-in guest's reply counts as
+  // their account's first activity. Guests still need no account.
+  const dev = deviceId();
+  let access: string | null = null;
+  try {
+    access = window.localStorage.getItem("ev_access_token"); // host.ts ACCESS_KEY
+  } catch {
+    /* storage blocked: answer without it */
+  }
   return request<RsvpResult>(`/public/events/${encodeURIComponent(slug)}/rsvp`, {
     method: "POST",
-    body: JSON.stringify(input),
+    body: JSON.stringify({ ...input, ...(dev ? { deviceId: dev } : {}) }),
+    ...(access ? { headers: { authorization: `Bearer ${access}` } } : {}),
   });
 }
 

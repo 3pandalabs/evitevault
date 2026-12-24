@@ -16,6 +16,7 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { WordmarkName, WordmarkTag } from "@/components/Wordmark";
 import { geistSans } from "@/lib/fonts";
 import { storedUtm } from "@/lib/attribution";
+import { signupRefFields } from "@/lib/referral";
 import { finishPath, peekPendingTry } from "@/lib/tryDraft";
 
 // useSearchParams needs a Suspense boundary on a prerendered page.
@@ -68,6 +69,8 @@ function Login() {
                 password,
                 displayName,
                 ...storedUtm(),
+                // Referral code (first ?ref= seen, 30 days) + random device id; no reward to the user.
+                ...signupRefFields(),
                 ...(turnstileToken ? { "cf-turnstile-response": turnstileToken } : {}),
               },
         ),

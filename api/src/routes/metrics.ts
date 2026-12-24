@@ -5,6 +5,7 @@ import { db } from "../db/index.js";
 import { env } from "../env.js";
 import { BILLABLE_PRINT_STATUSES } from "../lib/print/report.js";
 import { cpuPercentOfOneCore, requestsLastHour } from "../metrics/collector.js";
+import { referralMetrics } from "../lib/referrals/metrics.js";
 
 // Ops-only endpoint, scraped by the admin page (admin.3pandalabs.com). The
 // admin Worker calls this server-side and holds the token as a Worker secret,
@@ -150,6 +151,11 @@ export async function metricsRoutes(app: FastifyInstance) {
         (select count(*) from pg_stat_activity where datname = current_database())::int as connections
     `);
 
+    // Ambassador referrals per code + in-app nudges (lib/referrals/metrics.ts):
+    // aggregate counts only, no user-level data. Extra top-level keys next to
+    // the shared envelope; the generic admin renderer ignores keys it doesn't know.
+    const { referrals, nudges } = await referralMetrics();
+
     const c = counts.rows[0];
     const d = database.rows[0];
     const mem = process.memoryUsage();
@@ -206,6 +212,8 @@ export async function metricsRoutes(app: FastifyInstance) {
         sizePretty: d.size_pretty,
         connections: d.connections,
       },
+      referrals,
+      nudges,
     };
   });
 }
