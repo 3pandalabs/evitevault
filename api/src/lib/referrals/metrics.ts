@@ -12,7 +12,7 @@ import {
   REF_RETURN_FROM_DAY,
   REF_RETURN_TO_DAY,
 } from "./policy.js";
-import { referralActionCounts } from "./policy.js";
+import { referralActionCounts, type ReferralActions } from "./policy.js";
 import { shapeNudgeCounts, shapeReferralRows, type NudgeCounts, type ReferralRow } from "./shape.js";
 
 const days = (n: number) => sql.raw(`interval '${Math.trunc(n)} days'`);
@@ -42,6 +42,10 @@ export async function referralMetrics(): Promise<{ referrals: ReferralRow[]; nud
   // referralActionCounts folds them into per-code counts). Flagged users are
   // dropped here and again in referralActionCounts. A reply is the host's own
   // (and does not count) by the same rule as sweepNoRealGuests / isRealGuestReply.
+  // Never let the newer per-action query take /metrics down: on any error the
+  // response simply has no `actions` (RefVault reads that as "not available").
+  let actions: Map<string, ReferralActions> | null = null;
+  try {
   const facts = await db.execute(sql`
     select u.ref_code as code, u.ref_flag as flagged,
       (select count(*) from events e where e.host_id = u.id)::int as events,
@@ -61,7 +65,7 @@ export async function referralMetrics(): Promise<{ referrals: ReferralRow[]; nud
     from users u
     where u.ref_code is not null and not u.ref_flag and ${REAL}
   `);
-  const actions = referralActionCounts(
+  actions = referralActionCounts(
     (facts.rows as Array<Record<string, unknown>>).map((r) => ({
       code: String(r.code),
       flagged: r.flagged === true,
@@ -70,6 +74,10 @@ export async function referralMetrics(): Promise<{ referrals: ReferralRow[]; nud
       topEventRsvps: Number(r.top_event_rsvps) || 0,
     })),
   );
+  } catch (e) {
+    console.warn("referral action counts failed", e instanceof Error ? e.message : String(e));
+    actions = null;
+  }
 
   const nudges = await db.execute(sql`
     select

@@ -87,3 +87,10 @@ describe("/metrics referral actions (distinct referred users per action)", () =>
     );
   });
 });
+
+it("shapeReferralRows: a failed action query (null) leaves `actions` out, never zeros", () => {
+  const rows = shapeReferralRows([{ code: "AB12", signups: 2, activated: 1, qualified: 1, flagged: 0 }], null);
+  assert.equal(rows.length, 1);
+  assert.equal("actions" in rows[0], false);
+  assert.equal(rows[0].qualified, 1);
+});
