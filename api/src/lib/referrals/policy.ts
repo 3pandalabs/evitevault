@@ -43,6 +43,10 @@ export const NUDGE_NO_EVENT_DAYS = 30;
 export const NUDGE_CONVERT_DAYS = 14;
 /** A dismissed banner (or a new nudge cycle) stays quiet this long. */
 export const NUDGE_REPEAT_DAYS = 30;
+/** Action "invites_sent": a referred user's guests reached by a sent invitation, in total. */
+export const REF_ACTION_INVITES_MIN = 5;
+/** Action "got_5_rsvps": RSVP replies (not by the host) on one single event. */
+export const REF_ACTION_RSVPS_MIN = 5;
 
 export const REF_FLAG_REASONS = ["same_device", "ip_burst", "no_real_guests"] as const;
 export type RefFlagReason = (typeof REF_FLAG_REASONS)[number];
@@ -247,4 +251,38 @@ export function nudgeConverts(
   if (u.nudgeConvertedAt && u.nudgeConvertedAt.getTime() >= u.nudgedAt.getTime()) return false;
   const ms = eventCreatedAt.getTime() - u.nudgedAt.getTime();
   return ms >= 0 && ms <= NUDGE_CONVERT_DAYS * DAY_MS;
+}
+
+// --- per-action counts for /metrics -------------------------------------------------
+
+export type ReferralActions = { event_created: number; invites_sent: number; got_5_rsvps: number };
+
+/** One referred user's facts, as ./metrics.ts reads them (no id: only the code). */
+export type ReferredUserFacts = {
+  code: string;
+  flagged: boolean;
+  /** Events this user hosts (any status, as for activation). */
+  events: number;
+  /** Their guests, across all their events, whose invitation was delivered (guests.invited_at). */
+  invitesSent: number;
+  /** The most RSVP replies on any one of their events, replies by the host excluded. */
+  topEventRsvps: number;
+};
+
+/**
+ * Per code: how many DISTINCT referred users did each action at least once.
+ * Flagged users never count. Each fact row is one user, so a user is counted
+ * at most once per action however many events or guests they have.
+ */
+export function referralActionCounts(facts: ReferredUserFacts[]): Map<string, ReferralActions> {
+  const out = new Map<string, ReferralActions>();
+  for (const f of facts) {
+    if (f.flagged) continue;
+    const a = out.get(f.code) ?? { event_created: 0, invites_sent: 0, got_5_rsvps: 0 };
+    if (f.events >= 1) a.event_created += 1;
+    if (f.invitesSent >= REF_ACTION_INVITES_MIN) a.invites_sent += 1;
+    if (f.topEventRsvps >= REF_ACTION_RSVPS_MIN) a.got_5_rsvps += 1;
+    out.set(f.code, a);
+  }
+  return out;
 }
