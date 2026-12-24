@@ -12,6 +12,7 @@ import {
   REF_RETURN_FROM_DAY,
   REF_RETURN_TO_DAY,
 } from "./policy.js";
+import { referralActionCounts } from "./policy.js";
 import { shapeNudgeCounts, shapeReferralRows, type NudgeCounts, type ReferralRow } from "./shape.js";
 
 const days = (n: number) => sql.raw(`interval '${Math.trunc(n)} days'`);
@@ -37,6 +38,39 @@ export async function referralMetrics(): Promise<{ referrals: ReferralRow[]; nud
     group by u.ref_code
   `);
 
+  // Per-action facts, one row per referred user (no id leaves this function:
+  // referralActionCounts folds them into per-code counts). Flagged users are
+  // dropped here and again in referralActionCounts. A reply is the host's own
+  // (and does not count) by the same rule as sweepNoRealGuests / isRealGuestReply.
+  const facts = await db.execute(sql`
+    select u.ref_code as code, u.ref_flag as flagged,
+      (select count(*) from events e where e.host_id = u.id)::int as events,
+      (select count(*) from guests g join events e on e.id = g.event_id
+        where e.host_id = u.id and g.invited_at is not null)::int as invites_sent,
+      coalesce((select max(per_event.n) from (
+        select count(*) as n from guests g
+          join events e on e.id = g.event_id
+          left join guest_responders r on r.guest_id = g.id
+        where e.host_id = u.id
+          and g.responded_at is not null
+          and (r.responder_user_id is null or r.responder_user_id <> u.id)
+          and (g.email is null or lower(trim(g.email)) <> lower(u.email))
+          and (r.device_hash is null or u.device_hash is null or r.device_hash <> u.device_hash)
+        group by g.event_id
+      ) per_event), 0)::int as top_event_rsvps
+    from users u
+    where u.ref_code is not null and not u.ref_flag and ${REAL}
+  `);
+  const actions = referralActionCounts(
+    (facts.rows as Array<Record<string, unknown>>).map((r) => ({
+      code: String(r.code),
+      flagged: r.flagged === true,
+      events: Number(r.events) || 0,
+      invitesSent: Number(r.invites_sent) || 0,
+      topEventRsvps: Number(r.top_event_rsvps) || 0,
+    })),
+  );
+
   const nudges = await db.execute(sql`
     select
       count(*) filter (where u.created_at <= now() - ${days(NUDGE_MIN_ACCOUNT_DAYS)}
@@ -48,7 +82,7 @@ export async function referralMetrics(): Promise<{ referrals: ReferralRow[]; nud
   `);
 
   return {
-    referrals: shapeReferralRows(refs.rows as Array<Record<string, unknown>>),
+    referrals: shapeReferralRows(refs.rows as Array<Record<string, unknown>>, actions),
     nudges: shapeNudgeCounts(nudges.rows[0] as Record<string, unknown> | undefined),
   };
 }
