@@ -4,6 +4,7 @@ import { Undo2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useState } from "react";
 import { useHindiTyping } from "@/lib/hindi/load";
+import { wordingsForOccasion } from "@/lib/hindi/occasions";
 import type { HindiWording } from "@/lib/hindi/wording";
 
 type Props = {
@@ -11,6 +12,10 @@ type Props = {
   /** What the boxes hold now, so "Undo" can put it back. */
   current: Partial<HindiWording>;
   onPick: (words: Partial<HindiWording>) => void;
+  /** The occasion chosen on the page, as a template category key
+   *  (lib/templateCategories.ts). Only its words are offered, and the list
+   *  hides when it has none; null/undefined offers every wording. */
+  occasion?: string | null;
 };
 
 // The wording list is only fetched while Hindi typing is on.
@@ -24,8 +29,11 @@ export function HindiWordings(props: Props) {
   return useHindiTyping() ? <List {...props} /> : null;
 }
 
-function WordingList({ kind, current, onPick, words }: Props & { words: HindiWording[] }) {
+function WordingList({ kind, current, onPick, occasion, words: all }: Props & { words: HindiWording[] }) {
   const [before, setBefore] = useState<Partial<HindiWording> | null>(null);
+  const words = wordingsForOccasion(all, occasion);
+  // Nothing fits this occasion: no list (Undo stays reachable while it matters).
+  if (words.length === 0 && !before) return null;
   return (
     <fieldset className="min-w-0">
       <legend className="text-xs font-medium text-zinc-700">

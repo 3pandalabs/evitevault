@@ -15,7 +15,7 @@ import {
 } from "@/lib/tryDraft";
 import { GreetingForm, greetingFormValues } from "../../dashboard/greetings/greeting-form";
 import { PageHeader } from "../../dashboard/ui";
-import { SignedOutOnly, TryHeader, useSignUpGate } from "../try-shell";
+import { SavedDraftNotice, SignedOutOnly, TryHeader, useSignUpGate } from "../try-shell";
 
 // useSearchParams needs a Suspense boundary on a prerendered page.
 export default function TryGreetingPage() {
@@ -39,6 +39,7 @@ function TryGreeting() {
           title={holiday ? "Make a holiday card" : "Make a greeting card"}
           description="Design it here, no account needed. Sign up free to download, share or email it: your design comes with you."
         />
+        <SavedDraftNotice key={`notice-${kind}`} kind={kind} className="mb-4" />
         <GreetingEditor key={kind} kind={kind} />
       </main>
     </SignedOutOnly>
@@ -56,8 +57,12 @@ function GreetingEditor({ kind }: { kind: TryKind }) {
   // The latest request body and photo flag, written together as the draft.
   const lastInput = useRef<GreetingInput | null>(draft?.input ?? null);
   const hasPhoto = useRef(Boolean(draft?.hasPhoto));
+  // The form reports its body on mount and when designs load; only keep a
+  // draft once the visitor has done something (or one was restored), so an
+  // untouched visit leaves nothing to "continue" next time.
+  const touched = useRef(Boolean(draft));
   const save = useCallback(() => {
-    if (lastInput.current) {
+    if (lastInput.current && touched.current) {
       writeDraft(kind, { v: 1, input: lastInput.current, hasPhoto: hasPhoto.current, savedAt: Date.now() });
     }
   }, [kind]);
@@ -107,8 +112,11 @@ function GreetingEditor({ kind }: { kind: TryKind }) {
     );
   }
 
+  const touch = () => {
+    touched.current = true;
+  };
   return (
-    <>
+    <div onClickCapture={touch} onChangeCapture={touch} onKeyDownCapture={touch}>
       <GreetingForm
         initial={draft ? greetingFormValues(draft.input) : undefined}
         initialPhotoUrl={photoUrl}
@@ -126,6 +134,6 @@ function GreetingEditor({ kind }: { kind: TryKind }) {
         }}
       />
       {gate.modal}
-    </>
+    </div>
   );
 }

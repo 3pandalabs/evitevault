@@ -23,8 +23,9 @@ export type TryKind = "greeting" | "holiday" | "quick" | "invite";
 
 const KINDS: readonly TryKind[] = ["greeting", "holiday", "quick", "invite"];
 
-/** A draft older than this is dropped rather than replayed. */
-export const DRAFT_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+/** A draft older than this is dropped rather than replayed, and deleted
+ *  the next time it is read (readDraftRaw). */
+export const DRAFT_KEEP_MS = 14 * 24 * 60 * 60 * 1000;
 
 export const PENDING_KEY = "ev_pending_try";
 const draftKey = (kind: TryKind) => `rv-try-draft:${kind}`;
@@ -57,6 +58,9 @@ export type QuickDraft = {
 export type InviteDraft = {
   v: 1;
   event: EventInput;
+  /** The occasion chip (template category) picked on Details. Drafts saved
+   *  before 2026-12-23 have none: the design's own category is used then. */
+  occasion?: string;
   /** null until the host has opened the card designer. */
   design: { themeOverrides: ThemeOverrides; description: string | null } | null;
   /** Which screen to reopen on (and, after sign-up, to land back on): the
@@ -110,6 +114,15 @@ function parseJson(raw: string | null): Record<string, unknown> | null {
   } catch {
     return null;
   }
+}
+
+/** True when a stored draft's savedAt is past the keep window (or in the
+ *  future, a clock that jumped): it is deleted instead of restored. Junk
+ *  without a savedAt is left to the parsers, which refuse it. */
+export function isExpiredDraft(raw: string | null, now = Date.now()): boolean {
+  const v = parseJson(raw);
+  if (!v || typeof v.savedAt !== "number") return false;
+  return now - v.savedAt >= DRAFT_KEEP_MS || v.savedAt > now + 60_000;
 }
 
 function fresh(v: Record<string, unknown>, now: number): boolean {
@@ -167,11 +180,41 @@ export function parseInviteDraft(raw: string | null, now = Date.now()): InviteDr
     v: 1,
     event: event as unknown as EventInput,
     design,
+    ...(typeof v.occasion === "string" && /^[a-z0-9_-]{1,40}$/.test(v.occasion) ? { occasion: v.occasion } : {}),
     step: v.step === "design" || v.step === "guests" || v.step === "send" ? v.step : "details",
     ...(typeof v.guests === "string" && v.guests.trim() ? { guests: v.guests.slice(0, 50_000) } : {}),
     hasPhoto: v.hasPhoto === true,
     ...(parseDraftOwnCard(v.ownCard) ? { ownCard: parseDraftOwnCard(v.ownCard) } : {}),
     savedAt: v.savedAt as number,
+  };
+}
+
+export type InviteDraftPatch = Partial<Omit<InviteDraft, "v" | "savedAt" | "ownCard">> & {
+  ownCard?: InviteDraft["ownCard"] | null;
+};
+
+/**
+ * The stored invitation draft with a patch merged in (the /new steps save
+ * through this). Needs an event (Details has been filled in) unless the patch
+ * carries one. The occasion is kept across steps that don't send it.
+ */
+export function mergeInviteDraft(current: InviteDraft | null, patch: InviteDraftPatch, now = Date.now()): InviteDraft | null {
+  const event = patch.event ?? current?.event;
+  if (!event) return null;
+  const occasion = patch.occasion ?? current?.occasion;
+  const guests = patch.guests ?? current?.guests;
+  // null removes it.
+  const ownCard = patch.ownCard !== undefined ? patch.ownCard : current?.ownCard;
+  return {
+    v: 1,
+    event,
+    ...(occasion ? { occasion } : {}),
+    design: patch.design !== undefined ? patch.design : (current?.design ?? null),
+    step: patch.step ?? current?.step ?? "details",
+    hasPhoto: patch.hasPhoto ?? current?.hasPhoto ?? false,
+    ...(guests ? { guests } : {}),
+    ...(ownCard ? { ownCard } : {}),
+    savedAt: now,
   };
 }
 
@@ -188,16 +231,25 @@ export function tryPath(kind: TryKind): string {
 
 // --- localStorage --------------------------------------------------------
 
-export function readDraftRaw(kind: TryKind): string | null {
+/** The stored draft, or null. An expired one is deleted here (with its
+ *  photo), so an old test draft never comes back on a later visit. */
+export function readDraftRaw(kind: TryKind, now = Date.now()): string | null {
+  let raw: string | null;
   try {
-    return window.localStorage.getItem(draftKey(kind));
+    raw = window.localStorage.getItem(draftKey(kind));
   } catch {
     return null;
   }
+  if (raw && isExpiredDraft(raw, now)) {
+    clearDraft(kind);
+    return null;
+  }
+  return raw;
 }
 
 /** False when storage is blocked or full; the editor keeps working either way. */
 export function writeDraft(kind: TryKind, draft: GreetingDraft | QuickDraft | InviteDraft): boolean {
+  markDraftSeen(kind);
   try {
     window.localStorage.setItem(draftKey(kind), JSON.stringify(draft));
     return true;
@@ -214,6 +266,56 @@ export function clearDraft(kind: TryKind): void {
   }
   void deleteDraftPhoto(kind);
   if (kind === "invite") void deleteDraftOwnCard();
+}
+
+// --- "Continuing your saved draft" (sessionStorage) ------------------------
+//
+// A draft found when a try page opens in a tab that hasn't touched it yet was
+// left by an EARLIER visit: the page says so ("Continuing your saved draft
+// from <date>", Start over). Once this tab has seen or written the draft, the
+// later /new steps open it without the notice: that is the same visit.
+
+const seenKey = (kind: TryKind) => `rv-try-seen:${kind}`;
+
+/** True when this tab has already opened or written the kind's draft. */
+export function draftSeenThisVisit(kind: TryKind): boolean {
+  try {
+    return window.sessionStorage.getItem(seenKey(kind)) === "1";
+  } catch {
+    return true; // no sessionStorage: no notice rather than one on every step
+  }
+}
+
+export function markDraftSeen(kind: TryKind): void {
+  try {
+    window.sessionStorage.setItem(seenKey(kind), "1");
+  } catch {
+    // nothing to remember
+  }
+}
+
+/** savedAt of a draft left by an earlier visit (show the notice), else null.
+ *  Read once when the page opens, BEFORE anything writes the draft. */
+export function restoredDraftSavedAt(kind: TryKind, now = Date.now()): number | null {
+  if (draftSeenThisVisit(kind)) return null;
+  const v = parseJson(readDraftRaw(kind, now));
+  return v && fresh(v, now) ? (v.savedAt as number) : null;
+}
+
+/**
+ * "Start over": delete the kind's draft (and its photo / own card) and wait
+ * for IndexedDB, so a reload that follows finds nothing. The Hindi switch is
+ * the visitor's own setting and is left alone; the form comes back on its
+ * defaults (English words, the first occasion).
+ */
+export async function startOverDraft(kind: TryKind): Promise<void> {
+  try {
+    window.localStorage.removeItem(draftKey(kind));
+  } catch {
+    // nothing to clear
+  }
+  markDraftSeen(kind);
+  await Promise.all([deleteDraftPhoto(kind), kind === "invite" ? deleteDraftOwnCard() : Promise.resolve()]);
 }
 
 // --- pending replay (sessionStorage) ---------------------------------------

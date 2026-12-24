@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { CATEGORY_LABELS, sortCategories, sortCategoriesFor, sortVideoOccasionsFor } from "./templateCategories";
+import {
+  CATEGORY_LABELS,
+  OCCASION_PLACEHOLDERS,
+  occasionPlaceholders,
+  pickStartTemplate,
+  sortCategories,
+  sortCategoriesFor,
+  sortVideoOccasionsFor,
+} from "./templateCategories";
 
 const ALL = Object.keys(CATEGORY_LABELS);
 
@@ -44,5 +52,34 @@ describe("market video occasion order", () => {
   it("keeps an unknown occasion, before the US-only ones", () => {
     const ids = sortVideoOccasionsFor([...api, { id: "new-one", label: "x" }], "IN").map((o) => o.id);
     expect(ids.indexOf("new-one")).toBeLessThan(ids.indexOf("holiday"));
+  });
+});
+
+describe("Details step: starting design and example words", () => {
+  const T = [
+    { id: "b1", category: "birthday" },
+    { id: "w1", category: "wedding" },
+    { id: "w2", category: "wedding" },
+    { id: "f1", category: "festival" },
+  ];
+
+  it("starts on the first chip shown, not the API's first design", () => {
+    expect(pickStartTemplate(T, {})).toBe("w1");
+    expect(pickStartTemplate(T, {}, "IN")).toBe("w1");
+    expect(pickStartTemplate([{ id: "b1", category: "birthday" }, { id: "f1", category: "festival" }], {}, "IN")).toBe("f1");
+    expect(pickStartTemplate([], {})).toBeNull();
+  });
+
+  it("keeps a remembered design, else falls back to the remembered occasion", () => {
+    expect(pickStartTemplate(T, { templateId: "w2", occasion: "birthday" })).toBe("w2");
+    expect(pickStartTemplate(T, { templateId: "gone", occasion: "festival" })).toBe("f1");
+    expect(pickStartTemplate(T, { templateId: "gone" })).toBe("w1");
+  });
+
+  it("follows the occasion in the placeholders", () => {
+    expect(occasionPlaceholders("birthday").title).not.toMatch(/thanksgiving/i);
+    expect(occasionPlaceholders("thanksgiving").title).toMatch(/thanksgiving/i);
+    expect(occasionPlaceholders(null)).toEqual(occasionPlaceholders("general"));
+    for (const c of ALL) expect(OCCASION_PLACEHOLDERS[c], c).toBeDefined();
   });
 });

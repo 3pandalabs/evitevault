@@ -11,7 +11,7 @@ import { HindiField } from "@/components/hindi/HindiField";
 import { HindiSwitch } from "@/components/hindi/HindiSwitch";
 import { HindiWordings } from "@/components/hindi/HindiWordings";
 import { browserTimeZone, timeZones, utcToZonedWallTime, zonedWallTimeToUtc } from "@/lib/datetime";
-import { categoryLabel, sortCategoriesFor } from "@/lib/templateCategories";
+import { categoryLabel, occasionPlaceholders, pickStartTemplate, sortCategoriesFor } from "@/lib/templateCategories";
 import { useMarket } from "@/lib/visitorMarket";
 import { timeZoneAbbr } from "@/lib/tzAbbr";
 import { cn } from "@/lib/utils";
@@ -32,6 +32,9 @@ export type EventFormValues = {
   locationAddress: string;
   locationMapUrl: string;
   templateId: string | null;
+  /** The occasion chip (template category) to fall back on when
+   *  `templateId` is gone from the list: a signed-out draft remembers it. */
+  occasion?: string | null;
   allowPlusOnes: boolean;
   maxPlusOnes: number;
   collectDietary: boolean;
@@ -107,7 +110,9 @@ export function EventForm({
   submitLabel: string;
   cancelHref: string;
   failureMessage: string;
-  onSubmit: (input: EventInput) => Promise<void>;
+  /** `meta.occasion` = the chip selected at the top (steps layout), so a
+   *  signed-out draft can remember it. */
+  onSubmit: (input: EventInput, meta: { occasion: string | null }) => Promise<void>;
   /** The edit screen: where the card editor is, linked from a small note.
    *  The design (template, animated background, artwork, own card) lives
    *  only in the card editor; this form is details only. */
@@ -166,10 +171,18 @@ export function EventForm({
       .then((d) => {
         setTemplates(d.templates);
         // Only defaults when nothing is chosen yet, so editing an event keeps
-        // the design it was created with.
-        setTemplateId((current) => current ?? d.templates[0]?.id ?? null);
+        // the design it was created with. A restored draft whose design is
+        // gone falls back to its saved occasion; nothing chosen = the first
+        // chip on screen (lib/templateCategories pickStartTemplate).
+        setTemplateId((current) => {
+          if (current && (d.templates.some((t) => t.id === current) || !initial?.occasion)) return current;
+          return pickStartTemplate(d.templates, { occasion: initial?.occasion }, market);
+        });
       })
       .catch(() => setError("Couldn't load invitation templates."));
+    // Once per list: the initial values and market only matter for the
+    // first pick, and a later change must not move the host's chip.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadTemplates, steps]);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -209,13 +222,18 @@ export function EventForm({
         showGuestList,
         photoAlbumUrl: photoAlbumUrl.trim() || null,
         // No themeOverrides from either layout: the card editor owns them.
-      });
+      }, { occasion: steps ? (selectedTemplate?.category ?? null) : null });
     } catch {
       setError(failureMessage);
     } finally {
       setSubmitting(false);
     }
   }
+
+  // The occasion chosen at the top (steps layout only; the edit screen has
+  // no chips): the example words and the ready-made Hindi words follow it.
+  const occasion = steps ? (selectedTemplate?.category ?? null) : null;
+  const placeholders = occasionPlaceholders(occasion);
 
   // Field blocks, shared by both layouts so a field can't drift between them.
   const titleField = (
@@ -229,11 +247,12 @@ export function EventForm({
               maxLength={200}
               value={title}
               onValue={setTitle}
-              placeholder="Thanksgiving at ours"
+              placeholder={placeholders.title}
             />
           </div>
           <HindiWordings
             kind="invite"
+            occasion={occasion}
             current={{ title, message: description }}
             onPick={(w) => {
               setTitle(w.title ?? "");
@@ -269,7 +288,7 @@ export function EventForm({
               maxLength={5000}
               value={description}
               onValue={setDescription}
-              placeholder="Come for the turkey, stay for the pie…"
+              placeholder={placeholders.description}
             />
           </div>
     </>
@@ -488,7 +507,6 @@ export function EventForm({
   // step is where the design itself is chosen.
   function renderSteps() {
     const categories = sortCategoriesFor(templates.map((t) => t.category), market);
-    const occasion = selectedTemplate?.category ?? null;
     const [date, time] = [startsAt.slice(0, 10), startsAt.slice(11, 16)];
     return (
       <form onSubmit={handleSubmit} className="space-y-5">

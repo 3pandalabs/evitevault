@@ -847,6 +847,15 @@ Signed-out visitors design first, sign up to send. `/try` (chooser),
   `/dashboard/finish-draft?kind=`, which creates the greeting through the
   normal API, uploads the photo via presign, clears the draft and opens it.
   Quick greeting saves nothing: `/dashboard/quick` restores its draft once.
+- **Drafts are never restored silently (2026-12-23).** A draft left by an
+  EARLIER visit (none of this tab's sessionStorage `rv-try-seen:<kind>`)
+  shows `SavedDraftNotice` (try-shell): "Continuing your saved draft from
+  <date>" + Start over (`startOverDraft`: deletes draft + photo/own card,
+  reloads on defaults; the Hindi switch is the visitor's own setting and is
+  left alone). Drafts expire after `DRAFT_KEEP_MS` (14 days) and are deleted
+  when read. Greeting and Quick only write a draft once the visitor has
+  touched the form. The invite draft keeps the occasion chip (`occasion`,
+  optional: older drafts fall back to the design's category).
 - No money in the signed-out flow: no print box, no Venmo/Cash App links, no
   video. Invitation CTAs ("Create your invitation", "Try it free", the
   Invitation chip) point at `/new/details`; "Sign in" stays. `/try/invite`
@@ -969,7 +978,11 @@ the site). Off by default, one switch for the site (localStorage
 
 - **`<HindiField value onValue>`** replaces `Input`/`Textarea` (add `rows`) for
   words that go on a card; `<HindiSwitch/>` goes above the first one,
-  `<HindiWordings/>` offers ready-made words (`wording.ts`). Never use it for
+  `<HindiWordings occasion=…/>` offers ready-made words (`wording.ts`),
+  filtered to the page's occasion by ONE table, `occasions.ts`
+  `WORDING_OCCASIONS` (wording id → template categories; Party / Anything
+  else / unknown / none = all, Business and the US holidays = hidden; a new
+  wording needs a row, tested). Never use it for
   addresses, links, emails, guest names or anything drawn onto a video.
 - It works from the text before/after a change (`convertText.ts`, pure,
   tested), never key codes: Android reports 229. Nothing is changed while a

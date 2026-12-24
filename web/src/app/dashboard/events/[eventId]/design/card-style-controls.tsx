@@ -199,12 +199,15 @@ export function TextControls({
   description,
   onDescription,
   descriptionDirty,
+  occasion,
 }: {
   design: CardDesign;
   patch: Patch;
   description: string;
   onDescription: (v: string) => void;
   descriptionDirty: boolean;
+  /** The chosen design's category: the ready-made Hindi words follow it. */
+  occasion?: string | null;
 }) {
   const hasMessage = Boolean(description.trim());
   return (
@@ -212,6 +215,7 @@ export function TextControls({
       <HindiSwitch />
       <HindiWordings
         kind="invite"
+        occasion={occasion}
         current={{ eyebrow: design.eyebrow, message: description }}
         onPick={(w) => {
           patch({ eyebrow: w.eyebrow ?? "" });

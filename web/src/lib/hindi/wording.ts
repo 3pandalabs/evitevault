@@ -1,6 +1,7 @@
 // Ready-made Hindi words for invitations and greetings, offered while Hindi
 // typing is on (components/hindi/HindiWordings.tsx, Quick greeting). Loaded
-// lazily. Greeting messages are the same sentences the Hindi voice reads
+// lazily. Which words go with which occasion: ./occasions.ts (one table, so
+// a new wording also needs a row there; a test checks). Greeting messages are the same sentences the Hindi voice reads
 // (lib/videoWishes.ts speakHi), so a card and its video agree.
 
 import { WISH_IDEAS } from "../videoWishes";
@@ -28,6 +29,12 @@ export const HINDI_INVITES: HindiWording[] = [
     label: "Haldi",
     title: "हल्दी की रस्म",
     message: "मधुर गीतों और हंसी-खुशी के साथ हल्दी की रस्म मनाने के लिए आप सादर आमंत्रित हैं। पीले कपड़ों में ज़रूर पधारें।",
+  },
+  {
+    id: "godh-bharai",
+    label: "Godh bharai",
+    title: "गोदभराई समारोह",
+    message: "हमारे घर आने वाले नन्हे मेहमान के स्वागत में गोदभराई की रस्म में आप सपरिवार सादर आमंत्रित हैं। पधारकर मां और बच्चे को अपना आशीर्वाद दें।",
   },
   {
     id: "mundan",

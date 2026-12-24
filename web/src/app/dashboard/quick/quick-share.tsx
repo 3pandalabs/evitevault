@@ -124,8 +124,14 @@ export function QuickShare({ onSignUpGate }: { onSignUpGate?: () => void } = {})
   useEffect(() => {
     if (!signedOut && restored) clearDraft("quick");
   }, [signedOut, restored]);
+  // Only once the visitor has done something (or a draft was restored), so
+  // an untouched visit leaves nothing to "continue" next time.
+  const touched = useRef(Boolean(restored));
+  const touch = () => {
+    touched.current = true;
+  };
   useEffect(() => {
-    if (!signedOut) return;
+    if (!signedOut || !touched.current) return;
     writeDraft("quick", { v: 1, category, ideaId, title, message, fromName, custom, hindi, savedAt: Date.now() });
   }, [signedOut, category, ideaId, title, message, fromName, custom, hindi]);
 
@@ -294,7 +300,7 @@ export function QuickShare({ onSignUpGate }: { onSignUpGate?: () => void } = {})
   const ideas = wishIdeas(category);
 
   return (
-    <div>
+    <div onClickCapture={touch} onChangeCapture={touch} onKeyDownCapture={touch}>
       <PageHeader
         eyebrow="Cards & greetings"
         title="Quick greeting"

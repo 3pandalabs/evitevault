@@ -1,12 +1,12 @@
 "use client";
 
-import { Lock, X } from "lucide-react";
+import { History, Loader2, Lock, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { WordmarkName } from "@/components/Wordmark";
 import { getTokens } from "@/lib/api/host";
-import { setPendingTry, type TryKind } from "@/lib/tryDraft";
+import { markDraftSeen, restoredDraftSavedAt, setPendingTry, startOverDraft, type TryKind } from "@/lib/tryDraft";
 import { cn } from "@/lib/utils";
 import { HUES, STICKER } from "../dashboard/palette";
 
@@ -165,5 +165,47 @@ export function TryHeader({ kind }: { kind?: TryKind }) {
         </div>
       </div>
     </header>
+  );
+}
+
+/**
+ * "Continuing your saved draft from <date>" + Start over, for a draft an
+ * EARLIER visit left in this browser (lib/tryDraft restoredDraftSavedAt).
+ * Renders nothing otherwise. Must mount before the editor writes the draft:
+ * the check runs once, in the state initialiser. Start over deletes the draft
+ * and reloads `resetHref` with the editor on its defaults.
+ */
+export function SavedDraftNotice({ kind, resetHref, className }: { kind: TryKind; resetHref?: string; className?: string }) {
+  const [savedAt] = useState(() => restoredDraftSavedAt(kind));
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (savedAt !== null) markDraftSeen(kind);
+  }, [kind, savedAt]);
+  if (savedAt === null) return null;
+  const when = new Date(savedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  return (
+    <div
+      role="status"
+      className={cn(
+        "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-zinc-900",
+        className,
+      )}
+    >
+      <History className="size-4 shrink-0 text-amber-700" aria-hidden />
+      <span className="min-w-0 flex-1">Continuing your saved draft from {when}.</span>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          await startOverDraft(kind);
+          window.location.assign(resetHref ?? window.location.pathname + window.location.search);
+        }}
+        className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-zinc-300 bg-white px-4 font-semibold text-zinc-900 hover:bg-zinc-50 disabled:opacity-60"
+      >
+        {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+        Start over
+      </button>
+    </div>
   );
 }
