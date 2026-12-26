@@ -61,6 +61,12 @@ export function parseCookie(cookie: string): StoredRef | null {
   return code ? { code, at: Number(m[2]) } : null;
 }
 
+/** The cookie text for a code; also set by the server in app/get/route.ts. */
+export function refCookie(s: StoredRef, now: number, secure: boolean): string {
+  const maxAge = Math.max(0, Math.floor((s.at + REF_KEEP_MS - now) / 1000));
+  return `rv_ref=${s.code}.${s.at}; Max-Age=${maxAge}; Path=/; SameSite=Lax${secure ? "; Secure" : ""}`;
+}
+
 /** Older of the two stores wins (first touch), when both are fresh. */
 export function pickStored(a: StoredRef | null, b: StoredRef | null, now: number): StoredRef | null {
   const fa = isFresh(a, now) ? a : null;
@@ -107,9 +113,7 @@ function writeStored(s: StoredRef): void {
     /* storage blocked: the cookie may still hold it */
   }
   try {
-    const maxAge = Math.max(0, Math.floor((s.at + REF_KEEP_MS - Date.now()) / 1000));
-    const secure = window.location.protocol === "https:" ? "; Secure" : "";
-    document.cookie = `rv_ref=${s.code}.${s.at}; Max-Age=${maxAge}; Path=/; SameSite=Lax${secure}`;
+    document.cookie = refCookie(s, Date.now(), window.location.protocol === "https:");
   } catch {
     /* cookies blocked */
   }
