@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { fetchPublicGreeting } from "@/lib/api/public";
 import { GreetingView } from "./greeting-view";
+import { GreetingEnvelope } from "./greeting-envelope";
 
 // The one public page a greeting has — linked from the "See it animated"
 // button in the greeting email (api/src/lib/emails/greeting.ts), because the
@@ -20,8 +21,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   if (!greeting) return { title: "Greeting not found" };
 
   const description = greeting.hostDisplayName
-    ? `From ${greeting.hostDisplayName} — open your animated greeting.`
-    : "Open your animated greeting.";
+    ? `From ${greeting.hostDisplayName}: tap to open your greeting 💌`
+    : "Tap to open your greeting 💌";
   // The host's uploaded photo is the only flattened image a greeting has (the
   // card itself is drawn client-side, so there's nothing to hand a crawler);
   // fall back to the site card. photoUrl is an absolute R2 URL; "/og.png"
@@ -65,6 +66,7 @@ export default async function GreetingPage({ params }: PageProps) {
           card, clipped to its shape, exactly like the dashboard preview
           (GreetingView → AnimatedBackdrop). The page itself stays a neutral
           sheet the card sits on. */}
+      <GreetingEnvelope greetingId={greetingId} title={greeting.title} from={greeting.hostDisplayName ?? null} />
       <GreetingView
         title={greeting.title}
         message={greeting.message}
