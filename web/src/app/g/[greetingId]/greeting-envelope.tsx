@@ -8,7 +8,7 @@ import { burstConfetti } from "../../dashboard/studio";
 // itself after AUTO_OPEN_MS if nobody taps. Shown once per browser session per
 // greeting, never for reduced motion, and without JS the card underneath is
 // already fully rendered (this only overlays it).
-const AUTO_OPEN_MS = 2500;
+const AUTO_OPEN_MS = 1000;
 
 export function GreetingEnvelope({ greetingId, title, from }: { greetingId: string; title: string; from: string | null }) {
   const [phase, setPhase] = useState<"hidden" | "closed" | "opening" | "gone">("hidden");
@@ -120,14 +120,15 @@ export function GreetingEnvelope({ greetingId, title, from }: { greetingId: stri
         />
         {/* Seal. */}
         <span
-          className="absolute left-1/2 top-[58%] z-[4] flex h-16 w-16 items-center justify-center rounded-full text-3xl shadow-lg"
+          className="absolute left-1/2 top-[58%] z-[4] flex h-[72px] w-[72px] items-center justify-center rounded-2xl p-1 shadow-lg"
           style={{
             transform: "translate(-50%,-50%)",
             background: "radial-gradient(circle at 35% 30%, #ffe08a, #e8a317)",
             animation: opening ? "rv-genv-seal 0.3s ease forwards" : undefined,
           }}
         >
-          🐼
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/icons/icon-192.png" alt="RsvpVault" width={64} height={64} className="h-16 w-16 rounded-xl" />
         </span>
       </button>
 
