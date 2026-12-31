@@ -28,7 +28,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   // fall back to the site card. photoUrl is an absolute R2 URL; "/og.png"
   // becomes absolute via the root layout's metadataBase. Same presigned-URL
   // bet as /e/[slug]: Facebook fetches it within seconds of the first share.
-  const image = greeting.photoUrl ?? "/og.png";
+  // Served through our own route (og/route.ts): chat apps skip the long
+  // presigned R2 URL. Relative paths become absolute via metadataBase.
+  const image = greeting.photoUrl ? `/g/${greetingId}/og` : "/og.png";
 
   return {
     title: greeting.title,

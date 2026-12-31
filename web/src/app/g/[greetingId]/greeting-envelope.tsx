@@ -4,10 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { burstConfetti } from "../../dashboard/studio";
 
 // The tap-to-open envelope a greeting recipient sees first (2026-12-31). Unlike
-// the invitation's EnvelopeIntro (which opens by itself), a greeting waits for
-// the tap: opening it is the moment. Shown once per browser session per
+// the invitation's EnvelopeIntro, a greeting first invites the tap, and opens by
+// itself after AUTO_OPEN_MS if nobody taps. Shown once per browser session per
 // greeting, never for reduced motion, and without JS the card underneath is
 // already fully rendered (this only overlays it).
+const AUTO_OPEN_MS = 2500;
+
 export function GreetingEnvelope({ greetingId, title, from }: { greetingId: string; title: string; from: string | null }) {
   const [phase, setPhase] = useState<"hidden" | "closed" | "opening" | "gone">("hidden");
 
@@ -21,7 +23,12 @@ export function GreetingEnvelope({ greetingId, title, from }: { greetingId: stri
     }
     if (seen || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const raf = requestAnimationFrame(() => setPhase("closed"));
-    return () => cancelAnimationFrame(raf);
+    // Opens by itself after a moment if nobody taps it.
+    const auto = window.setTimeout(() => setPhase((p) => (p === "closed" ? "opening" : p)), AUTO_OPEN_MS);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(auto);
+    };
   }, [greetingId]);
 
   useEffect(() => {
