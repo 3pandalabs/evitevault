@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { burstConfetti } from "../../dashboard/studio";
 
 // The tap-to-open envelope a greeting recipient sees first (2026-12-31). Unlike
@@ -39,7 +39,8 @@ export function GreetingEnvelope({ greetingId, title, from }: { greetingId: stri
     };
   }, [phase, greetingId]);
 
-  if (phase === "hidden" || phase === "gone") return null;
+  if (phase === "hidden") return null;
+  if (phase === "gone") return <Celebration title={title} />;
   const opening = phase === "opening";
 
   return (
@@ -126,6 +127,101 @@ export function GreetingEnvelope({ greetingId, title, from }: { greetingId: stri
       <p className="text-sm font-bold text-white">
         RsvpVault <span className="font-semibold text-amber-300">by 3PandaLabs</span>
       </p>
+    </div>
+  );
+}
+
+// After the envelope opens: fireworks over the page for a few seconds and the
+// greeting's title as a banner that pops in, then both fade away so the card
+// underneath is all that stays. Pointer events pass through to the page.
+function Celebration({ title }: { title: string }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [done, setDone] = useState(false);
+
+  useEffect(() => {
+    const c = canvas.current;
+    const ctx = c?.getContext("2d");
+    if (!c || !ctx) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    c.width = W * dpr;
+    c.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const COLS = ["#ffd76a", "#ff9ad5", "#8be9ff", "#b69cff", "#ffffff", "#7dffb2"];
+    type P = { x: number; y: number; vx: number; vy: number; life: number; col: string };
+    const parts: P[] = [];
+    const firework = () => {
+      const cx = W * (0.15 + Math.random() * 0.7);
+      const cy = H * (0.12 + Math.random() * 0.35);
+      const col = COLS[Math.floor(Math.random() * COLS.length)];
+      for (let i = 0; i < 60; i++) {
+        const a = (Math.PI * 2 * i) / 60;
+        const sp = 1.5 + Math.random() * 3;
+        parts.push({ x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, col });
+      }
+    };
+    const timers: number[] = [];
+    for (let i = 0; i < 12; i++) timers.push(window.setTimeout(firework, i * 450));
+    let raf = 0;
+    const frame = () => {
+      ctx.clearRect(0, 0, W, H);
+      for (let j = parts.length - 1; j >= 0; j--) {
+        const p = parts[j];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.03;
+        p.vx *= 0.985;
+        p.vy *= 0.985;
+        p.life -= 0.012;
+        if (p.life <= 0) {
+          parts.splice(j, 1);
+          continue;
+        }
+        ctx.globalAlpha = Math.min(1, p.life);
+        ctx.fillStyle = p.col;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    timers.push(window.setTimeout(() => setDone(true), 8000));
+    return () => {
+      cancelAnimationFrame(raf);
+      timers.forEach((t) => window.clearTimeout(t));
+    };
+  }, []);
+
+  if (done) return null;
+  return (
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[55]">
+      <style>{`
+        @keyframes rv-cel-banner { 0% { opacity: 0; transform: translateY(-30px) scale(.6); } 12% { opacity: 1; transform: translateY(0) scale(1.08); }
+          18% { transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-10px); } }
+        @keyframes rv-cel-shine { to { background-position: 200% center; } }
+        @keyframes rv-cel-out { 85% { opacity: 1; } 100% { opacity: 0; } }
+      `}</style>
+      <canvas ref={canvas} className="absolute inset-0 h-full w-full" style={{ animation: "rv-cel-out 8s linear forwards" }} />
+      <div className="absolute inset-x-0 top-[8%] flex justify-center px-4" style={{ animation: "rv-cel-banner 6s ease forwards" }}>
+        <span className="rounded-2xl px-5 py-3 shadow-2xl" style={{ backgroundColor: "rgba(20,13,51,.88)" }}>
+        <span
+          className="block text-center text-3xl font-black sm:text-5xl"
+          style={{
+            background: "linear-gradient(90deg,#ffe08a,#ffc23d,#ff9ad5,#ffe08a) 0 0 / 200% auto",
+            WebkitBackgroundClip: "text",
+            backgroundClip: "text",
+            color: "transparent",
+            filter: "drop-shadow(0 2px 6px rgba(42,22,96,.55))",
+            animation: "rv-cel-shine 2.5s linear infinite",
+          }}
+        >
+          {title}
+        </span>
+        </span>
+      </div>
     </div>
   );
 }
